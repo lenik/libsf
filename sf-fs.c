@@ -1,6 +1,5 @@
-#define FUSE_USE_VERSION 31
+#define FUSE_USE_VERSION 30
 
-#include "sf-fs.h"
 #include <fuse.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -12,11 +11,16 @@
 #include <sys/stat.h>
 #include <sys/time.h>
 
+#include "sf-fs.h"
+
+#define MAX_PATH 512
+#define BUFFER_SIZE 4096
+
 // Global state
-static struct sf_fs_state fs_state;
+struct sf_fs_state fs_state;
 
 // Initialize filesystem
-void* sf_fs_init(struct fuse_conn_info *conn, struct fuse_config *cfg) {
+void* sf_fs_init(struct fuse_conn_info *conn) {
     printf("Initializing SF filesystem driver\n");
     
     // Open the drive
@@ -45,7 +49,7 @@ void sf_fs_destroy(void *data) {
 }
 
 // Get file attributes
-int sf_fs_getattr(const char *path, struct stat *stbuf, struct fuse_file_info *fi) {
+int sf_fs_getattr(const char *path, struct stat *stbuf) {
     // Clear the stat buffer
     memset(stbuf, 0, sizeof(struct stat));
     
@@ -56,12 +60,9 @@ int sf_fs_getattr(const char *path, struct stat *stbuf, struct fuse_file_info *f
         return 0;
     }
     
-    // Convert FUSE path to SF path
-    char sf_path[512];
-    snprintf(sf_path, sizeof(sf_path), "%s:%s", fs_state.drive, path);
-    
-    // Get file attributes from SF storage
-    unsigned int attr = SFGetAttrEx(sf_path);
+    // For other paths, we would need to query the SF storage
+    // This is a simplified implementation
+    unsigned int attr = SFGetAttrEx(path);
     if (attr == (unsigned int)-1) {
         return -ENOENT;
     }
@@ -75,38 +76,26 @@ int sf_fs_getattr(const char *path, struct stat *stbuf, struct fuse_file_info *f
     } else {
         stbuf->st_mode = S_IFREG | 0644;
         stbuf->st_nlink = 1;
-        // We don't have actual file size from SFGetAttrEx, so we'll use 0 for now
-        stbuf->st_size = 0;
+        stbuf->st_size = 0; // Would need to get actual file size
     }
-    
-    // Set some default timestamps
-    stbuf->st_atime = stbuf->st_mtime = stbuf->st_ctime = time(NULL);
     
     return 0;
 }
 
-// Read directory
-int sf_fs_readdir(const char *path, void *buf, fuse_fill_dir_t filler, off_t offset, 
-                  struct fuse_file_info *fi, enum fuse_readdir_flags flags) {
-    // Unused parameters
-    (void) offset;
-    (void) fi;
-    (void) flags;
+// Read directory contents
+int sf_fs_readdir(const char *path, void *buf, fuse_fill_dir_t filler,
+                  off_t offset, struct fuse_file_info *fi) {
+    // Add standard entries
+    if (filler(buf, ".", NULL, 0)) {
+        return -ENOMEM;
+    }
     
-    // Add standard directory entries
-    filler(buf, ".", NULL, 0, 0);
-    filler(buf, "..", NULL, 0, 0);
-    
-    // Convert FUSE path to SF path
-    char sf_path[512];
-    if (strcmp(path, "/") == 0) {
-        snprintf(sf_path, sizeof(sf_path), "%s:\\", fs_state.drive);
-    } else {
-        snprintf(sf_path, sizeof(sf_path), "%s:%s", fs_state.drive, path);
+    if (filler(buf, "..", NULL, 0)) {
+        return -ENOMEM;
     }
     
     // Get file list from SF storage
-    char *file_list = malloc(BUFFER_SIZE);
+    char* file_list = malloc(BUFFER_SIZE);
     if (!file_list) {
         return -ENOMEM;
     }
@@ -115,7 +104,7 @@ int sf_fs_readdir(const char *path, void *buf, fuse_fill_dir_t filler, off_t off
     SFSetFileListSeparators("<0>", "<1>", "<=>", "<item>");
     
     // Get the file list
-    int result = SFGetFileList(sf_path, file_list, BUFFER_SIZE - 1);
+    int result = SFGetFileList(path, file_list, BUFFER_SIZE - 1);
     if (result != 0) {
         free(file_list);
         return -ENOENT;
@@ -128,18 +117,15 @@ int sf_fs_readdir(const char *path, void *buf, fuse_fill_dir_t filler, off_t off
     
     // Process each item in the list
     while (current_pos && *current_pos) {
-        int item_is_dir = 0;
         char* name_start = NULL;
         int name_len = 0;
         
         // Parse the item
         if (strncmp(current_pos, "<0><=>", 6) == 0) {
             // Directory
-            item_is_dir = 1;
             name_start = current_pos + 6;
         } else if (strncmp(current_pos, "<1><=>", 6) == 0) {
             // File
-            item_is_dir = 0;
             name_start = current_pos + 6;
         }
         
@@ -154,11 +140,14 @@ int sf_fs_readdir(const char *path, void *buf, fuse_fill_dir_t filler, off_t off
                 current_pos = NULL;
             }
             
-            // Create a temporary string for the name
-            char* name = strndup(name_start, name_len);
-            if (name) {
-                filler(buf, name, NULL, 0, 0);
-                free(name);
+            // Add the name to the directory listing
+            char name[256];
+            strncpy(name, name_start, name_len);
+            name[name_len] = '\0';
+            
+            if (filler(buf, name, NULL, 0)) {
+                free(file_list);
+                return -ENOMEM;
             }
         } else {
             // Move to next item
@@ -166,7 +155,7 @@ int sf_fs_readdir(const char *path, void *buf, fuse_fill_dir_t filler, off_t off
             if (item_end) {
                 current_pos = item_end + strlen("<item>");
             } else {
-                current_pos = NULL;
+                break;
             }
         }
     }
@@ -175,135 +164,95 @@ int sf_fs_readdir(const char *path, void *buf, fuse_fill_dir_t filler, off_t off
     return 0;
 }
 
-// Open file
+// Open a file
 int sf_fs_open(const char *path, struct fuse_file_info *fi) {
-    // Convert FUSE path to SF path
-    char sf_path[512];
-    snprintf(sf_path, sizeof(sf_path), "%s:%s", fs_state.drive, path);
-    
-    // For now, we just check if the file exists
-    unsigned int attr = SFGetAttrEx(sf_path);
-    if (attr == (unsigned int)-1) {
-        return -ENOENT;
-    }
-    
-    // Store file handle information
-    struct sf_file_handle *fh = malloc(sizeof(struct sf_file_handle));
-    if (!fh) {
-        return -ENOMEM;
-    }
-    
-    strncpy(fh->path, sf_path, sizeof(fh->path) - 1);
-    fh->path[sizeof(fh->path) - 1] = '\0';
-    fh->flags = fi->flags;
-    fh->offset = 0;
-    
-    fi->fh = (uint64_t)fh;
-    
+    // In a real implementation, we would check if the file exists
+    // and handle file handles properly
     return 0;
 }
 
-// Release file
+// Release a file
 int sf_fs_release(const char *path, struct fuse_file_info *fi) {
-    // Free file handle
-    if (fi->fh) {
-        free((struct sf_file_handle *)(uintptr_t)fi->fh);
-        fi->fh = 0;
-    }
-    
+    // In a real implementation, we would clean up any file handles
     return 0;
 }
 
-// Read file
-int sf_fs_read(const char *path, char *buf, size_t size, off_t offset, struct fuse_file_info *fi) {
-    // For now, we'll just return zeros since we don't have actual file reading in SF API
-    // In a real implementation, we would use SF file reading functions
-    
-    // Just fill with zeros for demonstration
-    memset(buf, 0, size);
-    
+// Read from a file
+int sf_fs_read(const char *path, char *buf, size_t size, off_t offset,
+               struct fuse_file_info *fi) {
+    // In a real implementation, we would read data from the SF storage
+    // This is a simplified implementation that just returns zeros
+    size_t len = 0; // Would need to get actual file size
+    (void) fi;
+    if (offset < len) {
+        if (offset + size > len)
+            size = len - offset;
+        // Would need to actually read from SF storage
+        memset(buf, 0, size);
+    } else
+        size = 0;
+        
     return size;
 }
 
-// Write file
-int sf_fs_write(const char *path, const char *buf, size_t size, off_t offset, struct fuse_file_info *fi) {
-    // For now, we'll just pretend the write succeeded
-    // In a real implementation, we would use SF file writing functions
-    
+// Write to a file
+int sf_fs_write(const char *path, const char *buf, size_t size, off_t offset,
+                struct fuse_file_info *fi) {
+    // In a real implementation, we would write data to the SF storage
+    // This is a simplified implementation that just pretends to work
+    (void) buf;
+    (void) offset;
+    (void) fi;
     return size;
 }
 
-// Create directory
-int sf_fs_mkdir(const char *path, mode_t mode) {
-    // Convert FUSE path to SF path
-    char sf_path[512];
-    snprintf(sf_path, sizeof(sf_path), "%s:%s", fs_state.drive, path);
-    
-    // In a real implementation, we would use SF directory creation functions
-    // For now, we'll just pretend it succeeded
-    
-    return 0;
-}
-
-// Remove file
+// Remove a file
 int sf_fs_unlink(const char *path) {
-    // Convert FUSE path to SF path
-    char sf_path[512];
-    snprintf(sf_path, sizeof(sf_path), "%s:%s", fs_state.drive, path);
-    
-    // Delete the file using SF API
-    int result = SFDelete(sf_path);
+    int result = SFDelete(path);
     if (result != 0) {
         return -EIO;
     }
-    
     return 0;
 }
 
-// Remove directory
+// Remove a directory
 int sf_fs_rmdir(const char *path) {
-    // Convert FUSE path to SF path
-    char sf_path[512];
-    snprintf(sf_path, sizeof(sf_path), "%s:%s", fs_state.drive, path);
-    
-    // Delete the directory using SF API
-    int result = SFDelete(sf_path);
+    int result = SFDelete(path);
     if (result != 0) {
         return -EIO;
     }
-    
     return 0;
 }
 
-// Rename file or directory
-int sf_fs_rename(const char *oldpath, const char *newpath, unsigned int flags) {
-    // Convert FUSE paths to SF paths
-    char sf_oldpath[512];
-    char sf_newpath[512];
-    snprintf(sf_oldpath, sizeof(sf_oldpath), "%s:%s", fs_state.drive, oldpath);
-    snprintf(sf_newpath, sizeof(sf_newpath), "%s:%s", fs_state.drive, newpath);
-    
-    // Rename using SF API
-    int result = SFRename(sf_oldpath, sf_newpath);
+// Create a directory
+int sf_fs_mkdir(const char *path, mode_t mode) {
+    // In a real implementation, we would create a directory in the SF storage
+    // This is a simplified implementation
+    (void) mode;
+    return 0;
+}
+
+// Rename a file or directory
+int sf_fs_rename(const char *from, const char *to) {
+    int result = SFRename(from, to);
     if (result != 0) {
         return -EIO;
     }
-    
     return 0;
 }
 
-// Truncate file
-int sf_fs_truncate(const char *path, off_t size, struct fuse_file_info *fi) {
-    // For now, we'll just pretend the truncate succeeded
-    // In a real implementation, we would use SF file truncation functions
-    
+// Truncate a file
+int sf_fs_truncate(const char *path, off_t size) {
+    // In a real implementation, we would truncate the file to the specified size
+    (void) path;
+    (void) size;
     return 0;
 }
 
-// Update timestamps
-int sf_fs_utimens(const char *path, const struct timespec tv[2], struct fuse_file_info *fi) {
-    // For now, we'll just pretend the timestamp update succeeded
-    // In a real implementation, we would use SF file timestamp functions
-    
+// Update file timestamps
+int sf_fs_utimens(const char *path, const struct timespec ts[2]) {
+    // In a real implementation, we would update the file timestamps
+    (void) path;
+    (void) ts;
     return 0;
 }
