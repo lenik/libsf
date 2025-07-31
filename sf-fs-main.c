@@ -1,0 +1,142 @@
+#define FUSE_USE_VERSION 31
+
+#include "sf-fs.h"
+#include <fuse.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <unistd.h>
+
+// External state from sf-fs.c
+extern struct sf_fs_state fs_state;
+
+// FUSE operations structure
+static struct fuse_operations sf_fs_ops = {
+    .init = sf_fs_init,
+    .destroy = sf_fs_destroy,
+    .getattr = sf_fs_getattr,
+    .readdir = sf_fs_readdir,
+    .open = sf_fs_open,
+    .release = sf_fs_release,
+    .read = sf_fs_read,
+    .write = sf_fs_write,
+    .mkdir = sf_fs_mkdir,
+    .unlink = sf_fs_unlink,
+    .rmdir = sf_fs_rmdir,
+    .rename = sf_fs_rename,
+    .truncate = sf_fs_truncate,
+    .utimens = sf_fs_utimens,
+};
+
+// Print usage information
+void print_usage(const char *prog_name) {
+    fprintf(stderr, "Usage: %s [options] <mountpoint>\n", prog_name);
+    fprintf(stderr, "Options:\n");
+    fprintf(stderr, "  -h, --help     Print this help message\n");
+    fprintf(stderr, "  -d <drive>     Specify drive to mount (default: 0)\n");
+    fprintf(stderr, "  -p <password>  Specify password for the drive\n");
+    fprintf(stderr, "\n");
+    fprintf(stderr, "If -p is not specified, the program will try to read the password from $HOME/.sfpass\n");
+}
+
+int main(int argc, char *argv[]) {
+    // Parse command line options
+    int i;
+    char drive[256] = "0"; // Default drive
+    char password[256] = {0};
+    int use_password = 0;
+    
+    // Process command line arguments
+    for (i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "--help") == 0) {
+            print_usage(argv[0]);
+            return 0;
+        } else if (strcmp(argv[i], "-d") == 0 && i + 1 < argc) {
+            strncpy(drive, argv[++i], sizeof(drive) - 1);
+            drive[sizeof(drive) - 1] = '\0';
+        } else if (strcmp(argv[i], "-p") == 0 && i + 1 < argc) {
+            strncpy(password, argv[++i], sizeof(password) - 1);
+            password[sizeof(password) - 1] = '\0';
+            use_password = 1;
+        } else if (argv[i][0] == '-') {
+            fprintf(stderr, "Unknown option: %s\n", argv[i]);
+            print_usage(argv[0]);
+            return 1;
+        } else {
+            // This should be the mountpoint, let FUSE handle it
+            break;
+        }
+    }
+    
+    // Check if we have enough arguments
+    if (i >= argc) {
+        fprintf(stderr, "Error: Mountpoint not specified\n");
+        print_usage(argv[0]);
+        return 1;
+    }
+    
+    // If no password specified, try to read from $HOME/.sfpass
+    if (!use_password) {
+        read_default_password();
+        if (get_use_password()) {
+            strncpy(password, get_password(), sizeof(password) - 1);
+            password[sizeof(password) - 1] = '\0';
+            use_password = 1;
+        }
+    }
+    
+    // Check device availability
+    int count = SFDiskGetCount();
+    printf("Available drives: %d\n", count);
+    
+    if (count <= 0) {
+        fprintf(stderr, "No drives available\n");
+        return 1;
+    }
+    
+    // Initialize filesystem state
+    strncpy(fs_state.drive, drive, sizeof(fs_state.drive) - 1);
+    fs_state.drive[sizeof(fs_state.drive) - 1] = '\0';
+    
+    if (use_password) {
+        strncpy(fs_state.password, password, sizeof(fs_state.password) - 1);
+        fs_state.password[sizeof(fs_state.password) - 1] = '\0';
+        fs_state.use_password = 1;
+    } else {
+        fs_state.use_password = 0;
+    }
+    
+    // Prepare FUSE arguments
+    // We need to rebuild argv to include only FUSE-related arguments
+    char **fuse_argv = malloc((argc - i + 2) * sizeof(char*));
+    if (!fuse_argv) {
+        fprintf(stderr, "Memory allocation failed\n");
+        return 1;
+    }
+    
+    int fuse_argc = 0;
+    fuse_argv[fuse_argc++] = argv[0]; // Program name
+    
+    // Add any FUSE-specific options we want to include
+    // For example, we might want to add -o allow_other or other FUSE options
+    
+    // Add remaining arguments (starting with mountpoint)
+    for (; i < argc; i++) {
+        fuse_argv[fuse_argc++] = argv[i];
+    }
+    
+    // Add NULL terminator
+    fuse_argv[fuse_argc] = NULL;
+    
+    printf("Mounting SF filesystem on %s\n", argv[argc-1]);
+    printf("Using drive: %s\n", fs_state.drive);
+    printf("Using password: %s\n", use_password ? "yes" : "no");
+    
+    // Run FUSE event loop
+    int result = fuse_main(fuse_argc, fuse_argv, &sf_fs_ops, NULL);
+    
+    free(fuse_argv);
+    return result;
+}
