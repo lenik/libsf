@@ -13,7 +13,6 @@
 
 #include "sf-fs.h"
 
-#define MAX_PATH 512
 #define BUFFER_SIZE 4096
 
 // Global state

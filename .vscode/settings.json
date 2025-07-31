@@ -5,6 +5,9 @@
         "beatLog*": "plaintext",
         "fsshellc_lib.h": "c",
         "sf-fs.h": "c",
-        "stat.h": "c"
+        "stat.h": "c",
+        "sf-api.h": "c",
+        "types.h": "c",
+        "sf-utils.h": "c"
     }
 }

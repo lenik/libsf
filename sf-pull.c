@@ -10,38 +10,7 @@
 #include "sf-api.h"
 #include "sf-utils.h"
 
-// Function pointer types matching the exported functions
-typedef int (*SFDiskGetCountFunc)();
-typedef int (*SFDiskOpenFunc)(const char * szDrive, const char * szPwd);
-typedef int (*SFDiskCloseFunc)();
-typedef int (*SFSetFileListSeparatorsFunc)(const char *szDirHead, const char *szFileHead, 
-                                          const char *szHeadNameSeparator, const char *szItemSeparator);
-typedef int (*SFGetFileListFunc)(const char *path, char *szList, unsigned int i_len);
-typedef int (*SFOpenReadOnlyFunc)(const char * szFileName);
-typedef int (*SFCloseFunc)(int fd);
-typedef unsigned int (*SFReadFunc)(int fd, unsigned char *p_buffer, unsigned int i_len);
-typedef unsigned int (*SFGetAttrExFunc)(const char * szFileName);
-typedef unsigned int (*SFSeekFunc)(int fd, int pos, int nMode);
-typedef int (*SFDiskGetDrivesFunc)(char * szDrives, int nBufferLength);
-
-// External function declarations for the actual exported functions
-extern int SFDiskGetCount();
-extern int SFDiskOpen(const char * szDrive, const char * szPwd);
-extern int SFDiskClose();
-extern int SFSetFileListSeparators(const char *szDirHead, const char *szFileHead, 
-                                  const char *szHeadNameSeparator, const char *szItemSeparator);
-extern int SFGetFileList(const char *path, char *szList, unsigned int i_len);
-extern int SFOpenReadOnly(const char * szFileName);
-extern int SFClose(int fd);
-extern unsigned int SFRead(int fd, unsigned char *p_buffer, unsigned int i_len);
-extern unsigned int SFGetAttrEx(const char * szFileName);
-extern unsigned int SFSeek(int fd, int pos, int nMode);
-extern int SFDiskGetDrives(char * szDrives, int nBufferLength);
-
 #define BUFFER_SIZE 4096
-#define MAX_PATH 512
-#define FILE_ATTR_DIR 0x00000010
-#define MAX_DRIVES 256
 
 // Global variables for options
 char password[256] = {0};

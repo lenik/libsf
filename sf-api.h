@@ -4,6 +4,8 @@
 #include <stdint.h>
 #include <sys/types.h>
 
+#include "fsshellc_lib.h"
+
 // Driver mode constants
 #define DRIVER_USB_SCSI 1
 

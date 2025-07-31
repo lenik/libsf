@@ -6,27 +6,8 @@
 #include "sf-api.h"
 #include "sf-utils.h"
 
-// Function pointer types matching the exported functions
-typedef int (*SFSetFileListSeparatorsFunc)(const char *szDirHead, const char *szFileHead, 
-                                          const char *szHeadNameSeparator, const char *szItemSeparator);
-typedef int (*SFGetFileListFunc)(const char *path, char *szList, unsigned int i_len);
-typedef int (*SFDiskGetCountFunc)();
-typedef int (*SFDiskGetDrivesFunc)(char * szDrives, int nBufferLength);
-typedef int (*SFDiskOpenFunc)(const char * szDrive, const char * szPwd);
-typedef int (*SFDiskCloseFunc)();
-
-// External function declarations for the actual exported functions
-extern int SFSetFileListSeparators(const char *szDirHead, const char *szFileHead, 
-                                  const char *szHeadNameSeparator, const char *szItemSeparator);
-extern int SFGetFileList(const char *path, char *szList, unsigned int i_len);
-extern int SFDiskGetCount();
-extern int SFDiskGetDrives(char * szDrives, int nBufferLength);
-extern int SFDiskOpen(const char * szDrive, const char * szPwd);
-extern int SFDiskClose();
-
 #define MAX_PATH_DEPTH 100
 #define BUFFER_SIZE 4096
-#define MAX_DRIVES 256
 
 // Global variables for options
 int show_hidden = 0;

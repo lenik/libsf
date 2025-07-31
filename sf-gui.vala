@@ -1,43 +1,91 @@
 using Gtk;
-using GLib;
-using Posix;
 
-public class SFStorageExplorer : Window {
-    // UI elements
-    private Entry drive_entry;
+public class SFStorageGUI : Window {
     private Entry password_entry;
+    private Entry drive_entry;
+    private Button connect_button;
+    private Button disconnect_button;
     private TreeView file_tree;
-    private ListStore file_store;
-    private Statusbar status_bar;
-    private uint status_context_id;
-    
-    // State variables
+    private Gtk.ListStore file_store;
+    private Label status_label;
+    private string current_drive = "";
     private string current_path = "";
     private bool connected = false;
     
-    // Constants
-    private const int BUFFER_SIZE = 4096;
-    private const string DIR_PREFIX = "<DIR>";
-    private const string FILE_PREFIX = "<FILE>";
-    private const string SEPARATOR = " ";
+    // External C function declarations from sf-api.h
+    [CCode (cname = "SFDiskSetDriverMode", cheader_filename = "sf-api.h")]
+    extern static int SFDiskSetDriverMode(int nDriverMode);
     
-    public SFStorageExplorer() {
-        this.title = "SF Storage Explorer";
+    [CCode (cname = "DRIVER_USB_SCSI", cheader_filename = "sf-api.h")]
+    extern const int DRIVER_USB_SCSI;
+    
+    [CCode (cname = "SFDiskGetCount", cheader_filename = "sf-api.h")]
+    extern static int SFDiskGetCount();
+    
+    [CCode (cname = "SFDiskOpen", cheader_filename = "sf-api.h")]
+    extern static int SFDiskOpen(string szDrive, string? szPwd);
+    
+    [CCode (cname = "SFDiskClose", cheader_filename = "sf-api.h")]
+    extern static int SFDiskClose();
+    
+    [CCode (cname = "SFSetFileListSeparators", cheader_filename = "sf-api.h")]
+    extern static int SFSetFileListSeparators(string szDirHead, string szFileHead, 
+                                              string szHeadNameSeparator, string szItemSeparator);
+    
+    [CCode (cname = "SFGetFileList", cheader_filename = "sf-api.h")]
+    extern static int SFGetFileList(string path, string szList, uint i_len);
+    
+    [CCode (cname = "SFGetAttrEx", cheader_filename = "sf-api.h")]
+    extern static uint SFGetAttrEx(string szFileName);
+    
+    [CCode (cname = "SFFormat", cheader_filename = "sf-api.h")]
+    extern static int SFFormat(string szRootDir);
+    
+    [CCode (cname = "SFDiskGetDrives", cheader_filename = "sf-api.h")]
+    extern static int SFDiskGetDrives(string szDrives, int nBufferLength);
+    
+    // Functions from sf-utils.h (these already set driver model properly)
+    [CCode (cname = "set_password_value", cheader_filename = "sf-utils.h")]
+    extern static void set_password_value(string pwd);
+    
+    [CCode (cname = "set_drive_name", cheader_filename = "sf-utils.h")]
+    extern static void set_drive_name(string drive);
+    
+    [CCode (cname = "get_password", cheader_filename = "sf-utils.h")]
+    extern static string get_password();
+    
+    [CCode (cname = "get_use_password", cheader_filename = "sf-utils.h")]
+    extern static int get_use_password();
+    
+    [CCode (cname = "get_drive_name", cheader_filename = "sf-utils.h")]
+    extern static string get_drive_name();
+    
+    [CCode (cname = "get_use_specific_drive", cheader_filename = "sf-utils.h")]
+    extern static int get_use_specific_drive();
+    
+    [CCode (cname = "read_default_password", cheader_filename = "sf-utils.h")]
+    extern static void read_default_password();
+    
+    [CCode (cname = "get_first_drive", cheader_filename = "sf-utils.h")]
+    extern static int get_first_drive(string drive, size_t drive_size);
+    
+    [CCode (cname = "open_drive", cheader_filename = "sf-utils.h")]
+    extern static int open_drive(string drive);
+    
+    public SFStorageGUI() {
+        Object(title: "SF Storage Explorer");
         this.set_default_size(800, 600);
         this.destroy.connect(Gtk.main_quit);
         
         // Create UI
         setup_ui();
-        
-        update_status("Please enter drive and password, then click Open");
     }
     
     private void setup_ui() {
-        // Create the main vertical box
         var vbox = new Box(Orientation.VERTICAL, 5);
         this.add(vbox);
         
-        // Connection frame
+        // Connection area
         var connect_frame = new Frame("Connection");
         var connect_box = new Box(Orientation.HORIZONTAL, 5);
         connect_frame.add(connect_box);
@@ -51,28 +99,26 @@ public class SFStorageExplorer : Window {
         password_entry.visibility = false;
         password_entry.placeholder_text = "Enter password or leave empty to use default";
         
-        var open_button = new Button.with_label("Connect");
-        var refresh_button = new Button.with_label("Refresh");
-        var disconnect_button = new Button.with_label("Disconnect");
+        connect_button = new Button.with_label("Connect");
+        connect_button.clicked.connect(on_connect_clicked);
+        
+        disconnect_button = new Button.with_label("Disconnect");
         disconnect_button.sensitive = false;
+        disconnect_button.clicked.connect(on_disconnect_clicked);
         
         connect_box.pack_start(drive_label, false, false, 0);
         connect_box.pack_start(drive_entry, true, true, 0);
         connect_box.pack_start(password_label, false, false, 0);
         connect_box.pack_start(password_entry, true, true, 0);
-        connect_box.pack_start(open_button, false, false, 0);
-        connect_box.pack_start(refresh_button, false, false, 0);
+        connect_box.pack_start(connect_button, false, false, 0);
         connect_box.pack_start(disconnect_button, false, false, 0);
         
-        vbox.pack_start(connect_frame, false, false, 0);
+        // File tree
+        var file_frame = new Frame("File Browser");
+        var scrolled = new ScrolledWindow(null, null);
+        scrolled.set_policy(PolicyType.AUTOMATIC, PolicyType.AUTOMATIC);
         
-        // Connect signals
-        open_button.clicked.connect(on_open_clicked);
-        refresh_button.clicked.connect(on_refresh_clicked);
-        disconnect_button.clicked.connect(on_disconnect_clicked);
-        
-        // File tree with more detailed columns
-        file_store = new ListStore(4, typeof(string), typeof(string), typeof(string), typeof(string));
+        file_store = new Gtk.ListStore(4, typeof(string), typeof(string), typeof(string), typeof(string));
         file_tree = new TreeView.with_model(file_store);
         
         // Add columns to tree view
@@ -86,220 +132,155 @@ public class SFStorageExplorer : Window {
         file_tree.append_column(size_column);
         file_tree.append_column(date_column);
         
-        // Add the tree to a scrolled window
-        var scrolled_window = new ScrolledWindow(null, null);
-        scrolled_window.set_policy(PolicyType.AUTOMATIC, PolicyType.AUTOMATIC);
-        scrolled_window.add(file_tree);
-        vbox.pack_start(scrolled_window, true, true, 0);
+        scrolled.add(file_tree);
+        file_frame.add(scrolled);
         
-        // Connect row activation signal
-        file_tree.row_activated.connect(on_file_row_activated);
+        // Status bar
+        status_label = new Label("Not connected");
+        status_label.xalign = 0;
         
-        // Create status bar
-        status_bar = new Statusbar();
-        status_context_id = status_bar.get_context_id("SF Explorer");
-        vbox.pack_start(status_bar, false, false, 0);
+        // Pack everything
+        vbox.pack_start(connect_frame, false, false, 0);
+        vbox.pack_start(file_frame, true, true, 0);
+        vbox.pack_start(status_label, false, false, 0);
+        
+        vbox.show_all();
     }
     
-    private void on_open_clicked() {
+    private void on_connect_clicked() {
         string drive = drive_entry.text;
         string password = password_entry.text;
         
-        // In a real implementation, this would connect to the SF storage
-        // For now, we'll just simulate a connection
-        connected = true;
-        
-        // Enable/disable appropriate UI elements
-        open_button.sensitive = false;
-        disconnect_button.sensitive = true;
-        
-        // If drive is empty, use auto-detect
-        if (drive.length == 0) {
-            update_status("Auto-detecting drive...");
-            // In real implementation, call SF functions to detect drive
-            drive = "0"; // Simulated auto-detect
-            drive_entry.text = drive;
+        // Set password if provided
+        if (password != "") {
+            set_password_value(password);
+        } else {
+            // Try to read from $HOME/.sfpass
+            read_default_password();
         }
         
-        current_path = drive + ":\\";
-        update_file_list();
-        update_status("Connected to SF Storage (simulated)");
+        // Get drive to use
+        if (drive != "") {
+            set_drive_name(drive);
+            current_drive = drive;
+        } else {
+            // Auto-detect first available drive
+            // Create a buffer for the drive name
+            string drive_buffer = "\0".repeat(256);
+            
+            if (get_first_drive(drive_buffer, 256) != 0) {
+                status_label.set_text("No drives available");
+                return;
+            }
+            current_drive = drive_buffer;
+            // Find null terminator
+            int null_pos = current_drive.index_of("\0");
+            if (null_pos >= 0) {
+                current_drive = current_drive.substring(0, null_pos);
+            }
+        }
+        
+        // Open the drive (this function sets the driver model properly)
+        int result = open_drive(current_drive);
+        if (result != 0) {
+            status_label.set_text("Failed to open drive: " + current_drive);
+            return;
+        }
+        
+        connected = true;
+        
+        // Set current path
+        current_path = current_drive + ":\\";
+        
+        connect_button.sensitive = false;
+        disconnect_button.sensitive = true;
+        status_label.set_text("Connected to SF Storage: " + current_drive);
+        
+        // Populate with real data
+        populate_file_list();
     }
     
     private void on_disconnect_clicked() {
-        // In a real implementation, this would disconnect from the SF storage
+        SFDiskClose();
         connected = false;
-        open_button.sensitive = true;
+        connect_button.sensitive = true;
         disconnect_button.sensitive = false;
+        status_label.set_text("Disconnected");
         
         // Clear the file list
         file_store.clear();
-        update_status("Disconnected");
     }
     
-    private void on_refresh_clicked() {
-        if (!drive_opened) {
-            update_status("Please open a drive first");
-            return;
-        }
+    private void populate_file_list() {
+        const int BUFFER_SIZE = 4096;
         
-        update_file_list();
-    }
-    
-    private void on_delete_clicked() {
-        if (!drive_opened) {
-            update_status("Please open a drive first");
-            return;
-        }
-        
-        // Get selected item
-        var selection = file_list_view.get_selection();
-        TreeModel model;
-        TreeIter iter;
-        
-        if (selection.get_selected(out model, out iter)) {
-            Value name_value;
-            Value is_dir_value;
-            model.get_value(iter, 1, out name_value); // Name column
-            model.get_value(iter, 2, out is_dir_value); // Is directory column
-            
-            string name = name_value.get_string();
-            bool is_dir = is_dir_value.get_boolean();
-            
-            // Show confirmation dialog
-            var dialog = new MessageDialog(this, DialogFlags.MODAL, MessageType.QUESTION, 
-                                         ButtonsType.YES_NO, 
-                                         "Are you sure you want to delete \"%s\"?", name);
-            
-            var response = dialog.run();
-            dialog.destroy();
-            
-            if (response == ResponseType.YES) {
-                // In a real implementation, we would call SFDelete here
-                // For now, we'll just simulate the operation
-                update_status("Deleted: " + name);
-                update_file_list();
-            }
-        } else {
-            update_status("Please select a file or directory to delete");
-        }
-    }
-    
-    private void on_rename_clicked() {
-        if (!drive_opened) {
-            update_status("Please open a drive first");
-            return;
-        }
-        
-        // Get selected item
-        var selection = file_list_view.get_selection();
-        TreeModel model;
-        TreeIter iter;
-        
-        if (selection.get_selected(out model, out iter)) {
-            Value name_value;
-            model.get_value(iter, 1, out name_value); // Name column
-            string old_name = name_value.get_string();
-            
-            // Show rename dialog
-            var dialog = new Dialog.with_buttons("Rename", this, DialogFlags.MODAL,
-                                               "Cancel", ResponseType.CANCEL,
-                                               "Rename", ResponseType.OK);
-            
-            var content = dialog.get_content_area();
-            
-            var label = new Label("Enter new name:");
-            content.add(label);
-            
-            var entry = new Entry();
-            entry.text = old_name;
-            content.add(entry);
-            
-            dialog.show_all();
-            
-            var response = dialog.run();
-            if (response == ResponseType.OK) {
-                string new_name = entry.text;
-                if (new_name.length > 0 && new_name != old_name) {
-                    // In a real implementation, we would call SFRename here
-                    // For now, we'll just simulate the operation
-                    update_status("Renamed: " + old_name + " -> " + new_name);
-                    update_file_list();
-                }
-            }
-            
-            dialog.destroy();
-        } else {
-            update_status("Please select a file or directory to rename");
-        }
-    }
-    
-    private void on_file_row_activated(TreePath path, TreeViewColumn column) {
-        if (!drive_opened) {
-            update_status("Please open a drive first");
-            return;
-        }
-        
-        TreeModel model;
-        TreeIter iter;
-        
-        if (list_store.get_iter(out iter, path)) {
-            Value name_value;
-            Value is_dir_value;
-            list_store.get_value(iter, 1, out name_value); // Name column
-            list_store.get_value(iter, 2, out is_dir_value); // Is directory column
-            
-            string name = name_value.get_string();
-            bool is_dir = is_dir_value.get_boolean();
-            
-            if (is_dir) {
-                // Navigate into directory
-                // In a real implementation, we would update the current path
-                update_status("Navigating to: " + name);
-            } else {
-                // Handle file activation
-                update_status("Opening file: " + name);
-            }
-        }
-    }
-    
-    private void update_file_list() {
         // Clear existing items
         file_store.clear();
         
-        // Add sample data (in a real implementation, this would come from SF storage)
-        add_file_item("..", "Directory", "-", "2023-01-01 12:00"); // Parent directory
+        // Get file list from SF storage
+        string file_list = "\0".repeat(BUFFER_SIZE);
         
-        add_file_item("Documents", "Directory", "-", "2023-01-04 16:45");
-        add_file_item("Pictures", "Directory", "-", "2023-01-04 16:45");
-        add_file_item("Music", "Directory", "-", "2023-01-04 16:45");
-        add_file_item("Videos", "Directory", "-", "2023-01-04 16:45");
+        // Set separators for the file list format
+        SFSetFileListSeparators("<0>", "<1>", "<=>", "<item>");
         
-        add_file_item("readme.txt", "File", "1024 bytes", "2023-01-02 14:30");
-        add_file_item("data.bin", "File", "2048 bytes", "2023-01-03 09:15");
-        add_file_item("config.xml", "File", "512 bytes", "2023-01-05 11:00");
-        add_file_item("image.jpg", "File", "4096 bytes", "2023-01-06 15:20");
+        // Get the file list
+        int result = SFGetFileList(current_path, file_list, BUFFER_SIZE - 1);
+        if (result != 0) {
+            status_label.set_text("Failed to get file list");
+            return;
+        }
+        
+        // Process the file list
+        process_file_list(file_list);
+    }
+    
+    private void process_file_list(string file_list) {
+        // Ensure the string is null-terminated
+        int null_pos = file_list.index_of("\0");
+        string clean_file_list = file_list;
+        if (null_pos >= 0) {
+            clean_file_list = file_list.substring(0, null_pos);
+        }
+        
+        string[] items = clean_file_list.split("<item>");
+        
+        foreach (string item in items) {
+            if (item.has_prefix("<0><=>")) {
+                // Directory
+                string name = item.substring(6);
+                if (name != "") {
+                    add_file_item(name, "Directory", "-", "");
+                }
+            } else if (item.has_prefix("<1><=>")) {
+                // File
+                string name = item.substring(6);
+                if (name != "") {
+                    // Get file size
+                    uint attr = SFGetAttrEx(current_path + name);
+                    string size = "Unknown";
+                    if (attr != 0xFFFFFFFF) {
+                        // In a real implementation, we would get the actual file size
+                        size = "0 bytes";
+                    }
+                    add_file_item(name, "File", size, "");
+                }
+            }
+        }
     }
     
     private void add_file_item(string name, string type, string size, string date) {
-        TreeIter iter;
+        Gtk.TreeIter iter;
         file_store.append(out iter);
         file_store.set(iter, 0, name, 1, type, 2, size, 3, date);
     }
-    
-    private void update_status(string message) {
-        status_bar.remove_all(status_context_id);
-        status_bar.push(status_context_id, message);
-    }
-    
-    public static int main(string[] args) {
-        Gtk.init(ref args);
-        
-        var window = new SFStorageExplorer();
-        window.show_all();
-        
-        Gtk.main();
-        return 0;
-    }
 }
 
+public static int main(string[] args) {
+    Gtk.init(ref args);
+    
+    var window = new SFStorageGUI();
+    window.show();
+    
+    Gtk.main();
+    return 0;
+}

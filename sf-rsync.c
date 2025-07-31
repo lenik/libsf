@@ -12,46 +12,7 @@
 #include "sf-api.h"
 #include "sf-utils.h"
 
-// Function pointer types matching the exported functions
-typedef int (*SFDiskGetCountFunc)();
-typedef int (*SFDiskOpenFunc)(const char * szDrive, const char * szPwd);
-typedef int (*SFDiskCloseFunc)();
-typedef int (*SFSetFileListSeparatorsFunc)(const char *szDirHead, const char *szFileHead, 
-                                          const char *szHeadNameSeparator, const char *szItemSeparator);
-typedef int (*SFGetFileListFunc)(const char *path, char *szList, unsigned int i_len);
-typedef int (*SFCreateFunc)(const char * szFileName);
-typedef int (*SFOpenFunc)(const char * szFileName);
-typedef int (*SFCloseFunc)(int fd);
-typedef unsigned int (*SFWriteFunc)(int fd, unsigned char *p_buffer, unsigned int i_len);
-typedef unsigned int (*SFReadFunc)(int fd, unsigned char *p_buffer, unsigned int i_len);
-typedef int (*SFNewDirFunc)(const char * szDir);
-typedef unsigned int (*SFGetAttrExFunc)(const char * szFileName);
-typedef int64_t (*SFGetSizeFunc)(int fd);
-typedef int (*SFDeleteFunc)(const char * szFileName);
-typedef int (*SFDiskGetDrivesFunc)(char * szDrives, int nBufferLength);
-
-// External function declarations for the actual exported functions
-extern int SFDiskGetCount();
-extern int SFDiskOpen(const char * szDrive, const char * szPwd);
-extern int SFDiskClose();
-extern int SFSetFileListSeparators(const char *szDirHead, const char *szFileHead, 
-                                  const char *szHeadNameSeparator, const char *szItemSeparator);
-extern int SFGetFileList(const char *path, char *szList, unsigned int i_len);
-extern int SFCreate(const char * szFileName);
-extern int SFOpen(const char * szFileName);
-extern int SFClose(int fd);
-extern unsigned int SFWrite(int fd, unsigned char *p_buffer, unsigned int i_len);
-extern unsigned int SFRead(int fd, unsigned char *p_buffer, unsigned int i_len);
-extern int SFNewDir(const char * szDir);
-extern unsigned int SFGetAttrEx(const char * szFileName);
-extern int64_t SFGetSize(int fd);
-extern int SFDelete(const char * szFileName);
-extern int SFDiskGetDrives(char * szDrives, int nBufferLength);
-
 #define BUFFER_SIZE 4096
-#define MAX_PATH 512
-#define FILE_ATTR_DIR 0x00000010
-#define MAX_DRIVES 256
 
 // Global variables for options
 char password[256] = {0};
@@ -365,7 +326,6 @@ void print_usage(const char* program_name) {
 }
 
 int main(int argc, char* argv[]) {
-    int opt;
     char drive[MAX_DRIVES] = {0};
     char* local_dir = NULL;
     char* dest_dir = NULL;

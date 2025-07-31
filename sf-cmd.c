@@ -8,7 +8,6 @@
 #include "sf-utils.h"
 
 #define BUFFER_SIZE 4096
-#define MAX_PATH 512
 
 // Private global variables
 static char current_path[MAX_PATH] = "0:\\";

@@ -7,8 +7,6 @@
 #include "sf-api.h"
 #include "sf-utils.h"
 
-#define MAX_DRIVES 256
-#define MAX_PATH 512
 #define BUFFER_SIZE 4096
 
 // Global variables for options
@@ -17,8 +15,8 @@ static int long_format = 0; // -l option
 
 // Function to print file attributes in long format
 void print_file_long(const char* filename, int is_dir) {
-    unsigned int attr = SFGetAttrEx(filename);
-    
+    // unsigned int attr = SFGetAttrEx(filename);
+    // int is_dir = attr & FILE_ATTR_DIR;
     // Print file type
     if (is_dir) {
         printf("d");
@@ -179,10 +177,6 @@ void print_usage(const char* program_name) {
 int main(int argc, char* argv[]) {
     int opt;
     char drive[256] = {0};
-    int file_start = -1;
-    int file_count = 0;
-    int i;
-    int result = 0;
     
     // Parse command line options
     while ((opt = getopt(argc, argv, "alp:d:h")) != -1) {
@@ -198,7 +192,6 @@ int main(int argc, char* argv[]) {
                 break;
             case 'd':
                 set_drive_name(optarg);
-                set_use_specific_drive(1);
                 break;
             case 'h':
                 print_usage(argv[0]);

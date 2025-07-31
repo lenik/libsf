@@ -9,8 +9,6 @@
 #include "sf-api.h"
 #include "sf-utils.h"
 
-#define MAX_DRIVES 32
-
 // Private global variables
 static char password[256] = {0};
 static int use_password = 0;

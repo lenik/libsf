@@ -10,31 +10,7 @@
 #include "sf-api.h"
 #include "sf-utils.h"
 
-// Function pointer types matching the exported functions
-typedef int (*SFDiskGetCountFunc)();
-typedef int (*SFDiskOpenFunc)(const char * szDrive, const char * szPwd);
-typedef int (*SFDiskCloseFunc)();
-typedef int (*SFCreateFunc)(const char * szFileName);
-typedef int (*SFOpenFunc)(const char * szFileName);
-typedef int (*SFCloseFunc)(int fd);
-typedef unsigned int (*SFWriteFunc)(int fd, unsigned char *p_buffer, unsigned int i_len);
-typedef int (*SFNewDirFunc)(const char * szDir);
-typedef int (*SFDiskGetDrivesFunc)(char * szDrives, int nBufferLength);
-
-// External function declarations for the actual exported functions
-extern int SFDiskGetCount();
-extern int SFDiskOpen(const char * szDrive, const char * szPwd);
-extern int SFDiskClose();
-extern int SFCreate(const char * szFileName);
-extern int SFOpen(const char * szFileName);
-extern int SFClose(int fd);
-extern unsigned int SFWrite(int fd, unsigned char *p_buffer, unsigned int i_len);
-extern int SFNewDir(const char * szDir);
-extern int SFDiskGetDrives(char * szDrives, int nBufferLength);
-
 #define BUFFER_SIZE 4096
-#define MAX_PATH 512
-#define MAX_DRIVES 256
 
 // Global variables for options
 char password[256] = {0};

@@ -2,51 +2,27 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
-#include <sys/stat.h>
 
 #include "sf-api.h"
 #include "sf-utils.h"
 
-// Function to set password on the drive
-int set_drive_password() {
-    if (!get_use_password()) {
-        printf("No password specified to set\n");
-        return -1;
-    }
-    
-    printf("Setting password on the drive...\n");
-    int result = SFDiskSetPassword(get_password());
-    if (result != 0) {
-        printf("Failed to set password (error code: %d)\n", result);
-        return -1;
-    }
-    
-    printf("Password successfully set\n");
-    return 0;
-}
-
-// Function to format the drive
-int format_drive(const char* root_dir) {
-    printf("Formatting drive at %s...\n", root_dir);
-    int result = SFFormat(root_dir);
-    if (result != 0) {
-        printf("Failed to format drive (error code: %d)\n", result);
-        return -1;
-    }
-    
-    printf("Drive successfully formatted\n");
-    return 0;
-}
-
-void show_help(const char* prog_name) {
-    printf("Usage: %s [options]\n", prog_name);
+// Function to show help
+void show_help(const char* program_name) {
+    printf("Usage: %s [options]\n", program_name);
+    printf("Format an SF storage device\n\n");
     printf("Options:\n");
-    printf("  -p <password>    Specify password for the drive\n");
-    printf("  -b <drive>       Specify drive to format\n");
+    printf("  -p <password>    Password for the device\n");
+    printf("  -b <drive>       Drive to format (default: auto-detect)\n");
     printf("  -h               Show this help message\n");
-    printf("\n");
-    printf("If -p is not specified, the program will try to read the password from $HOME/.sfpass\n");
-    printf("If -b is not specified, the first available drive will be used\n");
+    printf("\nExamples:\n");
+    printf("  %s              # Format first available drive\n", program_name);
+    printf("  %s -b /dev/sdb1 # Format specific drive\n", program_name);
+    printf("  %s -p secret    # Format with password\n", program_name);
+}
+
+// Function to set drive password
+int set_drive_password() {
+    return SFDiskSetPassword(get_password());
 }
 
 int main(int argc, char* argv[]) {
@@ -57,7 +33,6 @@ int main(int argc, char* argv[]) {
         switch (opt) {
             case 'p':
                 set_password_value(optarg);
-                set_password_flag(1);
                 break;
             case 'b':
                 set_drive_name(optarg);
@@ -76,17 +51,8 @@ int main(int argc, char* argv[]) {
         read_default_password();
     }
     
-    // Check device availability
-    int count = SFDiskGetCount();
-    printf("Available drives: %d\n", count);
-    
-    if (count <= 0) {
-        printf("No drives available\n");
-        return 1;
-    }
-    
-    // Get drive name
-    char drive[MAX_PATH];
+    // Get drive to use
+    char drive[MAX_DRIVES] = {0};
     if (get_use_specific_drive()) {
         strncpy(drive, get_drive_name(), sizeof(drive) - 1);
         drive[sizeof(drive) - 1] = '\0';
@@ -95,6 +61,8 @@ int main(int argc, char* argv[]) {
             return 1;
         }
     }
+    
+    printf("Formatting drive: %s\n", drive);
     
     // Open the drive
     if (open_drive(drive) != 0) {
@@ -105,13 +73,16 @@ int main(int argc, char* argv[]) {
     char root_dir[MAX_PATH];
     snprintf(root_dir, sizeof(root_dir), "%s:\\", drive);
     
-    if (format_drive(root_dir) != 0) {
+    printf("Formatting %s...\n", root_dir);
+    int result = SFFormat(root_dir);
+    if (result != 0) {
+        fprintf(stderr, "Failed to format drive (error code: %d)\n", result);
         SFDiskClose();
         return 1;
     }
     
     // Set password if requested
-    if (get_password_flag() && set_drive_password() != 0) {
+    if (get_use_password() && set_drive_password() != 0) {
         SFDiskClose();
         return 1;
     }
