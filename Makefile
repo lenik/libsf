@@ -1,4 +1,4 @@
-all: sf-tree sf-copy sf-ls sf-export sf-rsync
+all: sf-tree sf-copy sf-ls sf-export sf-rsync sf-format sf-burn sf-gui
 
 demo: fsshelldemo.c
 	$(CC) -o fsshelldemo fsshelldemo.c fsshellc_lib.c -L. -lfsshellc -ldl -lpthread
@@ -18,9 +18,17 @@ sf-export: sf-export.c
 sf-rsync: sf-rsync.c
 	$(CC) -o sf-rsync sf-rsync.c -L. -lfsshellc -ldl -lpthread
 
+sf-format: sf-format.c
+	$(CC) -o sf-format sf-format.c -L. -lfsshellc -ldl -lpthread
+
+sf-burn: sf-burn.c
+	$(CC) -o sf-burn sf-burn.c -L. -lfsshellc -ldl -lpthread
+
+sf-gui: sf-gui.c
+	$(CC) -o sf-gui sf-gui.c -L. -lfsshellc -ldl -lpthread
+
 clean:
-	rm -f fsshelldemo sf-tree sf-copy sf-ls sf-export sf-rsync
+	rm -f fsshelldemo sf-tree sf-copy sf-ls sf-export sf-rsync sf-format sf-burn sf-gui
 
 init: sf-rsync
 	./sf-rsync --delete ../../testdrive /
-
