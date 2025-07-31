@@ -6,107 +6,15 @@
 #include "sf-api.h"
 #include "sf-utils.h"
 
-// External function declarations
-extern int SFDiskGetCount();
-extern int SFDiskOpen(const char * szDrive, const char * szPwd);
-extern int SFDiskClose();
-extern int SFDiskSetPassword(const char * szNewPwd);
-extern int SFFormat(const char * szRootDir);
-extern int SFDiskGetDrives(char * szDrives, int nBufferLength);
-
-#define MAX_DRIVES 256
-#define MAX_PATH 512
-
-// Global variables for options
-char password[256] = {0};
-int use_password = 0;
-char drive_name[256] = {0};
-int use_specific_drive = 0;
-
-// Function to get the first available drive
-int get_first_drive(char* drive, int drive_len) {
-    int count = SFDiskGetCount();
-    if (count <= 0) {
-        printf("No drives available\n");
-        return -1;
-    }
-    
-    char drives[MAX_DRIVES] = {0};
-    int result = SFDiskGetDrives(drives, sizeof(drives) - 1);
-    if (result != 0) {
-        printf("Failed to get drive list\n");
-        return -1;
-    }
-    
-    // Extract first drive from the list
-    char* first_drive = strtok(drives, ";");
-    if (first_drive) {
-        strncpy(drive, first_drive, drive_len - 1);
-        drive[drive_len - 1] = '\0';
-        return 0;
-    }
-    
-    printf("No drives found in drive list\n");
-    return -1;
-}
-
-// Function to read default password from $HOME/.sfpass
-void read_default_password() {
-    char* home_dir = getenv("HOME");
-    if (!home_dir) {
-        return;
-    }
-    
-    char sfpass_path[MAX_PATH];
-    snprintf(sfpass_path, sizeof(sfpass_path), "%s/.sfpass", home_dir);
-    
-    FILE* fp = fopen(sfpass_path, "r");
-    if (!fp) {
-        return;
-    }
-    
-    if (fgets(password, sizeof(password), fp)) {
-        // Remove trailing newline if present
-        char* newline = strchr(password, '\n');
-        if (newline) {
-            *newline = '\0';
-        }
-        use_password = 1;
-    }
-    
-    fclose(fp);
-}
-
-// Function to open a drive with optional password
-int open_drive(const char* drive) {
-    int result;
-    
-    if (use_password) {
-        printf("Opening drive %s with password...\n", drive);
-        result = SFDiskOpen(drive, password);
-    } else {
-        printf("Opening drive %s without password...\n", drive);
-        result = SFDiskOpen(drive, NULL);
-    }
-    
-    if (result != 0) {
-        printf("Failed to open drive %s (error code: %d)\n", drive, result);
-        return -1;
-    }
-    
-    printf("Successfully opened drive %s\n", drive);
-    return 0;
-}
-
 // Function to set password on the drive
 int set_drive_password() {
-    if (!use_password) {
+    if (!get_use_password()) {
         printf("No password specified to set\n");
         return -1;
     }
     
     printf("Setting password on the drive...\n");
-    int result = SFDiskSetPassword(password);
+    int result = SFDiskSetPassword(get_password());
     if (result != 0) {
         printf("Failed to set password (error code: %d)\n", result);
         return -1;
@@ -147,15 +55,11 @@ int main(int argc, char* argv[]) {
     while ((opt = getopt(argc, argv, "p:b:h")) != -1) {
         switch (opt) {
             case 'p':
-                strncpy(password, optarg, sizeof(password) - 1);
-                password[sizeof(password) - 1] = '\0';
-                use_password = 1;
-                set_password = 1;
+                set_password_value(optarg);
+                set_password_flag(1);
                 break;
             case 'b':
-                strncpy(drive_name, optarg, sizeof(drive_name) - 1);
-                drive_name[sizeof(drive_name) - 1] = '\0';
-                use_specific_drive = 1;
+                set_drive_name(optarg);
                 break;
             case 'h':
                 show_help(argv[0]);
@@ -167,7 +71,7 @@ int main(int argc, char* argv[]) {
     }
     
     // If no password specified, try to read from $HOME/.sfpass
-    if (!use_password) {
+    if (!get_use_password()) {
         read_default_password();
     }
     
@@ -182,8 +86,8 @@ int main(int argc, char* argv[]) {
     
     // Get drive name
     char drive[MAX_PATH];
-    if (use_specific_drive) {
-        strncpy(drive, drive_name, sizeof(drive) - 1);
+    if (get_use_specific_drive()) {
+        strncpy(drive, get_drive_name(), sizeof(drive) - 1);
         drive[sizeof(drive) - 1] = '\0';
     } else {
         if (get_first_drive(drive, sizeof(drive)) != 0) {
@@ -206,7 +110,7 @@ int main(int argc, char* argv[]) {
     }
     
     // Set password if requested
-    if (set_password && set_drive_password() != 0) {
+    if (get_password_flag() && set_drive_password() != 0) {
         SFDiskClose();
         return 1;
     }

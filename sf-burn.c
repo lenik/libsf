@@ -50,14 +50,10 @@ int main(int argc, char* argv[]) {
     while ((opt = getopt(argc, argv, "p:b:h")) != -1) {
         switch (opt) {
             case 'p':
-                strncpy(password, optarg, sizeof(password) - 1);
-                password[sizeof(password) - 1] = '\0';
-                use_password = 1;
+                set_password_value(optarg);
                 break;
             case 'b':
-                strncpy(drive_name, optarg, sizeof(drive_name) - 1);
-                drive_name[sizeof(drive_name) - 1] = '\0';
-                use_specific_drive = 1;
+                set_drive_name(optarg);
                 break;
             case 'h':
                 show_help(argv[0]);
@@ -79,7 +75,7 @@ int main(int argc, char* argv[]) {
     iso_file[sizeof(iso_file) - 1] = '\0';
     
     // If no password specified, try to read from $HOME/.sfpass
-    if (!use_password) {
+    if (!get_use_password()) {
         read_default_password();
     }
     
@@ -94,8 +90,8 @@ int main(int argc, char* argv[]) {
     
     // Get drive name
     char drive[MAX_PATH];
-    if (use_specific_drive) {
-        strncpy(drive, drive_name, sizeof(drive) - 1);
+    if (get_use_specific_drive()) {
+        strncpy(drive, get_drive_name(), sizeof(drive) - 1);
         drive[sizeof(drive) - 1] = '\0';
     } else {
         if (get_first_drive(drive, sizeof(drive)) != 0) {

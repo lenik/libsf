@@ -25,12 +25,37 @@ extern int SFDiskGetDrives(char * szDrives, int nBufferLength);
 #define MAX_PATH 512
 #define MAX_DRIVES 256
 
-// Global variables for options
-char password[256] = {0};
-int use_password = 0;
-char drive_name[256] = {0};
-int use_specific_drive = 0;
-char current_path[MAX_PATH] = "0:\\";
+// Private global variables
+static char password[256] = {0};
+static int use_password = 0;
+static char drive_name[256] = {0};
+static int use_specific_drive = 0;
+static char current_path[MAX_PATH] = "0:\\";
+
+// Getter and setter functions
+void set_password_value(const char *pwd) {
+    strncpy(password, pwd, sizeof(password) - 1);
+    password[sizeof(password) - 1] = '\0';
+    use_password = 1;
+}
+
+void set_drive_name(const char *drive) {
+    strncpy(drive_name, drive, sizeof(drive_name) - 1);
+    drive_name[sizeof(drive_name) - 1] = '\0';
+    use_specific_drive = 1;
+}
+
+int get_use_password() {
+    return use_password;
+}
+
+int get_use_specific_drive() {
+    return use_specific_drive;
+}
+
+const char* get_drive_name() {
+    return drive_name;
+}
 
 // Function to get the first available drive
 int get_first_drive(char* drive, int drive_len) {
@@ -235,14 +260,10 @@ int main(int argc, char* argv[]) {
     while ((opt = getopt(argc, argv, "p:b:h")) != -1) {
         switch (opt) {
             case 'p':
-                strncpy(password, optarg, sizeof(password) - 1);
-                password[sizeof(password) - 1] = '\0';
-                use_password = 1;
+                set_password_value(optarg);
                 break;
             case 'b':
-                strncpy(drive_name, optarg, sizeof(drive_name) - 1);
-                drive_name[sizeof(drive_name) - 1] = '\0';
-                use_specific_drive = 1;
+                set_drive_name(optarg);
                 break;
             case 'h':
                 show_help(argv[0]);
@@ -254,7 +275,7 @@ int main(int argc, char* argv[]) {
     }
     
     // If no password specified, try to read from $HOME/.sfpass
-    if (!use_password) {
+    if (!get_use_password()) {
         read_default_password();
     }
     
@@ -269,8 +290,8 @@ int main(int argc, char* argv[]) {
     
     // Get drive name
     char drive[MAX_PATH];
-    if (use_specific_drive) {
-        strncpy(drive, drive_name, sizeof(drive) - 1);
+    if (get_use_specific_drive()) {
+        strncpy(drive, get_drive_name(), sizeof(drive) - 1);
         drive[sizeof(drive) - 1] = '\0';
     } else {
         if (get_first_drive(drive, sizeof(drive)) != 0) {
