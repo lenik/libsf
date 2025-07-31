@@ -1,3 +1,6 @@
-fstree
 demo
-
+sf-copy
+sf-export
+sf-ls
+sf-rsync
+sf-tree

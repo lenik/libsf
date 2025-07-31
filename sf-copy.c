@@ -1,0 +1,344 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <sys/stat.h>
+#include <dirent.h>
+#include <errno.h>
+#include <libgen.h>
+
+// Function pointer types matching the exported functions
+typedef int (*SFDiskGetCountFunc)();
+typedef int (*SFDiskOpenFunc)(const char * szDrive, const char * szPwd);
+typedef int (*SFDiskCloseFunc)();
+typedef int (*SFCreateFunc)(const char * szFileName);
+typedef int (*SFOpenFunc)(const char * szFileName);
+typedef int (*SFCloseFunc)(int fd);
+typedef unsigned int (*SFWriteFunc)(int fd, unsigned char *p_buffer, unsigned int i_len);
+typedef int (*SFNewDirFunc)(const char * szDir);
+typedef int (*SFDiskGetDrivesFunc)(char * szDrives, int nBufferLength);
+
+// External function declarations for the actual exported functions
+extern int SFDiskGetCount();
+extern int SFDiskOpen(const char * szDrive, const char * szPwd);
+extern int SFDiskClose();
+extern int SFCreate(const char * szFileName);
+extern int SFOpen(const char * szFileName);
+extern int SFClose(int fd);
+extern unsigned int SFWrite(int fd, unsigned char *p_buffer, unsigned int i_len);
+extern int SFNewDir(const char * szDir);
+extern int SFDiskGetDrives(char * szDrives, int nBufferLength);
+
+#define BUFFER_SIZE 4096
+#define MAX_PATH 512
+#define MAX_DRIVES 256
+
+// Global variables for options
+char password[256] = {0};
+int use_password = 0;
+int recursive = 0;
+char drive_name[256] = {0};
+int use_specific_drive = 0;
+
+// Function to get the first available drive
+int get_first_drive(char* drive, int drive_len) {
+    int count = SFDiskGetCount();
+    if (count <= 0) {
+        printf("No drives available\n");
+        return -1;
+    }
+    
+    char drives[MAX_DRIVES] = {0};
+    int result = SFDiskGetDrives(drives, sizeof(drives) - 1);
+    if (result != 0) {
+        printf("Failed to get drive list\n");
+        return -1;
+    }
+    
+    // Extract first drive from the list
+    char* first_drive = strtok(drives, ";");
+    if (first_drive) {
+        strncpy(drive, first_drive, drive_len - 1);
+        drive[drive_len - 1] = '\0';
+        return 0;
+    }
+    
+    printf("No drives found in drive list\n");
+    return -1;
+}
+
+// Function to open a drive with optional password
+int open_drive(const char* drive) {
+    int result;
+    
+    if (use_password) {
+        printf("Opening drive %s with password...\n", drive);
+        result = SFDiskOpen(drive, password);
+    } else {
+        printf("Opening drive %s without password...\n", drive);
+        result = SFDiskOpen(drive, NULL);
+    }
+    
+    if (result != 0) {
+        printf("Failed to open drive %s (error code: %d)\n", drive, result);
+        return -1;
+    }
+    
+    printf("Successfully opened drive %s\n", drive);
+    return 0;
+}
+
+// Function to copy a single file
+int copy_file(const char* src_path, const char* dest_path) {
+    FILE* src_file = NULL;
+    int dest_fd = -1;
+    unsigned char buffer[BUFFER_SIZE];
+    size_t bytes_read;
+    unsigned int bytes_written;
+    int result = 0;
+    
+    printf("Copying %s to %s...\n", src_path, dest_path);
+    
+    // Open source file
+    src_file = fopen(src_path, "rb");
+    if (!src_file) {
+        printf("Error: Cannot open source file %s: %s\n", src_path, strerror(errno));
+        return -1;
+    }
+    
+    // Create destination file
+    dest_fd = SFCreate(dest_path);
+    if (dest_fd < 0) {
+        printf("Error: Cannot create destination file %s (error code: %d)\n", dest_path, dest_fd);
+        fclose(src_file);
+        return -1;
+    }
+    
+    // Copy data
+    while ((bytes_read = fread(buffer, 1, BUFFER_SIZE, src_file)) > 0) {
+        bytes_written = SFWrite(dest_fd, buffer, bytes_read);
+        if (bytes_written != bytes_read) {
+            printf("Error: Failed to write to destination file %s\n", dest_path);
+            result = -1;
+            break;
+        }
+    }
+    
+    // Close files
+    if (src_file) {
+        fclose(src_file);
+    }
+    
+    if (dest_fd >= 0) {
+        SFClose(dest_fd);
+    }
+    
+    if (result == 0) {
+        printf("Successfully copied %s to %s\n", src_path, dest_path);
+    }
+    
+    return result;
+}
+
+// Function to create directory on SF storage
+int create_directory(const char* dir_path) {
+    int result = SFNewDir(dir_path);
+    if (result != 0) {
+        printf("Warning: Failed to create directory %s (error code: %d)\n", dir_path, result);
+        return -1;
+    }
+    return 0;
+}
+
+// Function to copy directory recursively
+int copy_directory_recursive(const char* src_dir, const char* dest_dir) {
+    DIR* dir = NULL;
+    struct dirent* entry;
+    char src_path[MAX_PATH];
+    char dest_path[MAX_PATH];
+    
+    // Create destination directory
+    create_directory(dest_dir);
+    
+    // Open source directory
+    dir = opendir(src_dir);
+    if (!dir) {
+        printf("Error: Cannot open source directory %s: %s\n", src_dir, strerror(errno));
+        return -1;
+    }
+    
+    // Process each entry
+    while ((entry = readdir(dir)) != NULL) {
+        // Skip . and ..
+        if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0) {
+            continue;
+        }
+        
+        // Build full paths
+        snprintf(src_path, sizeof(src_path), "%s/%s", src_dir, entry->d_name);
+        snprintf(dest_path, sizeof(dest_path), "%s/%s", dest_dir, entry->d_name);
+        
+        // Handle files and directories
+        if (entry->d_type == DT_DIR) {
+            // Recursive directory copy
+            copy_directory_recursive(src_path, dest_path);
+        } else if (entry->d_type == DT_REG) {
+            // Regular file copy
+            copy_file(src_path, dest_path);
+        }
+    }
+    
+    closedir(dir);
+    return 0;
+}
+
+// Function to copy files
+int copy_files(char* source_files[], int source_count, const char* dest_dir) {
+    int i;
+    int result = 0;
+    
+    for (i = 0; i < source_count; i++) {
+        char* src_path = source_files[i];
+        char dest_path[MAX_PATH];
+        struct stat statbuf;
+        
+        // Get file info
+        if (stat(src_path, &statbuf) != 0) {
+            printf("Error: Cannot access source %s: %s\n", src_path, strerror(errno));
+            result = -1;
+            continue;
+        }
+        
+        // Build destination path
+        char* filename = basename(src_path);
+        snprintf(dest_path, sizeof(dest_path), "%s/%s", dest_dir, filename);
+        
+        if (S_ISDIR(statbuf.st_mode)) {
+            // Source is a directory
+            if (recursive) {
+                copy_directory_recursive(src_path, dest_path);
+            } else {
+                printf("Error: %s is a directory. Use -R option for recursive copy.\n", src_path);
+                result = -1;
+            }
+        } else if (S_ISREG(statbuf.st_mode)) {
+            // Source is a regular file
+            copy_file(src_path, dest_path);
+        } else {
+            printf("Error: %s is not a regular file or directory\n", src_path);
+            result = -1;
+        }
+    }
+    
+    return result;
+}
+
+// Function to check device availability
+/*
+int check_device_availability() {
+    int count = SFDiskGetCount();
+    printf("Available drives: %d\n", count);
+    
+    if (count <= 0) {
+        printf("No drives available\n");
+        return -1;
+    }
+    
+    return 0;
+}
+*/
+
+void print_usage(const char* program_name) {
+    printf("Usage: %s [-R] [-p password] [-b drive] <sourcefiles>... <destdir>\n", program_name);
+    printf("\nOptions:\n");
+    printf("  -R               Recursive copy (create subdirs and preserve directory structure)\n");
+    printf("  -p <password>    Password to access the device\n");
+    printf("  -b <drive>       Specify drive to use\n");
+    printf("  -h               Show this help message\n");
+    printf("\nExamples:\n");
+    printf("  %s file1.txt file2.txt /destination\n", program_name);
+    printf("  %s -R folder1 /destination\n", program_name);
+    printf("  %s -p secret file.txt /secure\n", program_name);
+    printf("  %s -b /dev/sdb1 file.txt /destination\n", program_name);
+}
+
+int main(int argc, char* argv[]) {
+    int opt;
+    char drive[MAX_DRIVES] = {0};
+    char* dest_dir = NULL;
+    int source_start = -1;
+    int source_count = 0;
+    int i;
+    
+    // Parse command line options
+    while ((opt = getopt(argc, argv, "Rp:b:h")) != -1) {
+        switch (opt) {
+            case 'R':
+                recursive = 1;
+                break;
+            case 'p':
+                use_password = 1;
+                strncpy(password, optarg, sizeof(password) - 1);
+                password[sizeof(password) - 1] = '\0';
+                break;
+            case 'b':
+                use_specific_drive = 1;
+                strncpy(drive_name, optarg, sizeof(drive_name) - 1);
+                drive_name[sizeof(drive_name) - 1] = '\0';
+                break;
+            case 'h':
+                print_usage(argv[0]);
+                return 0;
+            default:
+                print_usage(argv[0]);
+                return 1;
+        }
+    }
+    
+    // Check minimum arguments (at least one source, destination)
+    if (argc - optind < 2) {
+        printf("Error: Insufficient arguments\n");
+        print_usage(argv[0]);
+        return 1;
+    }
+    
+    // Find destination (last argument)
+    dest_dir = argv[argc - 1];
+    
+    // Calculate source files
+    source_start = optind;
+    source_count = argc - optind - 1; // All args except the last one (destination)
+    
+    if (source_count <= 0) {
+        printf("Error: No source files specified\n");
+        print_usage(argv[0]);
+        return 1;
+    }
+    
+    // Determine which drive to use
+    if (use_specific_drive) {
+        strncpy(drive, drive_name, sizeof(drive) - 1);
+        drive[sizeof(drive) - 1] = '\0';
+    } else {
+        // Get the first available drive
+        if (get_first_drive(drive, sizeof(drive)) != 0) {
+            return 1;
+        }
+        printf("Using first available drive: %s\n", drive);
+    }
+    
+    
+    // Try to open the drive
+    if (open_drive(drive) != 0) {
+        return 1;
+    }
+    
+    // Copy files
+    char** source_files = &argv[source_start];
+    int result = copy_files(source_files, source_count, dest_dir);
+    
+    // Close the drive
+    SFDiskClose();
+    
+    return result == 0 ? 0 : 1;
+}

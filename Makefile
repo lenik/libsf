@@ -1,10 +1,26 @@
-all: demo fstree
+all: sf-tree sf-copy sf-ls sf-export sf-rsync
 
-demo: libfsshell.so fsshelldemo.c
-	$(CC) -o fsshelldemo fsshelldemo.c -L. -lfsshell -ldl -lpthread
+demo: fsshelldemo.c
+	$(CC) -o fsshelldemo fsshelldemo.c fsshellc_lib.c -L. -lfsshellc -ldl -lpthread
 
-fstree: fstree.c
-	$(CC) -o fstree fstree.c -L. -lfsshell -ldl -lpthread
+sf-tree: sf-tree.c
+	$(CC) -o sf-tree sf-tree.c -L. -lfsshellc -ldl -lpthread
+
+sf-copy: sf-copy.c
+	$(CC) -o sf-copy sf-copy.c -L. -lfsshellc -ldl -lpthread
+
+sf-ls: sf-ls.c
+	$(CC) -o sf-ls sf-ls.c -L. -lfsshellc -ldl -lpthread
+
+sf-export: sf-export.c
+	$(CC) -o sf-export sf-export.c -L. -lfsshellc -ldl -lpthread
+
+sf-rsync: sf-rsync.c
+	$(CC) -o sf-rsync sf-rsync.c -L. -lfsshellc -ldl -lpthread
 
 clean:
-	rm -f fsshelldemo fstree
+	rm -f fsshelldemo sf-tree sf-copy sf-ls sf-export sf-rsync
+
+init: sf-rsync
+	./sf-rsync --delete ../../testdrive /
+

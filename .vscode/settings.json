@@ -1,0 +1,8 @@
+{
+    "files.associations": {
+        "*.lex": "lex",
+        "*.yacc": "bison",
+        "beatLog*": "plaintext",
+        "fsshellc_lib.h": "c"
+    }
+}
