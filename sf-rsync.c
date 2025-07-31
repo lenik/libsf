@@ -1,4 +1,3 @@
-#include "sf-utils.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -9,6 +8,9 @@
 #include <libgen.h>
 #include <fcntl.h>
 #include <time.h>
+
+#include "sf-api.h"
+#include "sf-utils.h"
 
 // Function pointer types matching the exported functions
 typedef int (*SFDiskGetCountFunc)();

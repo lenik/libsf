@@ -3,8 +3,8 @@
 #include <string.h>
 #include <unistd.h>
 #include <sys/stat.h>
+
 #include "sf-api.h"
-#include "sf-utils.h"
 #include "sf-utils.h"
 
 // Callback function for burning progress

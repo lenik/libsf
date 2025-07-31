@@ -3,6 +3,8 @@
         "*.lex": "lex",
         "*.yacc": "bison",
         "beatLog*": "plaintext",
-        "fsshellc_lib.h": "c"
+        "fsshellc_lib.h": "c",
+        "sf-fs.h": "c",
+        "stat.h": "c"
     }
 }

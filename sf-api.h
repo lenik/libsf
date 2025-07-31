@@ -4,7 +4,11 @@
 #include <stdint.h>
 #include <sys/types.h>
 
+// Driver mode constants
+#define DRIVER_USB_SCSI 1
+
 // Function pointer types matching the exported functions
+typedef int (*SFDiskSetDriverModeFunc)(int nDriverMode);
 typedef int (*SFDiskGetCountFunc)();
 typedef int (*SFDiskOpenFunc)(const char * szDrive, const char * szPwd);
 typedef int (*SFDiskCloseFunc)();
@@ -20,6 +24,7 @@ typedef int (*SFRenameFunc)(const char * szOldName, const char * szNewName);
 typedef int (*SFDiskGetDrivesFunc)(char * szDrives, int nBufferLength);
 
 // External function declarations for the actual exported functions
+extern int SFDiskSetDriverMode(int nDriverMode);
 extern int SFDiskGetCount();
 extern int SFDiskOpen(const char * szDrive, const char * szPwd);
 extern int SFDiskOpenAsUser(const char * szDrive, const char * szUser, const char * szPwd);

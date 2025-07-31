@@ -7,6 +7,9 @@
 #include <errno.h>
 #include <libgen.h>
 
+#include "sf-api.h"
+#include "sf-utils.h"
+
 // Function pointer types matching the exported functions
 typedef int (*SFDiskGetCountFunc)();
 typedef int (*SFDiskOpenFunc)(const char * szDrive, const char * szPwd);
