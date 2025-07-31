@@ -2,10 +2,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <libgen.h>
 #include <sys/stat.h>
 #include <dirent.h>
 #include <errno.h>
-#include <libgen.h>
+
+#include "sf-api.h"
+#include "sf-utils.h"
 
 // Function pointer types matching the exported functions
 typedef int (*SFDiskGetCountFunc)();
@@ -41,52 +44,8 @@ char drive_name[256] = {0};
 int use_specific_drive = 0;
 
 // Function to get the first available drive
-int get_first_drive(char* drive, int drive_len) {
-    int count = SFDiskGetCount();
-    if (count <= 0) {
-        printf("No drives available\n");
-        return -1;
-    }
-    
-    char drives[MAX_DRIVES] = {0};
-    int result = SFDiskGetDrives(drives, sizeof(drives) - 1);
-    if (result != 0) {
-        printf("Failed to get drive list\n");
-        return -1;
-    }
-    
-    // Extract first drive from the list
-    char* first_drive = strtok(drives, ";");
-    if (first_drive) {
-        strncpy(drive, first_drive, drive_len - 1);
-        drive[drive_len - 1] = '\0';
-        return 0;
-    }
-    
-    printf("No drives found in drive list\n");
-    return -1;
-}
 
 // Function to open a drive with optional password
-int open_drive(const char* drive) {
-    int result;
-    
-    if (use_password) {
-        printf("Opening drive %s with password...\n", drive);
-        result = SFDiskOpen(drive, password);
-    } else {
-        printf("Opening drive %s without password...\n", drive);
-        result = SFDiskOpen(drive, NULL);
-    }
-    
-    if (result != 0) {
-        printf("Failed to open drive %s (error code: %d)\n", drive, result);
-        return -1;
-    }
-    
-    printf("Successfully opened drive %s\n", drive);
-    return 0;
-}
 
 // Function to copy a single file
 int copy_file(const char* src_path, const char* dest_path) {

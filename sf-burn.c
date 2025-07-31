@@ -5,6 +5,7 @@
 #include <sys/stat.h>
 #include "sf-api.h"
 #include "sf-utils.h"
+#include "sf-utils.h"
 
 // Callback function for burning progress
 void burn_callback(int progress, size_t custom_data) {

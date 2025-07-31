@@ -1,6 +1,12 @@
-#include "sf-utils.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include <unistd.h>
 #include <sys/stat.h>
+#include "sf-api.h"
+
+#define MAX_DRIVES 256
+#define MAX_PATH 512
 
 // Common global variables (static to this file)
 static char password[256] = {0};
@@ -19,14 +25,22 @@ int get_password_flag() {
 }
 
 void set_password_value(const char* passwd) {
-    strncpy(password, passwd, sizeof(password) - 1);
-    password[sizeof(password) - 1] = '\0';
+    if (passwd) {
+        strncpy(password, passwd, sizeof(password) - 1);
+        password[sizeof(password) - 1] = '\0';
+    } else {
+        password[0] = '\0';
+    }
     use_password = 1;
 }
 
 void set_drive_name(const char* drive) {
-    strncpy(drive_name, drive, sizeof(drive_name) - 1);
-    drive_name[sizeof(drive_name) - 1] = '\0';
+    if (drive) {
+        strncpy(drive_name, drive, sizeof(drive_name) - 1);
+        drive_name[sizeof(drive_name) - 1] = '\0';
+    } else {
+        drive_name[0] = '\0';
+    }
     use_specific_drive = 1;
 }
 

@@ -3,6 +3,9 @@
 #include <string.h>
 #include <unistd.h>
 
+#include "sf-api.h"
+#include "sf-utils.h"
+
 // Function pointer types matching the exported functions
 typedef int (*SFSetFileListSeparatorsFunc)(const char *szDirHead, const char *szFileHead, 
                                           const char *szHeadNameSeparator, const char *szItemSeparator);
@@ -34,31 +37,6 @@ char drive_name[256] = {0};
 int use_specific_drive = 0;
 
 // Function to get the first available drive
-int get_first_drive(char* drive, int drive_len) {
-    int count = SFDiskGetCount();
-    if (count <= 0) {
-        printf("No drives available\n");
-        return -1;
-    }
-    
-    char drives[MAX_DRIVES] = {0};
-    int result = SFDiskGetDrives(drives, sizeof(drives) - 1);
-    if (result != 0) {
-        printf("Failed to get drive list\n");
-        return -1;
-    }
-    
-    // Extract first drive from the list
-    char* first_drive = strtok(drives, ";");
-    if (first_drive) {
-        strncpy(drive, first_drive, drive_len - 1);
-        drive[drive_len - 1] = '\0';
-        return 0;
-    }
-    
-    printf("No drives found in drive list\n");
-    return -1;
-}
 
 // Function to print the directory tree with proper indentation
 void print_tree(const char* path, int depth, int is_last[]) {
@@ -195,25 +173,6 @@ int list_drives() {
 }
 
 // Function to open a drive with optional password
-int open_drive(const char* drive) {
-    int result;
-    
-    if (use_password) {
-        printf("Opening drive %s with password...\n", drive);
-        result = SFDiskOpen(drive, password);
-    } else {
-        printf("Opening drive %s without password...\n", drive);
-        result = SFDiskOpen(drive, NULL);
-    }
-    
-    if (result != 0) {
-        printf("Failed to open drive %s (error code: %d)\n", drive, result);
-        return -1;
-    }
-    
-    printf("Successfully opened drive %s\n", drive);
-    return 0;
-}
 
 void print_usage(const char* program_name) {
     printf("Usage: %s [OPTIONS] [<path>]\n", program_name);

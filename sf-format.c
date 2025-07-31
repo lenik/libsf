@@ -5,6 +5,7 @@
 #include <sys/stat.h>
 #include "sf-api.h"
 #include "sf-utils.h"
+#include "sf-utils.h"
 
 // Function to set password on the drive
 int set_drive_password() {

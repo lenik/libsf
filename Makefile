@@ -1,43 +1,51 @@
-all: sf-tree sf-copy sf-ls sf-export sf-rsync sf-format sf-burn sf-gui sf-gui-gtk sf-gui-vala sf-fs
+CC = gcc
+CFLAGS = -Wall -g -L.
+VALAC = valac
 
-demo: fsshelldemo.c
-	$(CC) -o fsshelldemo fsshelldemo.c fsshellc_lib.c -L. -lfsshellc -ldl -lpthread
+# Common libraries for all targets
+LIBS = -lfsshellc -ldl -lpthread
 
-sf-tree: sf-tree.c
-	$(CC) -o sf-tree sf-tree.c -L. -lfsshellc -ldl -lpthread
+# GTK libraries
+GTK_LIBS = $(shell pkg-config --cflags --libs gtk+-3.0)
 
-sf-copy: sf-copy.c
-	$(CC) -o sf-copy sf-copy.c -L. -lfsshellc -ldl -lpthread
+# All targets
+TARGETS = sf-ls sf-tree sf-copy sf-export sf-format sf-burn sf-fs sf-gui sf-rsync
 
-sf-ls: sf-ls.c
-	$(CC) -o sf-ls sf-ls.c -L. -lfsshellc -ldl -lpthread
+# Default target
+all: $(TARGETS)
 
-sf-export: sf-export.c
-	$(CC) -o sf-export sf-export.c -L. -lfsshellc -ldl -lpthread
+# Command line tools
+sf-ls: sf-ls.c sf-utils.c sf-utils.h
+	$(CC) $(CFLAGS) -o $@ $^ $(LIBS)
 
-sf-rsync: sf-rsync.c
-	$(CC) -o sf-rsync sf-rsync.c -L. -lfsshellc -ldl -lpthread
+sf-tree: sf-tree.c sf-utils.c sf-utils.h
+	$(CC) $(CFLAGS) -o $@ $^ $(LIBS)
 
-sf-format: sf-format.c sf-utils.c
-	$(CC) -o sf-format sf-format.c sf-utils.c -L. -lfsshellc -ldl -lpthread
+sf-copy: sf-copy.c sf-utils.c sf-utils.h
+	$(CC) $(CFLAGS) -o $@ $^ $(LIBS)
 
-sf-burn: sf-burn.c sf-utils.c
-	$(CC) -o sf-burn sf-burn.c sf-utils.c -L. -lfsshellc -ldl -lpthread
+sf-export: sf-export.c sf-utils.c sf-utils.h
+	$(CC) $(CFLAGS) -o $@ $^ $(LIBS)
 
-sf-gui: sf-gui.c sf-utils.c
-	$(CC) -o sf-gui sf-gui.c sf-utils.c -L. -lfsshellc -ldl -lpthread
+sf-format: sf-format.c sf-utils.c sf-utils.h
+	$(CC) $(CFLAGS) -o $@ $^ $(LIBS)
 
-sf-gui-gtk: sf-gui-gtk.c sf-utils.c
-	$(CC) -o sf-gui-gtk sf-gui-gtk.c sf-utils.c -L. -lfsshellc -ldl -lpthread `pkg-config --cflags --libs gtk+-3.0`
+sf-burn: sf-burn.c sf-utils.c sf-utils.h
+	$(CC) $(CFLAGS) -o $@ $^ $(LIBS)
 
-sf-gui-vala: sf-gui.vala
-	valac -o sf-gui-vala sf-gui.vala --pkg gtk+-3.0
+sf-rsync: sf-rsync.c sf-utils.c sf-utils.h
+	$(CC) $(CFLAGS) -o $@ $^ $(LIBS)
 
-sf-fs: sf-fs-main.c sf-fs.c sf-utils.c
-	$(CC) -o sf-fs sf-fs-main.c sf-fs.c sf-utils.c -L. -lfsshellc -ldl -lpthread `pkg-config --cflags --libs fuse3`
+# Filesystem driver
+sf-fs: sf-fs-main.c sf-fs.c sf-utils.c sf-utils.h
+	$(CC) $(CFLAGS) -o $@ $^ $(LIBS) -lfuse
 
+# GUI application (Vala with GTK)
+sf-gui: sf-gui.vala
+	$(VALAC) --pkg gtk+-3.0 --pkg posix -o $@ $^
+
+# Clean target
 clean:
-	rm -f fsshelldemo sf-tree sf-copy sf-ls sf-export sf-rsync sf-format sf-burn sf-gui sf-gui-gtk sf-gui-vala sf-fs
+	rm -f $(TARGETS)
 
-init: sf-rsync
-	./sf-rsync --delete ../../testdrive /
+.PHONY: all clean

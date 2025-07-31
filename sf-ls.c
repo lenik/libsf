@@ -4,97 +4,16 @@
 #include <unistd.h>
 #include <time.h>
 
-// Function pointer types matching the exported functions
-typedef int (*SFDiskGetCountFunc)();
-typedef int (*SFDiskOpenFunc)(const char * szDrive, const char * szPwd);
-typedef int (*SFDiskCloseFunc)();
-typedef int (*SFSetFileListSeparatorsFunc)(const char *szDirHead, const char *szFileHead, 
-                                          const char *szHeadNameSeparator, const char *szItemSeparator);
-typedef int (*SFGetFileListFunc)(const char *path, char *szList, unsigned int i_len);
-typedef unsigned int (*SFGetAttrExFunc)(const char * szFileName);
+#include "sf-api.h"
+#include "sf-utils.h"
 
-// External function declarations for the actual exported functions
-extern int SFDiskGetCount();
-extern int SFDiskOpen(const char * szDrive, const char * szPwd);
-extern int SFDiskClose();
-extern int SFSetFileListSeparators(const char *szDirHead, const char *szFileHead, 
-                                  const char *szHeadNameSeparator, const char *szItemSeparator);
-extern int SFGetFileList(const char *path, char *szList, unsigned int i_len);
-extern unsigned int SFGetAttrEx(const char * szFileName);
-extern int SFDiskGetDrives(char * szDrives, int nBufferLength);
-
-#define BUFFER_SIZE 4096
-#define MAX_PATH 512
 #define MAX_DRIVES 256
+#define MAX_PATH 512
+#define BUFFER_SIZE 4096
 
 // Global variables for options
-char password[256] = {0};
-int use_password = 0;
-int show_all = 0;  // -a option
-int long_format = 0; // -l option
-char drive_name[256] = {0};
-int use_specific_drive = 0;
-
-// Function to get the first available drive
-int get_first_drive(char* drive, int drive_len) {
-    int count = SFDiskGetCount();
-    if (count <= 0) {
-        printf("No drives available\n");
-        return -1;
-    }
-    
-    char drives[MAX_DRIVES] = {0};
-    int result = SFDiskGetDrives(drives, sizeof(drives) - 1);
-    if (result != 0) {
-        printf("Failed to get drive list\n");
-        return -1;
-    }
-    
-    // Extract first drive from the list
-    char* first_drive = strtok(drives, ";");
-    if (first_drive) {
-        strncpy(drive, first_drive, drive_len - 1);
-        drive[drive_len - 1] = '\0';
-        return 0;
-    }
-    
-    printf("No drives found in drive list\n");
-    return -1;
-}
-
-// Function to check device availability
-int check_device_availability() {
-    int count = SFDiskGetCount();
-    printf("Available drives: %d\n", count);
-    
-    if (count <= 0) {
-        printf("No drives available\n");
-        return -1;
-    }
-    
-    return 0;
-}
-
-// Function to open a drive with optional password
-int open_drive(const char* drive) {
-    int result;
-    
-    if (use_password) {
-        printf("Opening drive %s with password...\n", drive);
-        result = SFDiskOpen(drive, password);
-    } else {
-        printf("Opening drive %s without password...\n", drive);
-        result = SFDiskOpen(drive, NULL);
-    }
-    
-    if (result != 0) {
-        printf("Failed to open drive %s (error code: %d)\n", drive, result);
-        return -1;
-    }
-    
-    printf("Successfully opened drive %s\n", drive);
-    return 0;
-}
+static int show_all = 0;  // -a option
+static int long_format = 0; // -l option
 
 // Function to print file attributes in long format
 void print_file_long(const char* filename, int is_dir) {
@@ -131,120 +50,114 @@ void print_file_long(const char* filename, int is_dir) {
     printf(" %s\n", filename);
 }
 
-// Function to list a single file or directory
-int list_file(const char* filepath) {
-    unsigned int attr = SFGetAttrEx(filepath);
+// Function to print file list in normal format
+void print_file_list(char* file_list) {
+    char* current_pos = file_list;
     
-    // Check if file exists (simplified check)
-    if (attr == (unsigned int)-1) {
-        printf("sf-ls: cannot access '%s': No such file or directory\n", filepath);
-        return -1;
-    }
-    
-    // Check if it's a directory
-    int is_dir = (attr & 0x00000010) == 0x00000010; // FILE_ATTR_DIR
-    
-    if (is_dir) {
-        // List directory contents
-        char* file_list = malloc(BUFFER_SIZE);
-        if (!file_list) {
-            printf("Memory allocation failed\n");
-            return -1;
+    // Process each item in the list
+    while (current_pos && *current_pos) {
+        int item_is_dir = 0;
+        char* name_start = NULL;
+        int name_len = 0;
+        
+        // Parse the item
+        if (strncmp(current_pos, "<0><=>", 6) == 0) {
+            // Directory
+            item_is_dir = 1;
+            name_start = current_pos + 6;
+        } else if (strncmp(current_pos, "<1><=>", 6) == 0) {
+            // File
+            item_is_dir = 0;
+            name_start = current_pos + 6;
         }
         
-        // Set separators for the file list format
-        SFSetFileListSeparators("<0>", "<1>", "<=>", "<item>");
-        
-        // Get the file list
-        int result = SFGetFileList(filepath, file_list, BUFFER_SIZE - 1);
-        if (result != 0) {
-            printf("Error accessing directory: %s\n", filepath);
-            free(file_list);
-            return -1;
-        }
-        
-        // Make sure the string is null-terminated
-        file_list[BUFFER_SIZE - 1] = '\0';
-        
-        char* current_pos = file_list;
-        
-        // Process each item in the list
-        while (current_pos && *current_pos) {
-            int item_is_dir = 0;
-            char* name_start = NULL;
-            int name_len = 0;
-            
-            // Parse the item
-            if (strncmp(current_pos, "<0><=>", 6) == 0) {
-                // Directory
-                item_is_dir = 1;
-                name_start = current_pos + 6;
-            } else if (strncmp(current_pos, "<1><=>", 6) == 0) {
-                // File
-                item_is_dir = 0;
-                name_start = current_pos + 6;
-            }
-            
-            if (name_start) {
-                // Find the end of the name (either <item> or end of string)
-                char* item_end = strstr(name_start, "<item>");
-                if (item_end) {
-                    name_len = item_end - name_start;
-                    current_pos = item_end + strlen("<item>");
-                } else {
-                    name_len = strlen(name_start);
-                    current_pos = NULL;
-                }
-                
-                // Skip hidden files if not requested
-                if (!show_all && name_start[0] == '.') {
-                    continue;
-                }
-                
-                // Print the name
-                char name[256];
-                strncpy(name, name_start, name_len);
-                name[name_len] = '\0';
-                
-                if (long_format) {
-                    print_file_long(name, item_is_dir);
-                } else {
-                    printf("%s\n", name);
-                }
+        if (name_start) {
+            // Find the end of the name (either <item> or end of string)
+            char* item_end = strstr(name_start, "<item>");
+            if (item_end) {
+                name_len = item_end - name_start;
+                current_pos = item_end + strlen("<item>");
             } else {
-                // Move to next item
-                char* item_end = strstr(current_pos, "<item>");
-                if (item_end) {
-                    current_pos = item_end + strlen("<item>");
-                } else {
-                    break;
-                }
+                name_len = strlen(name_start);
+                current_pos = NULL;
+            }
+            
+            // Skip hidden files if not requested
+            if (!show_all && name_start[0] == '.') {
+                continue;
+            }
+            
+            // Print the name
+            char name[256];
+            strncpy(name, name_start, name_len);
+            name[name_len] = '\0';
+            
+            printf("%s\n", name);
+        } else {
+            // Move to next item
+            char* item_end = strstr(current_pos, "<item>");
+            if (item_end) {
+                current_pos = item_end + strlen("<item>");
+            } else {
+                break;
             }
         }
+    }
+}
+
+// Function to print file list in long format
+void print_file_list_long(char* file_list) {
+    char* current_pos = file_list;
+    
+    // Process each item in the list
+    while (current_pos && *current_pos) {
+        int item_is_dir = 0;
+        char* name_start = NULL;
+        int name_len = 0;
         
-        free(file_list);
-    } else {
-        // Single file
-        char* filename = strrchr(filepath, '/');
-        if (filename) {
-            filename++; // Skip the '/'
-        } else {
-            filename = (char*)filepath;
+        // Parse the item
+        if (strncmp(current_pos, "<0><=>", 6) == 0) {
+            // Directory
+            item_is_dir = 1;
+            name_start = current_pos + 6;
+        } else if (strncmp(current_pos, "<1><=>", 6) == 0) {
+            // File
+            item_is_dir = 0;
+            name_start = current_pos + 6;
         }
         
-        // Skip hidden files if not requested
-        if (!show_all && filename[0] == '.') {
-            return 0; // Silently skip
-        }
-        
-        if (long_format) {
-            print_file_long(filename, 0);
+        if (name_start) {
+            // Find the end of the name (either <item> or end of string)
+            char* item_end = strstr(name_start, "<item>");
+            if (item_end) {
+                name_len = item_end - name_start;
+                current_pos = item_end + strlen("<item>");
+            } else {
+                name_len = strlen(name_start);
+                current_pos = NULL;
+            }
+            
+            // Skip hidden files if not requested
+            if (!show_all && name_start[0] == '.') {
+                continue;
+            }
+            
+            // Print the name
+            char name[256];
+            strncpy(name, name_start, name_len);
+            name[name_len] = '\0';
+            
+            print_file_long(name, item_is_dir);
         } else {
-            printf("%s\n", filename);
+            // Move to next item
+            char* item_end = strstr(current_pos, "<item>");
+            if (item_end) {
+                current_pos = item_end + strlen("<item>");
+            } else {
+                break;
+            }
         }
     }
-    
-    return 0;
 }
 
 void print_usage(const char* program_name) {
@@ -253,26 +166,26 @@ void print_usage(const char* program_name) {
     printf("  -a               Include hidden files\n");
     printf("  -l               Long format (like ls -l)\n");
     printf("  -p <password>    Password to access the device\n");
-    printf("  -b <drive>       Specify drive to use\n");
+    printf("  -d <drive>       Specify drive to use\n");
     printf("  -h               Show this help message\n");
     printf("\nExamples:\n");
     printf("  %s /\n", program_name);
     printf("  %s -a /hidden_dir\n", program_name);
     printf("  %s -l /dir\n", program_name);
     printf("  %s -p secret file.txt\n", program_name);
-    printf("  %s -b /dev/sdb1 /\n", program_name);
+    printf("  %s -d /dev/sdb1 /\n", program_name);
 }
 
 int main(int argc, char* argv[]) {
     int opt;
-    char* drive = NULL;
+    char drive[256] = {0};
     int file_start = -1;
     int file_count = 0;
     int i;
     int result = 0;
     
     // Parse command line options
-    while ((opt = getopt(argc, argv, "alp:b:h")) != -1) {
+    while ((opt = getopt(argc, argv, "alp:d:h")) != -1) {
         switch (opt) {
             case 'a':
                 show_all = 1;
@@ -281,14 +194,11 @@ int main(int argc, char* argv[]) {
                 long_format = 1;
                 break;
             case 'p':
-                use_password = 1;
-                strncpy(password, optarg, sizeof(password) - 1);
-                password[sizeof(password) - 1] = '\0';
+                set_password_value(optarg);
                 break;
-            case 'b':
-                use_specific_drive = 1;
-                strncpy(drive_name, optarg, sizeof(drive_name) - 1);
-                drive_name[sizeof(drive_name) - 1] = '\0';
+            case 'd':
+                set_drive_name(optarg);
+                set_use_specific_drive(1);
                 break;
             case 'h':
                 print_usage(argv[0]);
@@ -299,48 +209,57 @@ int main(int argc, char* argv[]) {
         }
     }
     
-    // Check minimum arguments (at least one file)
-    if (argc - optind < 1) {
-        printf("Error: Insufficient arguments\n");
-        print_usage(argv[0]);
-        return 1;
+    // If no drive specified, get the first available drive
+    if (get_use_specific_drive() == 0) {
+        if (get_first_drive(drive, sizeof(drive)) != 0) {
+            fprintf(stderr, "No drives available\n");
+            exit(EXIT_FAILURE);
+        }
+        set_drive_name(drive);
+    } else {
+        strncpy(drive, get_drive_name(), sizeof(drive) - 1);
+        drive[sizeof(drive) - 1] = '\0';
     }
     
-    // Calculate file arguments
-    file_start = optind;
-    file_count = argc - optind;
-    
-    if (file_count <= 0) {
-        printf("Error: No files specified\n");
-        print_usage(argv[0]);
-        return 1;
+    // If no password specified, try to read from default location
+    if (get_use_password() == 0) {
+        read_default_password();
     }
     
-    // Check device availability
-    if (check_device_availability() != 0) {
-        return 1;
-    }
-    
-    // Try to open the drive
+    // Open the drive
     if (open_drive(drive) != 0) {
-        return 1;
+        exit(EXIT_FAILURE);
     }
     
-    // List each file/directory
-    for (i = 0; i < file_count; i++) {
-        char* filepath = argv[file_start + i];
-        
-        if (file_count > 1) {
-            printf("\n%s:\n", filepath);
-        }
-        
-        if (list_file(filepath) != 0) {
-            result = 1;
-        }
+    // Get current directory or use the one provided as argument
+    char path[MAX_PATH] = "/";
+    if (optind < argc) {
+        strncpy(path, argv[optind], sizeof(path) - 1);
+        path[sizeof(path) - 1] = '\0';
     }
     
-    // Close the drive
+    // Get file list
+    char* file_list = malloc(BUFFER_SIZE);
+    if (!file_list) {
+        fprintf(stderr, "Memory allocation failed\n");
+        exit(EXIT_FAILURE);
+    }
+    
+    int sf_result = SFGetFileList(path, file_list, BUFFER_SIZE);
+    if (sf_result != 0) {
+        fprintf(stderr, "Failed to get file list for path: %s\n", path);
+        free(file_list);
+        exit(EXIT_FAILURE);
+    }
+    
+    // Print file list
+    if (long_format) {
+        print_file_list_long(file_list);
+    } else {
+        print_file_list(file_list);
+    }
+    
+    free(file_list);
     SFDiskClose();
-    
-    return result;
+    return 0;
 }
