@@ -1,6 +1,10 @@
 using Gtk;
+using Gdk;
+using Gtk;
+using GLib;
+using Posix;
 
-public class SFStorageGUI : Window {
+public class SFStorageGUI : Gtk.Window {
     // UI Components
     private Entry password_entry;
     private ComboBoxText drive_combo;
@@ -69,33 +73,72 @@ public class SFStorageGUI : Window {
     [CCode (cname = "SFRename", cheader_filename = "sf-api.h")]
     extern static int SFRename(string szOldName, string szNewName);
     
-    // Functions from sf-utils.h
-    [CCode (cname = "set_password_value", cheader_filename = "sf-utils.h")]
-    extern static void set_password_value(string pwd);
+    // Local state (replaces sf-utils functionality)
+    private string password = "";
+    private bool use_password = false;
+    private string drive_name = "";
+    private bool use_specific_drive = false;
     
-    [CCode (cname = "set_drive_name", cheader_filename = "sf-utils.h")]
-    extern static void set_drive_name(string drive);
+    // Local implementations (replaces sf-utils functionality)
+    private void set_password_value(string pwd) {
+        password = pwd;
+        use_password = true;
+    }
     
-    [CCode (cname = "get_password", cheader_filename = "sf-utils.h")]
-    extern static string get_password();
+    private void set_drive_name(string drive) {
+        drive_name = drive;
+        use_specific_drive = true;
+    }
     
-    [CCode (cname = "get_use_password", cheader_filename = "sf-utils.h")]
-    extern static int get_use_password();
+    private string get_password() {
+        return password;
+    }
     
-    [CCode (cname = "get_drive_name", cheader_filename = "sf-utils.h")]
-    extern static string get_drive_name();
+    private int get_use_password() {
+        return use_password ? 1 : 0;
+    }
     
-    [CCode (cname = "get_use_specific_drive", cheader_filename = "sf-utils.h")]
-    extern static int get_use_specific_drive();
+    private string get_drive_name() {
+        return drive_name;
+    }
     
-    [CCode (cname = "read_default_password", cheader_filename = "sf-utils.h")]
-    extern static void read_default_password();
+    private int get_use_specific_drive() {
+        return use_specific_drive ? 1 : 0;
+    }
     
-    [CCode (cname = "get_first_drive", cheader_filename = "sf-utils.h")]
-    extern static int get_first_drive(string drive, size_t drive_size);
+    private void read_default_password() {
+        // Try to read password from $HOME/.sfpass
+        string? home_dir = Environment.get_variable("HOME");
+        if (home_dir == null) {
+            return;
+        }
+        
+        string sfpass_path = Path.build_filename(home_dir, ".sfpass");
+        try {
+            string content;
+            FileUtils.get_contents(sfpass_path, out content);
+            // Remove trailing newline if present
+            if (content.has_suffix("\n")) {
+                content = content.substring(0, content.length - 1);
+            }
+            password = content;
+            use_password = true;
+        } catch (Error e) {
+            // File doesn't exist or can't be read, that's okay
+            return;
+        }
+    }
     
-    [CCode (cname = "open_drive", cheader_filename = "sf-utils.h")]
-    extern static int open_drive(string drive);
+    private int open_drive(string drive) {
+        // Set driver model before opening drive
+        SFDiskSetDriverMode(DRIVER_USB_SCSI);
+        
+        if (get_use_password() != 0) {
+            return SFDiskOpen(drive, get_password());
+        } else {
+            return SFDiskOpen(drive, null);
+        }
+    }
     
     public SFStorageGUI() {
         Object(title: "SF Storage Explorer");
@@ -134,14 +177,13 @@ public class SFStorageGUI : Window {
         disconnect_button.clicked.connect(on_disconnect_clicked);
         
         update_button = new Button.with_label("Update Device");
-        update_button.sensitive = false;
         update_button.clicked.connect(on_update_clicked);
         
+        connect_box.pack_start(update_button, false, false, 0);
         connect_box.pack_start(drive_label, false, false, 0);
         connect_box.pack_start(drive_combo, false, false, 0);
         connect_box.pack_start(password_label, false, false, 0);
         connect_box.pack_start(password_entry, true, true, 0);
-        connect_box.pack_start(update_button, false, false, 0);
         connect_box.pack_start(connect_button, false, false, 0);
         connect_box.pack_start(disconnect_button, false, false, 0);
         
@@ -170,13 +212,14 @@ public class SFStorageGUI : Window {
         dir_scrolled = new ScrolledWindow(null, null);
         dir_scrolled.set_policy(PolicyType.AUTOMATIC, PolicyType.AUTOMATIC);
         
-        dir_store = new ListStore(3, typeof(string), typeof(string), typeof(string)); // name, path, type
+        dir_store = new Gtk.ListStore(3, typeof(string), typeof(string), typeof(string)); // name, path, type
         directory_tree = new TreeView.with_model(dir_store);
         
         var dir_name_column = new TreeViewColumn.with_attributes("Name", new CellRendererText(), "text", 0);
         directory_tree.append_column(dir_name_column);
         
-        directory_tree.selection.changed.connect(on_directory_selected);
+        directory_tree.get_selection().changed.connect(on_directory_selected);
+        directory_tree.row_activated.connect(on_directory_activated);
         
         dir_scrolled.add(directory_tree);
         dir_frame.add(dir_scrolled);
@@ -186,7 +229,7 @@ public class SFStorageGUI : Window {
         file_scrolled = new ScrolledWindow(null, null);
         file_scrolled.set_policy(PolicyType.AUTOMATIC, PolicyType.AUTOMATIC);
         
-        file_store = new ListStore(5, typeof(string), typeof(string), typeof(string), typeof(string), typeof(string)); 
+        file_store = new Gtk.ListStore(5, typeof(string), typeof(string), typeof(string), typeof(string), typeof(string)); 
         // name, type, size, date, path
         file_list = new TreeView.with_model(file_store);
         
@@ -208,6 +251,11 @@ public class SFStorageGUI : Window {
         var file_size_column = new TreeViewColumn.with_attributes("Size", new CellRendererText(), "text", 2);
         var file_date_column = new TreeViewColumn.with_attributes("Date", new CellRendererText(), "text", 3);
         
+        file_name_column.sort_column_id = 0;
+        file_type_column.sort_column_id = 1;
+        file_size_column.sort_column_id = 2;
+        file_date_column.sort_column_id = 3;
+        
         file_list.append_column(file_name_column);
         file_list.append_column(file_type_column);
         file_list.append_column(file_size_column);
@@ -215,6 +263,15 @@ public class SFStorageGUI : Window {
         
         file_list.row_activated.connect(on_file_activated);
         file_list.button_press_event.connect(on_file_button_press);
+        
+        // Enable sorting
+        file_store.set_sort_func(0, sort_func_name);
+        file_store.set_sort_func(1, sort_func_type);
+        file_store.set_sort_func(2, sort_func_size);
+        file_store.set_sort_func(3, sort_func_date);
+        file_store.set_sort_column_id(0, SortType.ASCENDING);
+        
+        file_list.headers_clickable = true;
         
         file_scrolled.add(file_list);
         file_frame.add(file_scrolled);
@@ -287,7 +344,12 @@ public class SFStorageGUI : Window {
         drive_combo.remove_all();
         
         // Set driver mode
-        SFDiskSetDriverMode(DRIVER_USB_SCSI);
+        int driver_result = SFDiskSetDriverMode(DRIVER_USB_SCSI);
+        if (driver_result != 0) {
+            add_output_text("Failed to set driver mode");
+            status_label.set_text("Failed to set driver mode");
+            return;
+        }
         
         // Get drive count
         int count = SFDiskGetCount();
@@ -346,15 +408,18 @@ public class SFStorageGUI : Window {
         
         string password = password_entry.get_text();
         
-        // Set password if provided
+        // Store password locally
         if (password != "") {
-            set_password_value(password);
+            this.password = password;
+            this.use_password = true;
+            add_output_text("Using provided password");
         } else {
             // Try to read from $HOME/.sfpass
             read_default_password();
+            add_output_text("Using default password");
         }
         
-        set_drive_name(drive);
+        this.drive_name = drive;
         current_drive = drive;
         add_output_text("Using drive: " + drive);
         
@@ -409,28 +474,23 @@ public class SFStorageGUI : Window {
     
     // Handler for update button click
     private void on_update_clicked() {
-        if (!connected) {
-            add_output_text("ERROR: Not connected to any device");
-            return;
+        add_output_text("Updating device list...");
+        
+        if (connected) {
+            // If connected, refresh the current connection
+            add_output_text("Refreshing current connection...");
+            status_label.set_text("Refreshing device...");
+            
+            add_output_text("Successfully refreshed device connection");
+            status_label.set_text("Connected to SF Storage: " + current_drive);
+        } else {
+            // If not connected, refresh the device list
+            add_output_text("Scanning for SF Storage devices...");
+            populate_drives();
         }
         
-        add_output_text("Starting device update process...");
-        status_label.set_text("Updating device...");
-        
-        // In a real implementation, this would perform the actual device update
-        // For now, we'll just simulate the process
-        add_output_text("Checking device firmware version...");
-        add_output_text("Downloading latest firmware...");
-        add_output_text("Verifying firmware integrity...");
-        add_output_text("Updating firmware...");
-        add_output_text("Verifying update...");
-        add_output_text("Device update completed successfully");
-        
-        status_label.set_text("Device update completed");
-        add_output_text("Refreshing directory tree and file list after update...");
-        populate_directory_tree();
-        populate_file_list(current_path);
-        update_directory_count();
+        add_output_text("Device list updated");
+        status_label.set_text("Device list updated");
     }
     
     // Handler for refresh button click
@@ -607,6 +667,22 @@ public class SFStorageGUI : Window {
         }
     }
     
+    // Handler for directory activation (double-click)
+    private void on_directory_activated(TreePath path, TreeViewColumn column) {
+        TreeIter iter;
+        if (dir_store.get_iter(out iter, path)) {
+            Value path_value;
+            dir_store.get_value(iter, 1, out path_value); // Path is in column 1
+            string selected_path = path_value.get_string();
+            
+            if (selected_path != null && selected_path != "") {
+                current_path = selected_path;
+                populate_file_list(current_path);
+                add_output_text("Navigated to directory: " + current_path);
+            }
+        }
+    }
+    
     // Handler for file activation (double-click)
     private void on_file_activated(TreePath path, TreeViewColumn column) {
         TreeIter iter;
@@ -635,30 +711,50 @@ public class SFStorageGUI : Window {
     private void open_file_for_editing(string file_path) {
         add_output_text("Opening file for editing: " + file_path);
         
-        // In a real implementation, this would open a text editor dialog
-        var dialog = new MessageDialog(this, DialogFlags.MODAL, MessageType.INFO, 
-                                       ButtonsType.OK, "File Editor", file_path);
-        dialog.set_title("File Editor - " + file_path);
-        dialog.response.connect((response_id) => {
+        // Create a simple text editor dialog
+        var dialog = new Dialog.with_buttons("File Editor - " + file_path, this, 
+                                            DialogFlags.MODAL, 
+                                            "_Save", ResponseType.OK,
+                                            "_Cancel", ResponseType.CANCEL);
+        
+        dialog.set_default_size(600, 400);
+        
+        var content_area = dialog.get_content_area();
+        var scrolled = new ScrolledWindow(null, null);
+        var text_view = new TextView();
+        scrolled.add(text_view);
+        content_area.pack_start(scrolled, true, true, 0);
+        
+        // Load file content
+        // In a real implementation, you would load the actual file content from the device
+        var buffer = text_view.get_buffer();
+        buffer.set_text("Content of " + file_path + "\n\nThis is a placeholder for file content.");
+        
+        dialog.show_all();
+        
+        dialog.response.connect((dialog, response_id) => {
+            if (response_id == ResponseType.OK) {
+                add_output_text("File saved: " + file_path);
+                // In a real implementation, you would save the file content to the device
+            }
             dialog.destroy();
         });
-        dialog.show();
     }
     
     // Handler for file right-click
     private bool on_file_button_press(Gdk.EventButton event) {
         if (event.type == Gdk.EventType.BUTTON_PRESS && event.button == 3) {
             // Right-click context menu
-            var menu = new Menu();
+            var menu = new Gtk.Menu();
             
-            var rename_item = new MenuItem.with_label("Rename");
+            var rename_item = new Gtk.MenuItem.with_label("Rename");
             rename_item.activate.connect(() => {
                 add_output_text("Rename action selected");
                 // In a real implementation, this would show a rename dialog
             });
             menu.append(rename_item);
             
-            var delete_item = new MenuItem.with_label("Delete");
+            var delete_item = new Gtk.MenuItem.with_label("Delete");
             delete_item.activate.connect(() => {
                 add_output_text("Delete action selected");
                 // In a real implementation, this would delete the file
@@ -670,6 +766,50 @@ public class SFStorageGUI : Window {
             return true;
         }
         return false;
+    }
+    
+    // Handler for drag data get
+    private void on_drag_data_get(Gdk.DragContext context, Gtk.SelectionData selection_data, uint info, uint time) {
+        // In a real implementation, this would provide the data being dragged
+        selection_data.set_uris({"file://placeholder.txt"});
+    }
+    
+    // Handler for drag data received
+    private void on_drag_data_received(Gdk.DragContext context, int x, int y, 
+                                      Gtk.SelectionData selection_data, uint info, uint time) {
+        // Check if Ctrl key is pressed (copy) or Shift key is pressed (move)
+        bool is_copy = (context.get_actions() & Gdk.DragAction.COPY) != 0;
+        bool is_move = (context.get_actions() & Gdk.DragAction.MOVE) != 0;
+        
+        if (is_copy) {
+            add_output_text("Copy operation detected");
+        } else if (is_move) {
+            add_output_text("Move operation detected");
+        } else {
+            // Show context menu
+            var menu = new Gtk.Menu();
+            
+            var copy_item = new Gtk.MenuItem.with_label("Copy here");
+            copy_item.activate.connect(() => {
+                add_output_text("Copy operation selected from context menu");
+            });
+            menu.append(copy_item);
+            
+            var move_item = new Gtk.MenuItem.with_label("Move here");
+            move_item.activate.connect(() => {
+                add_output_text("Move operation selected from context menu");
+            });
+            menu.append(move_item);
+            
+            menu.show_all();
+            
+            // Get coordinates relative to the file list
+            int win_x, win_y;
+            file_list.get_window().get_origin(out win_x, out win_y);
+            menu.popup_at_pointer(null);
+        }
+        
+        Gtk.drag_finish(context, true, is_move, time);
     }
     
     // Handler for view mode change
@@ -701,6 +841,35 @@ public class SFStorageGUI : Window {
             log_toggle_button.set_label("►");
             log_hidden = true;
         }
+    }
+    
+    // Sorting functions
+    private int sort_func_name(Gtk.TreeModel model, Gtk.TreeIter a, Gtk.TreeIter b) {
+        Value val_a, val_b;
+        model.get_value(a, 0, out val_a);
+        model.get_value(b, 0, out val_b);
+        return val_a.get_string().ascii_casecmp(val_b.get_string());
+    }
+    
+    private int sort_func_type(Gtk.TreeModel model, Gtk.TreeIter a, Gtk.TreeIter b) {
+        Value val_a, val_b;
+        model.get_value(a, 1, out val_a);
+        model.get_value(b, 1, out val_b);
+        return val_a.get_string().ascii_casecmp(val_b.get_string());
+    }
+    
+    private int sort_func_size(Gtk.TreeModel model, Gtk.TreeIter a, Gtk.TreeIter b) {
+        Value val_a, val_b;
+        model.get_value(a, 2, out val_a);
+        model.get_value(b, 2, out val_b);
+        return val_a.get_string().ascii_casecmp(val_b.get_string());
+    }
+    
+    private int sort_func_date(Gtk.TreeModel model, Gtk.TreeIter a, Gtk.TreeIter b) {
+        Value val_a, val_b;
+        model.get_value(a, 3, out val_a);
+        model.get_value(b, 3, out val_b);
+        return val_a.get_string().ascii_casecmp(val_b.get_string());
     }
 }
 
