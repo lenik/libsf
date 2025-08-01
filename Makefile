@@ -12,7 +12,7 @@ GTK_LIBS = $(shell pkg-config --cflags --libs gtk+-3.0)
 FUSE_LIBS = -lfuse
 
 # All targets
-TARGETS = sf-ls sf-tree sf-push sf-pull sf-format sf-burn sf-fs sf-cmd sf-rsync
+TARGETS = sf-ls sf-tree sf-push sf-pull sf-format sf-burn sf-fs sf-cmd sf-rsync sf-gui
 
 # Default target
 all: $(TARGETS)
@@ -48,11 +48,15 @@ sf-cmd: sf-cmd.c sf-utils.c
 	$(CC) $(CFLAGS) -o $@ $^ $(LIBS)
 
 # GUI application (Vala with GTK)
-sf-gui: sf-gui.vala
-	$(VALAC) --pkg gtk+-3.0 --pkg posix -o $@ $^
+sf-gui: sf-gui.vala sf-utils.c
+	$(VALAC) --pkg gtk+-3.0 --pkg posix -C sf-gui.vala
+	$(CC) -fPIC -I. $(CFLAGS) -c -o sf-utils.o sf-utils.c
+	ar rcs libsfutils.a sf-utils.o
+	$(CC) $(CFLAGS) -c -o sf-gui.vala.o sf-gui.vala.c `pkg-config --cflags gtk+-3.0`
+	$(CC) $(CFLAGS) -o $@ sf-gui.vala.o -lfsshellc -lsfutils -ldl -lpthread `pkg-config --libs gtk+-3.0`
 
 # Clean target
 clean:
-	rm -f $(TARGETS)
+	rm -f $(TARGETS) sf-gui.vala.c sf-gui.vala.o sf-utils.o libsfutils.a
 
 .PHONY: all clean

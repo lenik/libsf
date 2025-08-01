@@ -174,6 +174,9 @@ static void show_help(const char* prog_name) {
 }
 
 int main(int argc, char *argv[]) {
+    // Set driver mode to USB_SCSI at startup
+    SFDiskSetDriverMode(DRIVER_USB_SCSI);
+    
     // Parse command line options
     int i;
     for (i = 1; i < argc; i++) {
@@ -283,4 +286,6 @@ int main(int argc, char *argv[]) {
     
     return 0;
 }
+
+
 

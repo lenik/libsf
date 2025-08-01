@@ -330,6 +330,9 @@ int main(int argc, char* argv[]) {
     char* local_dir = NULL;
     char* dest_dir = NULL;
     
+    // Set driver mode to USB_SCSI at startup
+    SFDiskSetDriverMode(DRIVER_USB_SCSI);
+    
     // Parse command line options
     int i;
     for (i = 1; i < argc; i++) {

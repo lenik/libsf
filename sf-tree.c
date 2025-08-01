@@ -180,6 +180,9 @@ int main(int argc, char* argv[]) {
     int list_only = 0;
     int opt;
     
+    // Set driver mode to USB_SCSI at startup
+    SFDiskSetDriverMode(DRIVER_USB_SCSI);
+    
     // Parse command line options
     while ((opt = getopt(argc, argv, "had:p:b:l")) != -1) {
         switch (opt) {

@@ -28,6 +28,9 @@ int set_drive_password() {
 int main(int argc, char* argv[]) {
     int opt;
     
+    // Set driver mode to USB_SCSI at startup
+    SFDiskSetDriverMode(DRIVER_USB_SCSI);
+    
     // Parse command line options
     while ((opt = getopt(argc, argv, "p:b:h")) != -1) {
         switch (opt) {
