@@ -42,7 +42,7 @@ void show_help(const char* program_name) {
 
 // Function to set drive password
 int set_drive_password() {
-    logmesg_fmt("Setting drive password\n");
+    logmesg("Setting drive password\n");
     int result = SFDiskSetPassword(get_password());
     if (result != 0) {
         logmesg_fmt("Failed to set drive password (error code: %d)\n", result);
@@ -184,7 +184,7 @@ int main(int argc, char* argv[]) {
                 set_drive_name(optarg);
                 break;
             case 'v':
-                set_verbose(1);
+                set_loglevel(1);
                 break;
             case 'h':
                 show_help(argv[0]);
@@ -195,11 +195,11 @@ int main(int argc, char* argv[]) {
         }
     }
     
-    logmesg_fmt("Starting sf-format utility\n");
+    logmesg("Starting sf-format utility\n");
     
     // If no password specified, try to read from $HOME/.sfpass
     if (!get_use_password()) {
-        logmesg_fmt("No password specified, checking for default password\n");
+        logmesg("No password specified, checking for default password\n");
         read_default_password();
     }
     
@@ -210,7 +210,7 @@ int main(int argc, char* argv[]) {
         drive[sizeof(drive) - 1] = '\0';
         logmesg_fmt("Using specified drive: %s\n", drive);
     } else {
-        logmesg_fmt("No specific drive specified, finding first available drive\n");
+        logmesg("No specific drive specified, finding first available drive\n");
         if (get_first_drive(drive, sizeof(drive)) != 0) {
             fprintf(stderr, "Failed to find available drive\n");
             return 1;
@@ -238,7 +238,7 @@ int main(int argc, char* argv[]) {
         return 1;
     }
     
-    logmesg_fmt("Format operation completed successfully\n");
+    logmesg("Format operation completed successfully\n");
     
     // Set password if requested
     if (get_use_password()) {
@@ -250,7 +250,7 @@ int main(int argc, char* argv[]) {
     
     // Close the drive
     SFDiskClose();
-    logmesg_fmt("Closed drive connection\n");
+    logmesg("Closed drive connection\n");
     printf("Format operation completed successfully\n");
     
     return 0;

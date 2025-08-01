@@ -21,7 +21,7 @@ struct sf_fs_state fs_state;
 
 // Initialize filesystem
 void* sf_fs_init(struct fuse_conn_info *conn) {
-    logmesg_fmt("Initializing SF filesystem driver\n");
+    logmesg("Initializing SF filesystem driver\n");
     
     // Open the drive
     if (fs_state.use_password) {
@@ -38,13 +38,13 @@ void* sf_fs_init(struct fuse_conn_info *conn) {
         }
     }
     
-    logmesg_fmt("SF filesystem driver initialized successfully\n");
+    logmesg("SF filesystem driver initialized successfully\n");
     return &fs_state;
 }
 
 // Clean up filesystem
 void sf_fs_destroy(void *data) {
-    logmesg_fmt("Destroying SF filesystem driver\n");
+    logmesg("Destroying SF filesystem driver\n");
     SFDiskClose();
 }
 

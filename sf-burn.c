@@ -167,7 +167,7 @@ int burn_iso_to_cdrom(const char* drive, const char* iso_file) {
         return -1;
     }
     
-    logmesg_fmt("ISO burn completed successfully\n");
+    logmesg("ISO burn completed successfully\n");
     return 0;
 }
 
@@ -188,7 +188,7 @@ int main(int argc, char* argv[]) {
                 set_drive_name(optarg);
                 break;
             case 'v':
-                set_verbose(1);
+                set_loglevel(1);
                 break;
             case 'h':
                 show_help(argv[0]);
@@ -199,7 +199,7 @@ int main(int argc, char* argv[]) {
         }
     }
     
-    logmesg_fmt("Starting sf-burn utility\n");
+    logmesg("Starting sf-burn utility\n");
     
     // Get ISO file argument
     if (optind >= argc) {
@@ -215,7 +215,7 @@ int main(int argc, char* argv[]) {
     
     // If no password specified, try to read from $HOME/.sfpass
     if (!get_use_password()) {
-        logmesg_fmt("No password specified, checking for default password\n");
+        logmesg("No password specified, checking for default password\n");
         read_default_password();
     }
     
@@ -236,7 +236,7 @@ int main(int argc, char* argv[]) {
         drive[sizeof(drive) - 1] = '\0';
         logmesg_fmt("Using specified drive: %s\n", drive);
     } else {
-        logmesg_fmt("No specific drive specified, finding first available drive\n");
+        logmesg("No specific drive specified, finding first available drive\n");
         if (get_first_drive(drive, sizeof(drive)) != 0) {
             fprintf(stderr, "Failed to find available drive\n");
             return 1;
@@ -257,7 +257,7 @@ int main(int argc, char* argv[]) {
     
     // Close the drive
     SFDiskClose();
-    logmesg_fmt("Closed drive connection\n");
+    logmesg("Closed drive connection\n");
     printf("ISO burn operation completed successfully\n");
     
     return 0;

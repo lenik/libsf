@@ -110,7 +110,7 @@ int main(int argc, char *argv[]) {
     if (!use_password) {
         read_default_password();
         if (fs_state.use_password) {
-            logmesg_fmt("Using default password from $HOME/.sfpass\n");
+            logmesg("Using default password from $HOME/.sfpass\n");
         }
     } else {
         // Set password in fs_state

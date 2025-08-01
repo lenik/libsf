@@ -457,7 +457,7 @@ int main(int argc, char* argv[]) {
     local_dir = argv[i];
     dest_dir = argv[i + 1];
     
-    logmesg_fmt("Starting sf-rsync utility\n");
+    logmesg("Starting sf-rsync utility\n");
     logmesg_fmt("Local directory: %s\n", local_dir);
     logmesg_fmt("Destination directory: %s\n", dest_dir);
     
@@ -480,7 +480,7 @@ int main(int argc, char* argv[]) {
         logmesg_fmt("Using specified drive: %s\n", drive);
     } else {
         // Get the first available drive
-        logmesg_fmt("No specific drive specified, finding first available drive\n");
+        logmesg("No specific drive specified, finding first available drive\n");
         if (get_first_drive(drive, sizeof(drive)) != 0) {
             return 1;
         }
@@ -506,7 +506,7 @@ int main(int argc, char* argv[]) {
     
     // Close the drive
     SFDiskClose();
-    logmesg_fmt("Closed drive connection\n");
+    logmesg("Closed drive connection\n");
     
     return result == 0 ? 0 : 1;
 }

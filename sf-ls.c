@@ -320,7 +320,7 @@ int main(int argc, char* argv[]) {
                 set_drive_name(optarg);
                 break;
             case 'v':
-                set_verbose(1);
+                set_loglevel(1);
                 break;
             case 'h':
                 print_usage(argv[0]);
@@ -331,11 +331,11 @@ int main(int argc, char* argv[]) {
         }
     }
     
-    logmesg_fmt("Starting sf-ls utility\n");
+    logmesg("Starting sf-ls utility\n");
     
     // If no drive specified, get the first available drive
     if (get_use_specific_drive() == 0) {
-        logmesg_fmt("No specific drive specified, finding first available drive\n");
+        logmesg("No specific drive specified, finding first available drive\n");
         if (get_first_drive(drive, sizeof(drive)) != 0) {
             fprintf(stderr, "No drives available\n");
             exit(EXIT_FAILURE);
@@ -350,7 +350,7 @@ int main(int argc, char* argv[]) {
     
     // If no password specified, try to read from default location
     if (get_use_password() == 0) {
-        logmesg_fmt("No password specified, checking for default password\n");
+        logmesg("No password specified, checking for default password\n");
         read_default_password();
     }
     
@@ -384,7 +384,7 @@ int main(int argc, char* argv[]) {
         exit(EXIT_FAILURE);
     }
     
-    logmesg_fmt("Successfully retrieved file list\n");
+    logmesg("Successfully retrieved file list\n");
     
     // Print file list
     if (long_format) {
@@ -395,6 +395,6 @@ int main(int argc, char* argv[]) {
     
     free(file_list);
     SFDiskClose();
-    logmesg_fmt("Closed drive connection\n");
+    logmesg("Closed drive connection\n");
     return 0;
 }

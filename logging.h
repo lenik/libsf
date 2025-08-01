@@ -5,8 +5,12 @@
 #include <stdarg.h>
 
 // Function to increase logging level
-void set_verbose(int value);
-int is_verbose();
+void set_loglevel(int value);
+int get_loglevel();
+
+void log_more();
+void log_less();
+void log_reset();
 
 // Logging functions (without format specifiers)
 void logerror(const char* message);

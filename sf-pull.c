@@ -415,7 +415,7 @@ int main(int argc, char* argv[]) {
         }
     }
     
-    logmesg_fmt("Starting sf-pull utility");
+    logmesg("Starting sf-pull utility");
     
     // Check minimum arguments (at least one source, local directory)
     if (argc - optind < 2) {
@@ -447,7 +447,7 @@ int main(int argc, char* argv[]) {
         logmesg_fmt("Using specified drive: %s", drive);
     } else {
         // Get the first available drive
-        logmesg_fmt("No specific drive specified, finding first available drive");
+        logmesg("No specific drive specified, finding first available drive");
         if (get_first_drive(drive, sizeof(drive)) != 0) {
             fprintf(stderr, "Failed to find available drive\n");
             return 1;
@@ -457,13 +457,13 @@ int main(int argc, char* argv[]) {
     
     // Check device availability
     if (check_device_availability() != 0) {
-        logmesg_fmt("No available devices");
+        logmesg("No available devices");
         return 1;
     }
     
     // Try to open the drive
     if (open_drive(drive) != 0) {
-        logmesg_fmt("Failed to open drive");
+        logmesg("Failed to open drive");
         return 1;
     }
     
@@ -473,7 +473,7 @@ int main(int argc, char* argv[]) {
     
     // Close the drive
     SFDiskClose();
-    logmesg_fmt("Closed drive connection");
+    logmesg("Closed drive connection");
     
     return result == 0 ? 0 : 1;
 }

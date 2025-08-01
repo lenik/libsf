@@ -284,12 +284,12 @@ static void format_drive(const char* path) {
 
 // Function to set drive password
 static void set_drive_password(const char* password) {
-    logmesg_fmt("Setting drive password\n");
+    logmesg("Setting drive password\n");
     int result = SFDiskSetPassword(password);
     if (result != 0) {
         fprintf(stderr, "Failed to set drive password (error code: %d)\n", result);
     } else {
-        logmesg_fmt("Successfully set drive password\n");
+        logmesg("Successfully set drive password\n");
         printf("Drive password set successfully\n");
     }
 }
@@ -323,7 +323,7 @@ int main(int argc, char *argv[]) {
         } else if (strcmp(argv[i], "-p") == 0 && i + 1 < argc) {
             set_password_value(argv[++i]);
         } else if (strcmp(argv[i], "-v") == 0) {
-            set_verbose(1);
+            set_loglevel(1);
         } else if (argv[i][0] == '-') {
             fprintf(stderr, "Unknown option: %s\n", argv[i]);
             show_help(argv[0]);
@@ -335,11 +335,11 @@ int main(int argc, char *argv[]) {
         }
     }
     
-    logmesg_fmt("Starting sf-cmd utility\n");
+    logmesg("Starting sf-cmd utility\n");
     
     // If no password specified, try to read from $HOME/.sfpass
     if (!get_use_password()) {
-        logmesg_fmt("No password specified, checking for default password\n");
+        logmesg("No password specified, checking for default password\n");
         read_default_password();
     }
     
@@ -350,7 +350,7 @@ int main(int argc, char *argv[]) {
         drive[sizeof(drive) - 1] = '\0';
         logmesg_fmt("Using specified drive: %s\n", drive);
     } else {
-        logmesg_fmt("No specific drive specified, finding first available drive\n");
+        logmesg("No specific drive specified, finding first available drive\n");
         if (get_first_drive(drive, sizeof(drive)) != 0) {
             fprintf(stderr, "Failed to find available drive\n");
             return 1;
@@ -386,7 +386,7 @@ int main(int argc, char *argv[]) {
         
         // Parse command
         if (strcmp(command, "ls") == 0) {
-            logmesg_fmt("Executing 'ls' command\n");
+            logmesg("Executing 'ls' command\n");
             list_directory(current_path);
         } else if (strncmp(command, "delete ", 7) == 0) {
             char* file = command + 7;
@@ -408,19 +408,19 @@ int main(int argc, char *argv[]) {
                 printf("Usage: rename <old_name> <new_name>\n");
             }
         } else if (strcmp(command, "pwd") == 0) {
-            logmesg_fmt("Executing 'pwd' command\n");
+            logmesg("Executing 'pwd' command\n");
             printf("%s\n", current_path);
         } else if (strcmp(command, "format") == 0) {
-            logmesg_fmt("Executing 'format' command\n");
+            logmesg("Executing 'format' command\n");
             format_drive(current_path);
         } else if (strncmp(command, "setpass ", 8) == 0) {
             char* password = command + 8;
             set_drive_password(password);
         } else if (strcmp(command, "quit") == 0) {
-            logmesg_fmt("Executing 'quit' command\n");
+            logmesg("Executing 'quit' command\n");
             break;
         } else if (strcmp(command, "help") == 0) {
-            logmesg_fmt("Executing 'help' command\n");
+            logmesg("Executing 'help' command\n");
             show_help(argv[0]);
         } else if (strlen(command) == 0) {
             // Empty command, just show prompt again
@@ -432,9 +432,11 @@ int main(int argc, char *argv[]) {
     
     // Close the drive
     SFDiskClose();
-    logmesg_fmt("Closed drive connection\n");
+    logmesg("Closed drive connection\n");
     printf("Exited SF Storage Explorer\n");
     
     return 0;
 }
+
+
 

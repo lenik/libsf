@@ -2,15 +2,28 @@
 #include <stdio.h>
 #include <stdarg.h>
 
-static int verbose_level = 0;
+static int loglevel_default = 2;
+static int loglevel = 2;
 
-// Function to increase logging level
-void set_verbose(int value) {
-    verbose_level = value;
+// logmore/less/reset:
+void log_more() {
+    loglevel++;
 }
 
-int is_verbose() {
-    return verbose_level;
+void log_less() {
+    loglevel--;
+}
+
+void log_reset() {
+    loglevel = loglevel_default;
+}
+// Function to increase logging level
+void set_loglevel(int value) {
+    loglevel = value;
+}
+
+int get_loglevel() {
+    return loglevel;
 }
 
 // Logging functions (without format specifiers)
@@ -19,31 +32,31 @@ void logerror(const char* message) {
 }
 
 void logwarn(const char* message) {
-    if (verbose_level >= 1) {
+    if (loglevel >= 0) {
         fprintf(stderr, "WARN: %s\n", message);
     }
 }
 
 void logmesg(const char* message) {
-    if (verbose_level >= 1) {
+    if (loglevel >= 1) {
         printf("%s\n", message);
     }
 }
 
 void loginfo(const char* message) {
-    if (verbose_level >= 2) {
+    if (loglevel >= 2) {
         printf("INFO: %s\n", message);
     }
 }
 
 void loglog(const char* message) {
-    if (verbose_level >= 3) {
+    if (loglevel >= 3) {
         printf("LOG: %s\n", message);
     }
 }
 
 void logdebug(const char* message) {
-    if (verbose_level >= 4) {
+    if (loglevel >= 4) {
         printf("DEBUG: %s\n", message);
     }
 }
@@ -58,7 +71,7 @@ void logerror_fmt(const char* format, ...) {
 }
 
 void logwarn_fmt(const char* format, ...) {
-    if (verbose_level >= 1) {
+    if (loglevel >= 1) {
         va_list args;
         va_start(args, format);
         fprintf(stderr, "WARN: ");
@@ -68,7 +81,7 @@ void logwarn_fmt(const char* format, ...) {
 }
 
 void logmesg_fmt(const char* format, ...) {
-    if (verbose_level >= 1) {
+    if (loglevel >= 1) {
         va_list args;
         va_start(args, format);
         vprintf(format, args);
@@ -77,7 +90,7 @@ void logmesg_fmt(const char* format, ...) {
 }
 
 void loginfo_fmt(const char* format, ...) {
-    if (verbose_level >= 2) {
+    if (loglevel >= 2) {
         va_list args;
         va_start(args, format);
         printf("INFO: ");
@@ -87,7 +100,7 @@ void loginfo_fmt(const char* format, ...) {
 }
 
 void loglog_fmt(const char* format, ...) {
-    if (verbose_level >= 3) {
+    if (loglevel >= 3) {
         va_list args;
         va_start(args, format);
         printf("LOG: ");
@@ -97,7 +110,7 @@ void loglog_fmt(const char* format, ...) {
 }
 
 void logdebug_fmt(const char* format, ...) {
-    if (verbose_level >= 4) {
+    if (loglevel >= 4) {
         va_list args;
         va_start(args, format);
         printf("DEBUG: ");

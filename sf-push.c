@@ -346,7 +346,7 @@ int main(int argc, char* argv[]) {
         return 1;
     }
     
-    logmesg_fmt("Starting sf-push utility\n");
+    logmesg("Starting sf-push utility\n");
     
     // Find destination (last argument)
     dest_dir = argv[argc - 1];
@@ -371,7 +371,7 @@ int main(int argc, char* argv[]) {
         logmesg_fmt("Using specified drive: %s\n", drive);
     } else {
         // Get the first available drive
-        logmesg_fmt("No specific drive specified, finding first available drive\n");
+        logmesg("No specific drive specified, finding first available drive\n");
         if (get_first_drive(drive, sizeof(drive)) != 0) {
             fprintf(stderr, "Failed to find available drive\n");
             return 1;
@@ -391,7 +391,7 @@ int main(int argc, char* argv[]) {
     
     // Close the drive
     SFDiskClose();
-    logmesg_fmt("Closed drive connection\n");
+    logmesg("Closed drive connection\n");
     
     return result == 0 ? 0 : 1;
 }

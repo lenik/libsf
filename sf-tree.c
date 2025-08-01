@@ -297,20 +297,6 @@ int get_use_specific_drive(void) {
     return use_specific_drive;
 }
 
-void set_verbose_local(int enable) {
-    verbose = enable; // Set the local verbose flag directly
-}
-
-// Verbose printf function - use the logging module's logmesg_fmt
-void logmesg_fmt(const char* format, ...) {
-    if (is_verbose()) {  // Use the logging module's is_verbose function
-        va_list args;
-        va_start(args, format);
-        vprintf(format, args);
-        va_end(args);
-    }
-}
-
 int main(int argc, char* argv[]) {
     char drive[32] = {0};
     char* root_path = "/";
@@ -321,7 +307,7 @@ int main(int argc, char* argv[]) {
     // Set driver mode to USB_SCSI at startup
     SFDiskSetDriverMode(DRIVER_USB_SCSI);
     
-    logmesg_fmt("Starting sf-tree utility\n");
+    logmesg("Starting sf-tree utility\n");
     
     // Parse command line options
     while ((opt = getopt(argc, argv, "had:p:b:lv")) != -1) {
@@ -349,7 +335,7 @@ int main(int argc, char* argv[]) {
                 list_only = 1;
                 break;
             case 'v':
-                set_verbose_local(1);
+                set_loglevel(1);
                 break;
             default:
                 print_usage(argv[0]);
@@ -359,7 +345,7 @@ int main(int argc, char* argv[]) {
     
     // Handle list only option
     if (list_only) {
-        logmesg_fmt("Listing available drives\n");
+        logmesg("Listing available drives\n");
         return list_drives() >= 0 ? 0 : 1;
     }
     
@@ -393,7 +379,7 @@ int main(int argc, char* argv[]) {
     
     // Close the drive
     SFDiskClose();
-    logmesg_fmt("Closed drive connection\n");
+    logmesg("Closed drive connection\n");
     
     return 0;
 }
