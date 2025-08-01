@@ -25,7 +25,7 @@ echo ""
 
 # Test 3: Sync with verbose output
 echo "Test 3: Synchronization with verbose output"
-./sf-rsync -v ./local_sync_test/ /sf_sync_test_verbose/
+./sf-rsync -v ./local_sync_test/ /sf_sync_test_loglevel/
 echo ""
 
 # Test 4: Sync with delete option
@@ -35,7 +35,7 @@ echo ""
 
 # Test 5: Sync with both verbose and delete
 echo "Test 5: Synchronization with verbose and delete options"
-./sf-rsync -v --delete ./local_sync_test/ /sf_sync_test_verbose_delete/
+./sf-rsync -v --delete ./local_sync_test/ /sf_sync_test_loglevel_delete/
 echo ""
 
 # Test 6: Sync with specific drive
