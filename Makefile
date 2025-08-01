@@ -12,51 +12,35 @@ GTK_LIBS = $(shell pkg-config --cflags --libs gtk+-3.0)
 FUSE_LIBS = -lfuse
 
 # All targets
-TARGETS = sf-ls sf-tree sf-push sf-pull sf-format sf-cmd sf-rsync # fsshelldemo # sf-gui sf-bs sf-burn
+TARGETS = sf-ls sf-tree sf-push sf-pull sf-format sf-burn sf-cmd sf-rsync \
+	sf-fs sf-gui
 
 # Default target
 all: $(TARGETS)
 
 # Command line tools
-sf-ls: sf-ls.c logging.c
+%: %.c logging.c
 	$(CC) $(CFLAGS) -o $@ $^ $(LIBS)
 
-sf-tree: sf-tree.c logging.c
-	$(CC) $(CFLAGS) -o $@ $^ $(LIBS)
+%.o: %.c
+	$(CC) -fPIC -I. $(CFLAGS) -c -o $@ $<
 
-sf-push: sf-push.c logging.c
-	$(CC) $(CFLAGS) -o $@ $^ $(LIBS)
+lib%.a: %.o
+	ar rcs $@ $<
 
-sf-pull: sf-pull.c logging.c
-	$(CC) $(CFLAGS) -o $@ $^ $(LIBS)
-
-sf-format: sf-format.c logging.c
-	$(CC) $(CFLAGS) -o $@ $^ $(LIBS)
-
-# sf-burn: sf-burn.c logging.c
-# 	$(CC) $(CFLAGS) -o $@ $^ $(LIBS)
-
-# sf-fs: sf-fs-main.c sf-fs.c logging.c
-# 	$(CC) $(CFLAGS) -o $@ $^ $(LIBS) $(FUSE_LIBS)
-
-sf-rsync: sf-rsync.c logging.c
-	$(CC) $(CFLAGS) -o $@ $^ $(LIBS)
-
-# Command line interface
-sf-cmd: sf-cmd.c logging.c
-	$(CC) $(CFLAGS) -o $@ $^ $(LIBS)
-
-# fsshelldemo
-# fsshelldemo: fsshelldemo.c
-# 	$(CC) $(CFLAGS) -o $@ $^ $(LIBS)
+# Filesystem driver
+sf-fs: sf-fs-main.c sf-fs.c logging.c
+	$(CC) $(CFLAGS) -o $@ $^ $(LIBS) $(FUSE_LIBS)
 
 # GUI application (Vala with GTK)
-# sf-gui: sf-gui.vala logging.c
-# 	$(VALAC) --pkg gtk+-3.0 --pkg posix -C sf-gui.vala
-# 	$(CC) -fPIC -I. $(CFLAGS) -c -o logging.o logging.c
-# 	ar rcs liblogging.a logging.o
-# 	$(CC) $(CFLAGS) -c -o sf-gui.vala.o sf-gui.vala.c `pkg-config --cflags gtk+-3.0`
-# 	$(CC) $(CFLAGS) -o $@ sf-gui.vala.o -lfsshellc -llogging -ldl -lpthread `pkg-config --libs gtk+-3.0`
+sf-gui: sf-gui.vala.o logging.o
+	ld -o $@ $< -lfsshellc -ldl -lpthread `pkg-config --libs gtk+-3.0`
+
+#%.vala.o: %.vala.c
+#	$(CC) $(CFLAGS) -o $@ $<
+
+%.vala.c: %.vala
+	$(VALAC) --pkg gtk+-3.0 --pkg posix -C $<
 
 # Clean target
 clean:
