@@ -8,6 +8,8 @@
         "stat.h": "c",
         "sf-api.h": "c",
         "types.h": "c",
-        "sf-utils.h": "c"
+        "sf-utils.h": "c",
+        "logging.h": "c",
+        "unistd.h": "c"
     }
 }

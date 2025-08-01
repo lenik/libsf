@@ -2,22 +2,116 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <stdarg.h>   // For verbose logging
 
 #include "sf-api.h"
-#include "sf-utils.h"
+#include "logging.h"
 
 #define MAX_PATH_DEPTH 100
 #define BUFFER_SIZE 4096
+#define MAX_DRIVES 32
 
 // Global variables for options
 int show_hidden = 0;
 int max_depth = -1;  // -1 means no limit
+int verbose = 0;      // Verbose output flag
 char password[256] = {0};
 int use_password = 0;
 char drive_name[256] = {0};
 int use_specific_drive = 0;
 
-// Function to get the first available drive
+// Function prototypes
+int get_first_drive(char* drive, size_t drive_size);
+int open_drive(const char* drive);
+
+// Try to read password from $HOME/.sfpass
+void read_default_password() {
+    char* home_dir = getenv("HOME");
+    if (!home_dir) {
+        return;
+    }
+    
+    char sfpass_path[256];
+    snprintf(sfpass_path, sizeof(sfpass_path), "%s/.sfpass", home_dir);
+    
+    FILE* f = fopen(sfpass_path, "r");
+    if (!f) {
+        return;
+    }
+    
+    if (fgets(password, sizeof(password), f)) {
+        // Remove trailing newline if present
+        char* newline = strchr(password, '\n');
+        if (newline) {
+            *newline = '\0';
+        }
+        use_password = 1;
+    }
+    
+    fclose(f);
+}
+
+// Get first available drive
+int get_first_drive(char* drive, size_t drive_size) {
+    // Set driver model before enumerating drives
+    SFDiskSetDriverMode(DRIVER_USB_SCSI);
+    
+    // Get drive count
+    int count = SFDiskGetCount();
+    if (count <= 0) {
+        fprintf(stderr, "No drives available\n");
+        return -1;
+    }
+    
+    logmesg_fmt("Found %d available drives\n", count);
+    
+    // Get drive list
+    char drives[MAX_DRIVES * 4]; // Assuming max 32 drives with max 4 chars each
+    if (SFDiskGetDrives(drives, sizeof(drives)) != 0) {
+        fprintf(stderr, "Failed to get drive list\n");
+        return -1;
+    }
+    
+    logmesg_fmt("Drive list: %s\n", drives);
+    
+    // Extract first drive
+    char* first_drive = strtok(drives, ",");
+    if (!first_drive) {
+        fprintf(stderr, "Failed to parse drive list\n");
+        return -1;
+    }
+    
+    strncpy(drive, first_drive, drive_size - 1);
+    drive[drive_size - 1] = '\0';
+    
+    logmesg_fmt("Using first available drive: %s\n", drive);
+    
+    return 0;
+}
+
+// Open drive with password if needed
+int open_drive(const char* drive) {
+    // Set driver model before opening drive
+    SFDiskSetDriverMode(DRIVER_USB_SCSI);
+    
+    logmesg_fmt("Opening drive %s\n", drive);
+    
+    int result;
+    if (use_password) {
+        result = SFDiskOpen(drive, password);
+    } else {
+        result = SFDiskOpen(drive, NULL);
+    }
+    
+    if (result != 0) {
+        fprintf(stderr, "Failed to open drive %s (error code: %d)\n", drive, result);
+        return -1;
+    }
+    
+    logmesg_fmt("Successfully opened drive %s\n", drive);
+    
+    return 0;
+}
 
 // Function to print the directory tree with proper indentation
 void print_tree(const char* path, int depth, int is_last[]) {
@@ -41,6 +135,8 @@ void print_tree(const char* path, int depth, int is_last[]) {
 
     // Set separators for the file list format
     SFSetFileListSeparators("<0>", "<1>", "<=>", "<item>");
+    
+    logmesg_fmt("Getting file list for path: %s\n", path);
     
     // Get the file list
     result = SFGetFileList(path, file_list, BUFFER_SIZE - 1);
@@ -120,6 +216,8 @@ void print_tree(const char* path, int depth, int is_last[]) {
                         (path[strlen(path)-1] == '\\' || path[strlen(path)-1] == '/') ? "" : "/", 
                         name);
                 
+                logmesg_fmt("Entering directory: %s\n", full_path);
+                
                 // Update is_last array for the next recursion level
                 is_last[depth] = (item_end == NULL); // Last item
                 
@@ -163,6 +261,7 @@ void print_usage(const char* program_name) {
     printf("  -d <max_depth>   Limit directory depth\n");
     printf("  -p <password>    Password to access the device\n");
     printf("  -b <drive>       Specify drive to use\n");
+    printf("  -v               Verbose output\n");
     printf("  -l               List available drives\n");
     printf("\nExamples:\n");
     printf("  %s -l                    # List available drives\n", program_name);
@@ -173,8 +272,47 @@ void print_usage(const char* program_name) {
     printf("  %s -b /dev/sdb1 /       # Show tree for specific drive\n", program_name);
 }
 
+// Function definitions for missing utilities
+void set_password_value(const char* pwd) {
+    if (pwd) {
+        use_password = 1;
+        strncpy(password, pwd, sizeof(password) - 1);
+        password[sizeof(password) - 1] = '\0';
+    }
+}
+
+void set_drive_name(const char* drive) {
+    if (drive) {
+        use_specific_drive = 1;
+        strncpy(drive_name, drive, sizeof(drive_name) - 1);
+        drive_name[sizeof(drive_name) - 1] = '\0';
+    }
+}
+
+const char* get_drive_name(void) {
+    return drive_name;
+}
+
+int get_use_specific_drive(void) {
+    return use_specific_drive;
+}
+
+void set_verbose_local(int enable) {
+    verbose = enable; // Set the local verbose flag directly
+}
+
+// Verbose printf function - use the logging module's logmesg_fmt
+void logmesg_fmt(const char* format, ...) {
+    if (is_verbose()) {  // Use the logging module's is_verbose function
+        va_list args;
+        va_start(args, format);
+        vprintf(format, args);
+        va_end(args);
+    }
+}
+
 int main(int argc, char* argv[]) {
-    char drive[MAX_DRIVES] = {0};
+    char drive[32] = {0};
     char* root_path = "/";
     int is_last[MAX_PATH_DEPTH] = {0};
     int list_only = 0;
@@ -183,8 +321,10 @@ int main(int argc, char* argv[]) {
     // Set driver mode to USB_SCSI at startup
     SFDiskSetDriverMode(DRIVER_USB_SCSI);
     
+    logmesg_fmt("Starting sf-tree utility\n");
+    
     // Parse command line options
-    while ((opt = getopt(argc, argv, "had:p:b:l")) != -1) {
+    while ((opt = getopt(argc, argv, "had:p:b:lv")) != -1) {
         switch (opt) {
             case 'h':
                 print_usage(argv[0]);
@@ -208,6 +348,9 @@ int main(int argc, char* argv[]) {
             case 'l':
                 list_only = 1;
                 break;
+            case 'v':
+                set_verbose_local(1);
+                break;
             default:
                 print_usage(argv[0]);
                 return 1;
@@ -216,6 +359,7 @@ int main(int argc, char* argv[]) {
     
     // Handle list only option
     if (list_only) {
+        logmesg_fmt("Listing available drives\n");
         return list_drives() >= 0 ? 0 : 1;
     }
     
@@ -223,6 +367,8 @@ int main(int argc, char* argv[]) {
     if (optind < argc) {
         root_path = argv[optind];
     }
+    
+    logmesg_fmt("Using path: %s\n", root_path);
     
     // Determine which drive to use
     if (use_specific_drive) {
@@ -247,6 +393,7 @@ int main(int argc, char* argv[]) {
     
     // Close the drive
     SFDiskClose();
+    logmesg_fmt("Closed drive connection\n");
     
     return 0;
 }

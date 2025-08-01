@@ -8,28 +8,115 @@
 #include <libgen.h>
 #include <fcntl.h>
 #include <time.h>
+#include <stdarg.h>
 
 #include "sf-api.h"
-#include "sf-utils.h"
+#include "logging.h"
 
 #define BUFFER_SIZE 4096
+#define MAX_DRIVES 32
 
 // Global variables for options
 char password[256] = {0};
 int use_password = 0;
-int verbose = 0; // -v option
 char drive_name[256] = {0};
 int use_specific_drive = 0;
+int verbose = 0;   // -v option
 int delete_extras = 0; // --delete option
 
-// Function to get the first available drive
+// Try to read password from $HOME/.sfpass
+void read_default_password() {
+    char* home_dir = getenv("HOME");
+    if (!home_dir) {
+        return;
+    }
+    
+    char sfpass_path[256];
+    snprintf(sfpass_path, sizeof(sfpass_path), "%s/.sfpass", home_dir);
+    
+    FILE* f = fopen(sfpass_path, "r");
+    if (!f) {
+        return;
+    }
+    
+    if (fgets(password, sizeof(password), f)) {
+        // Remove trailing newline if present
+        char* newline = strchr(password, '\n');
+        if (newline) {
+            *newline = '\0';
+        }
+        use_password = 1;
+    }
+    
+    fclose(f);
+}
+
+// Get first available drive
+int get_first_drive(char* drive, size_t drive_size) {
+    // Set driver model before enumerating drives
+    SFDiskSetDriverMode(DRIVER_USB_SCSI);
+    
+    // Get drive count
+    int count = SFDiskGetCount();
+    if (count <= 0) {
+        fprintf(stderr, "No drives available\n");
+        return -1;
+    }
+    
+    logmesg_fmt("Found %d available drives\n", count);
+    
+    // Get drive list
+    char drives[128]; // Assuming max 32 drives with max 4 chars each
+    if (SFDiskGetDrives(drives, sizeof(drives)) != 0) {
+        fprintf(stderr, "Failed to get drive list\n");
+        return -1;
+    }
+    
+    logmesg_fmt("Drive list: %s\n", drives);
+    
+    // Extract first drive
+    char* first_drive = strtok(drives, ",");
+    if (!first_drive) {
+        fprintf(stderr, "Failed to parse drive list\n");
+        return -1;
+    }
+    
+    strncpy(drive, first_drive, drive_size - 1);
+    drive[drive_size - 1] = '\0';
+    
+    logmesg_fmt("Using first available drive: %s\n", drive);
+    
+    return 0;
+}
+
+// Open drive with password if needed
+int open_drive(const char* drive) {
+    // Set driver model before opening drive
+    SFDiskSetDriverMode(DRIVER_USB_SCSI);
+    
+    logmesg_fmt("Opening drive %s\n", drive);
+    
+    int result;
+    if (use_password) {
+        result = SFDiskOpen(drive, password);
+    } else {
+        result = SFDiskOpen(drive, NULL);
+    }
+    
+    if (result != 0) {
+        fprintf(stderr, "Failed to open drive %s (error code: %d)\n", drive, result);
+        return -1;
+    }
+    
+    logmesg_fmt("Successfully opened drive %s\n", drive);
+    
+    return 0;
+}
 
 // Function to check device availability
 int check_device_availability() {
     int count = SFDiskGetCount();
-    if (verbose) {
-        printf("Available drives: %d\n", count);
-    }
+    logmesg_fmt("Available drives: %d\n", count);
     
     if (count <= 0) {
         printf("No drives available\n");
@@ -84,9 +171,7 @@ int copy_file(const char* src_path, const char* dest_path) {
     unsigned int bytes_written;
     int result = 0;
     
-    if (verbose) {
-        printf("Copying %s to %s...\n", src_path, dest_path);
-    }
+    logmesg_fmt("Copying %s to %s...\n", src_path, dest_path);
     
     // Open source file
     src_file = fopen(src_path, "rb");
@@ -122,8 +207,8 @@ int copy_file(const char* src_path, const char* dest_path) {
         SFClose(dest_fd);
     }
     
-    if (result == 0 && verbose) {
-        printf("Successfully copied %s to %s\n", src_path, dest_path);
+    if (result == 0) {
+        logmesg_fmt("Successfully copied %s to %s\n", src_path, dest_path);
     }
     
     return result;
@@ -138,15 +223,11 @@ int sync_file(const char* local_path, const char* sf_path) {
         // File exists on SF storage, compare sizes
         if (compare_file_sizes(local_path, sf_path) == 0) {
             // Files are identical, skip
-            if (verbose) {
-                printf("Skipping %s (identical)\n", local_path);
-            }
+            logmesg_fmt("Skipping %s (identical)\n", local_path);
             return 0;
         } else {
             // Files are different, delete the old one
-            if (verbose) {
-                printf("Updating %s (different)\n", local_path);
-            }
+            logmesg_fmt("Updating %s (different)\n", local_path);
             SFDelete(sf_path);
         }
     } else {
@@ -226,9 +307,7 @@ int delete_extra_files(const char* local_dir, const char* sf_dir) {
             struct stat local_stat;
             if (stat(local_path, &local_stat) != 0) {
                 // File doesn't exist in local directory, delete it from SF storage
-                if (verbose) {
-                    printf("Deleting extra %s from destination\n", sf_path);
-                }
+                logmesg_fmt("Deleting extra %s from destination\n", sf_path);
                 SFDelete(sf_path);
             } else if (is_dir && S_ISDIR(local_stat.st_mode) && delete_extras) {
                 // If it's a directory and --delete is enabled, recursively check subdirectory
@@ -326,7 +405,7 @@ void print_usage(const char* program_name) {
 }
 
 int main(int argc, char* argv[]) {
-    char drive[MAX_DRIVES] = {0};
+    char drive[32] = {0};
     char* local_dir = NULL;
     char* dest_dir = NULL;
     
@@ -378,6 +457,10 @@ int main(int argc, char* argv[]) {
     local_dir = argv[i];
     dest_dir = argv[i + 1];
     
+    logmesg_fmt("Starting sf-rsync utility\n");
+    logmesg_fmt("Local directory: %s\n", local_dir);
+    logmesg_fmt("Destination directory: %s\n", dest_dir);
+    
     // Check if local directory exists
     struct stat statbuf;
     if (stat(local_dir, &statbuf) != 0) {
@@ -394,8 +477,10 @@ int main(int argc, char* argv[]) {
     if (use_specific_drive) {
         strncpy(drive, drive_name, sizeof(drive) - 1);
         drive[sizeof(drive) - 1] = '\0';
+        logmesg_fmt("Using specified drive: %s\n", drive);
     } else {
         // Get the first available drive
+        logmesg_fmt("No specific drive specified, finding first available drive\n");
         if (get_first_drive(drive, sizeof(drive)) != 0) {
             return 1;
         }
@@ -403,7 +488,11 @@ int main(int argc, char* argv[]) {
     }
     
     // Check device availability
-    if (check_device_availability() != 0) {
+    int count = SFDiskGetCount();
+    logmesg_fmt("Available drives: %d\n", count);
+    
+    if (count <= 0) {
+        printf("No drives available\n");
         return 1;
     }
     
@@ -417,6 +506,7 @@ int main(int argc, char* argv[]) {
     
     // Close the drive
     SFDiskClose();
+    logmesg_fmt("Closed drive connection\n");
     
     return result == 0 ? 0 : 1;
 }

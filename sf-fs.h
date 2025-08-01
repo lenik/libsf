@@ -10,7 +10,6 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include "sf-api.h"
-#include "sf-utils.h"
 
 #ifdef __cplusplus
 extern "C" {

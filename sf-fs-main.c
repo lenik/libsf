@@ -1,6 +1,7 @@
 #define FUSE_USE_VERSION 31
 
 #include "sf-fs.h"
+#include "logging.h"
 #include <fuse.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -11,6 +12,34 @@
 
 // External state from sf-fs.c
 extern struct sf_fs_state fs_state;
+
+// Try to read password from $HOME/.sfpass
+void read_default_password() {
+    char* home_dir = getenv("HOME");
+    if (!home_dir) {
+        return;
+    }
+    
+    char sfpass_path[256];
+    snprintf(sfpass_path, sizeof(sfpass_path), "%s/.sfpass", home_dir);
+    
+    FILE* f = fopen(sfpass_path, "r");
+    if (!f) {
+        return;
+    }
+    
+    // We need to set the password in fs_state
+    if (fgets(fs_state.password, sizeof(fs_state.password), f)) {
+        // Remove trailing newline if present
+        char* newline = strchr(fs_state.password, '\n');
+        if (newline) {
+            *newline = '\0';
+        }
+        fs_state.use_password = 1;
+    }
+    
+    fclose(f);
+}
 
 // FUSE operations structure
 static struct fuse_operations sf_fs_ops = {
@@ -80,11 +109,14 @@ int main(int argc, char *argv[]) {
     // If no password specified, try to read from $HOME/.sfpass
     if (!use_password) {
         read_default_password();
-        if (get_use_password()) {
-            strncpy(password, get_password(), sizeof(password) - 1);
-            password[sizeof(password) - 1] = '\0';
-            use_password = 1;
+        if (fs_state.use_password) {
+            logmesg_fmt("Using default password from $HOME/.sfpass\n");
         }
+    } else {
+        // Set password in fs_state
+        strncpy(fs_state.password, password, sizeof(fs_state.password) - 1);
+        fs_state.password[sizeof(fs_state.password) - 1] = '\0';
+        fs_state.use_password = 1;
     }
     
     // Check device availability
@@ -99,14 +131,6 @@ int main(int argc, char *argv[]) {
     // Initialize filesystem state
     strncpy(fs_state.drive, drive, sizeof(fs_state.drive) - 1);
     fs_state.drive[sizeof(fs_state.drive) - 1] = '\0';
-    
-    if (use_password) {
-        strncpy(fs_state.password, password, sizeof(fs_state.password) - 1);
-        fs_state.password[sizeof(fs_state.password) - 1] = '\0';
-        fs_state.use_password = 1;
-    } else {
-        fs_state.use_password = 0;
-    }
     
     // Prepare FUSE arguments
     // We need to rebuild argv to include only FUSE-related arguments
@@ -132,7 +156,7 @@ int main(int argc, char *argv[]) {
     
     printf("Mounting SF filesystem on %s\n", argv[argc-1]);
     printf("Using drive: %s\n", fs_state.drive);
-    printf("Using password: %s\n", use_password ? "yes" : "no");
+    printf("Using password: %s\n", (fs_state.use_password || use_password) ? "yes" : "no");
     
     // Run FUSE event loop
     int result = fuse_main(fuse_argc, fuse_argv, &sf_fs_ops, NULL);

@@ -5,7 +5,145 @@
 #include <sys/stat.h>
 
 #include "sf-api.h"
-#include "sf-utils.h"
+#include "logging.h"
+
+static int verbose = 0;
+static char password[256] = {0};
+static int use_password = 0;
+static char drive_name[256] = {0};
+static int use_specific_drive = 0;
+
+// Function to show help
+void show_help(const char* program_name) {
+    printf("Usage: %s [options] <iso_file>\n", program_name);
+    printf("Burn an ISO file to an SF storage device\n\n");
+    printf("Options:\n");
+    printf("  -p <password>    Password for the device\n");
+    printf("  -b <drive>       Drive to burn to (default: auto-detect)\n");
+    printf("  -v               Verbose output\n");
+    printf("  -h               Show this help message\n");
+    printf("\nExamples:\n");
+    printf("  %s image.iso              # Burn ISO to first available drive\n", program_name);
+    printf("  %s -b /dev/sdb1 image.iso # Burn ISO to specific drive\n", program_name);
+    printf("  %s -p secret image.iso    # Burn ISO with password\n", program_name);
+}
+
+void set_password_value(const char *pwd) {
+    strncpy(password, pwd, sizeof(password) - 1);
+    password[sizeof(password) - 1] = '\0';
+    use_password = 1;
+}
+
+void set_drive_name(const char *drive) {
+    strncpy(drive_name, drive, sizeof(drive_name) - 1);
+    drive_name[sizeof(drive_name) - 1] = '\0';
+    use_specific_drive = 1;
+}
+
+const char* get_password() {
+    return password;
+}
+
+int get_use_password() {
+    return use_password;
+}
+
+const char* get_drive_name() {
+    return drive_name;
+}
+
+int get_use_specific_drive() {
+    return use_specific_drive;
+}
+
+// Try to read password from $HOME/.sfpass
+void read_default_password() {
+    char* home_dir = getenv("HOME");
+    if (!home_dir) {
+        return;
+    }
+    
+    char sfpass_path[256];
+    snprintf(sfpass_path, sizeof(sfpass_path), "%s/.sfpass", home_dir);
+    
+    FILE* f = fopen(sfpass_path, "r");
+    if (!f) {
+        return;
+    }
+    
+    if (fgets(password, sizeof(password), f)) {
+        // Remove trailing newline if present
+        char* newline = strchr(password, '\n');
+        if (newline) {
+            *newline = '\0';
+        }
+        use_password = 1;
+    }
+    
+    fclose(f);
+}
+
+// Get first available drive
+int get_first_drive(char* drive, size_t drive_size) {
+    // Set driver model before enumerating drives
+    SFDiskSetDriverMode(DRIVER_USB_SCSI);
+    
+    // Get drive count
+    int count = SFDiskGetCount();
+    if (count <= 0) {
+        fprintf(stderr, "No drives available\n");
+        return -1;
+    }
+    
+    logmesg_fmt("Found %d available drives\n", count);
+    
+    // Get drive list
+    char drives[128]; // Assuming max 32 drives with max 4 chars each
+    if (SFDiskGetDrives(drives, sizeof(drives)) != 0) {
+        fprintf(stderr, "Failed to get drive list\n");
+        return -1;
+    }
+    
+    logmesg_fmt("Drive list: %s\n", drives);
+    
+    // Extract first drive
+    char* first_drive = strtok(drives, ",");
+    if (!first_drive) {
+        fprintf(stderr, "Failed to parse drive list\n");
+        return -1;
+    }
+    
+    strncpy(drive, first_drive, drive_size - 1);
+    drive[drive_size - 1] = '\0';
+    
+    logmesg_fmt("Using first available drive: %s\n", drive);
+    
+    return 0;
+}
+
+// Open drive with password if needed
+int open_drive(const char* drive) {
+    // Set driver model before opening drive
+    SFDiskSetDriverMode(DRIVER_USB_SCSI);
+    
+    logmesg_fmt("Opening drive %s\n", drive);
+    
+    int result;
+    if (use_password) {
+        result = SFDiskOpen(drive, password);
+    } else {
+        result = SFDiskOpen(drive, NULL);
+    }
+    
+    if (result != 0) {
+        fprintf(stderr, "Failed to open drive %s (error code: %d)\n", drive, result);
+        return -1;
+    }
+    
+    logmesg_fmt("Successfully opened drive %s\n", drive);
+    
+    return 0;
+}
 
 // Callback function for burning progress
 void burn_callback(int progress, size_t custom_data) {
@@ -14,50 +152,43 @@ void burn_callback(int progress, size_t custom_data) {
 
 // Function to burn ISO to CDROM
 int burn_iso_to_cdrom(const char* drive, const char* iso_file) {
+    logmesg_fmt("Burning ISO %s to drive %s\n", iso_file, drive);
     printf("Burning ISO %s to drive %s...\n", iso_file, drive);
     
     struct stat st;
     if (stat(iso_file, &st) != 0) {
-        printf("ISO file %s does not exist\n", iso_file);
+        fprintf(stderr, "Cannot access ISO file: %s\n", iso_file);
         return -1;
     }
     
-    int result = SFDiskUpdateCDROM(drive, iso_file, (void*)burn_callback, 0);
+    int result = SFBurnISO(iso_file, burn_callback, 0);
     if (result != 0) {
-        printf("Failed to burn ISO to CDROM (error code: %d)\n", result);
+        fprintf(stderr, "Failed to burn ISO (error code: %d)\n", result);
         return -1;
     }
     
-    printf("ISO successfully burned to CDROM\n");
+    logmesg_fmt("ISO burn completed successfully\n");
     return 0;
-}
-
-void show_help(const char* prog_name) {
-    printf("Usage: %s [options] <iso_file>\n", prog_name);
-    printf("Options:\n");
-    printf("  -p <password>    Specify password for the drive\n");
-    printf("  -b <drive>       Specify drive to burn ISO to\n");
-    printf("  -h               Show this help message\n");
-    printf("\n");
-    printf("If -p is not specified, the program will try to read the password from $HOME/.sfpass\n");
-    printf("If -b is not specified, the first available drive will be used\n");
 }
 
 int main(int argc, char* argv[]) {
     int opt;
-    char iso_file[MAX_PATH] = {0};
+    char iso_file[256] = {0};
     
     // Set driver mode to USB_SCSI at startup
     SFDiskSetDriverMode(DRIVER_USB_SCSI);
     
     // Parse command line options
-    while ((opt = getopt(argc, argv, "p:b:h")) != -1) {
+    while ((opt = getopt(argc, argv, "p:b:hv")) != -1) {
         switch (opt) {
             case 'p':
                 set_password_value(optarg);
                 break;
             case 'b':
                 set_drive_name(optarg);
+                break;
+            case 'v':
+                set_verbose(1);
                 break;
             case 'h':
                 show_help(argv[0]);
@@ -67,6 +198,8 @@ int main(int argc, char* argv[]) {
                 return 1;
         }
     }
+    
+    logmesg_fmt("Starting sf-burn utility\n");
     
     // Get ISO file argument
     if (optind >= argc) {
@@ -78,13 +211,17 @@ int main(int argc, char* argv[]) {
     strncpy(iso_file, argv[optind], sizeof(iso_file) - 1);
     iso_file[sizeof(iso_file) - 1] = '\0';
     
+    logmesg_fmt("Using ISO file: %s\n", iso_file);
+    
     // If no password specified, try to read from $HOME/.sfpass
     if (!get_use_password()) {
+        logmesg_fmt("No password specified, checking for default password\n");
         read_default_password();
     }
     
     // Check device availability
     int count = SFDiskGetCount();
+    logmesg_fmt("Available drives: %d\n", count);
     printf("Available drives: %d\n", count);
     
     if (count <= 0) {
@@ -93,18 +230,22 @@ int main(int argc, char* argv[]) {
     }
     
     // Get drive name
-    char drive[MAX_PATH];
+    char drive[32];
     if (get_use_specific_drive()) {
         strncpy(drive, get_drive_name(), sizeof(drive) - 1);
         drive[sizeof(drive) - 1] = '\0';
+        logmesg_fmt("Using specified drive: %s\n", drive);
     } else {
+        logmesg_fmt("No specific drive specified, finding first available drive\n");
         if (get_first_drive(drive, sizeof(drive)) != 0) {
+            fprintf(stderr, "Failed to find available drive\n");
             return 1;
         }
     }
     
     // Open the drive
     if (open_drive(drive) != 0) {
+        fprintf(stderr, "Failed to open drive\n");
         return 1;
     }
     
@@ -116,6 +257,7 @@ int main(int argc, char* argv[]) {
     
     // Close the drive
     SFDiskClose();
+    logmesg_fmt("Closed drive connection\n");
     printf("ISO burn operation completed successfully\n");
     
     return 0;

@@ -5,13 +5,107 @@
 #include <time.h>
 
 #include "sf-api.h"
-#include "sf-utils.h"
+#include "logging.h"
 
 #define BUFFER_SIZE 4096
 
 // Global variables for options
 static int show_all = 0;  // -a option
 static int long_format = 0; // -l option
+static int verbose = 0;      // Verbose output flag
+char password[256] = {0};
+int use_password = 0;
+char drive_name[256] = {0};
+int use_specific_drive = 0;
+
+// Try to read password from $HOME/.sfpass
+void read_default_password() {
+    char* home_dir = getenv("HOME");
+    if (!home_dir) {
+        return;
+    }
+    
+    char sfpass_path[256];
+    snprintf(sfpass_path, sizeof(sfpass_path), "%s/.sfpass", home_dir);
+    
+    FILE* f = fopen(sfpass_path, "r");
+    if (!f) {
+        return;
+    }
+    
+    if (fgets(password, sizeof(password), f)) {
+        // Remove trailing newline if present
+        char* newline = strchr(password, '\n');
+        if (newline) {
+            *newline = '\0';
+        }
+        use_password = 1;
+    }
+    
+    fclose(f);
+}
+
+// Get first available drive
+int get_first_drive(char* drive, size_t drive_size) {
+    // Set driver model before enumerating drives
+    SFDiskSetDriverMode(DRIVER_USB_SCSI);
+    
+    // Get drive count
+    int count = SFDiskGetCount();
+    if (count <= 0) {
+        fprintf(stderr, "No drives available\n");
+        return -1;
+    }
+    
+    logmesg_fmt("Found %d available drives\n", count);
+    
+    // Get drive list
+    char drives[128]; // Assuming max 32 drives with max 4 chars each
+    if (SFDiskGetDrives(drives, sizeof(drives)) != 0) {
+        fprintf(stderr, "Failed to get drive list\n");
+        return -1;
+    }
+    
+    logmesg_fmt("Drive list: %s\n", drives);
+    
+    // Extract first drive
+    char* first_drive = strtok(drives, ",");
+    if (!first_drive) {
+        fprintf(stderr, "Failed to parse drive list\n");
+        return -1;
+    }
+    
+    strncpy(drive, first_drive, drive_size - 1);
+    drive[drive_size - 1] = '\0';
+    
+    logmesg_fmt("Using first available drive: %s\n", drive);
+    
+    return 0;
+}
+
+// Open drive with password if needed
+int open_drive(const char* drive) {
+    // Set driver model before opening drive
+    SFDiskSetDriverMode(DRIVER_USB_SCSI);
+    
+    logmesg_fmt("Opening drive %s\n", drive);
+    
+    int result;
+    if (use_password) {
+        result = SFDiskOpen(drive, password);
+    } else {
+        result = SFDiskOpen(drive, NULL);
+    }
+    
+    if (result != 0) {
+        fprintf(stderr, "Failed to open drive %s (error code: %d)\n", drive, result);
+        return -1;
+    }
+    
+    logmesg_fmt("Successfully opened drive %s\n", drive);
+    
+    return 0;
+}
 
 // Function to print file attributes in long format
 void print_file_long(const char* filename, int is_dir) {
@@ -158,6 +252,34 @@ void print_file_list_long(char* file_list) {
     }
 }
 
+void set_password_value(const char *pwd) {
+    strncpy(password, pwd, sizeof(password) - 1);
+    password[sizeof(password) - 1] = '\0';
+    use_password = 1;
+}
+
+void set_drive_name(const char *drive) {
+    strncpy(drive_name, drive, sizeof(drive_name) - 1);
+    drive_name[sizeof(drive_name) - 1] = '\0';
+    use_specific_drive = 1;
+}
+
+const char* get_password() {
+    return password;
+}
+
+int get_use_password() {
+    return use_password;
+}
+
+const char* get_drive_name() {
+    return drive_name;
+}
+
+int get_use_specific_drive() {
+    return use_specific_drive;
+}
+
 void print_usage(const char* program_name) {
     printf("Usage: %s [OPTIONS] <files>...\n", program_name);
     printf("\nOptions:\n");
@@ -165,6 +287,7 @@ void print_usage(const char* program_name) {
     printf("  -l               Long format (like ls -l)\n");
     printf("  -p <password>    Password to access the device\n");
     printf("  -d <drive>       Specify drive to use\n");
+    printf("  -v               Verbose output\n");
     printf("  -h               Show this help message\n");
     printf("\nExamples:\n");
     printf("  %s /\n", program_name);
@@ -182,7 +305,7 @@ int main(int argc, char* argv[]) {
     SFDiskSetDriverMode(DRIVER_USB_SCSI);
     
     // Parse command line options
-    while ((opt = getopt(argc, argv, "alp:d:h")) != -1) {
+    while ((opt = getopt(argc, argv, "alp:d:hv")) != -1) {
         switch (opt) {
             case 'a':
                 show_all = 1;
@@ -196,6 +319,9 @@ int main(int argc, char* argv[]) {
             case 'd':
                 set_drive_name(optarg);
                 break;
+            case 'v':
+                set_verbose(1);
+                break;
             case 'h':
                 print_usage(argv[0]);
                 return 0;
@@ -205,33 +331,41 @@ int main(int argc, char* argv[]) {
         }
     }
     
+    logmesg_fmt("Starting sf-ls utility\n");
+    
     // If no drive specified, get the first available drive
     if (get_use_specific_drive() == 0) {
+        logmesg_fmt("No specific drive specified, finding first available drive\n");
         if (get_first_drive(drive, sizeof(drive)) != 0) {
             fprintf(stderr, "No drives available\n");
             exit(EXIT_FAILURE);
         }
-        set_drive_name(drive);
+        strncpy(drive_name, drive, sizeof(drive_name) - 1);
+        drive_name[sizeof(drive_name) - 1] = '\0';
     } else {
         strncpy(drive, get_drive_name(), sizeof(drive) - 1);
         drive[sizeof(drive) - 1] = '\0';
+        logmesg_fmt("Using specified drive: %s\n", drive);
     }
     
     // If no password specified, try to read from default location
     if (get_use_password() == 0) {
+        logmesg_fmt("No password specified, checking for default password\n");
         read_default_password();
     }
     
     // Open the drive
     if (open_drive(drive) != 0) {
+        fprintf(stderr, "Failed to open drive\n");
         exit(EXIT_FAILURE);
     }
     
     // Get current directory or use the one provided as argument
-    char path[MAX_PATH] = "/";
+    char path[256] = "/";
     if (optind < argc) {
         strncpy(path, argv[optind], sizeof(path) - 1);
         path[sizeof(path) - 1] = '\0';
+        logmesg_fmt("Using path: %s\n", path);
     }
     
     // Get file list
@@ -241,12 +375,16 @@ int main(int argc, char* argv[]) {
         exit(EXIT_FAILURE);
     }
     
+    logmesg_fmt("Getting file list for path: %s\n", path);
     int sf_result = SFGetFileList(path, file_list, BUFFER_SIZE);
     if (sf_result != 0) {
-        fprintf(stderr, "Failed to get file list for path: %s\n", path);
+        fprintf(stderr, "Failed to get file list for path: %s (error code: %d)\n", path, sf_result);
         free(file_list);
+        SFDiskClose();
         exit(EXIT_FAILURE);
     }
+    
+    logmesg_fmt("Successfully retrieved file list\n");
     
     // Print file list
     if (long_format) {
@@ -257,5 +395,6 @@ int main(int argc, char* argv[]) {
     
     free(file_list);
     SFDiskClose();
+    logmesg_fmt("Closed drive connection\n");
     return 0;
 }
