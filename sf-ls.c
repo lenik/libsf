@@ -12,7 +12,6 @@
 // Global variables for options
 static int show_all = 0;  // -a option
 static int long_format = 0; // -l option
-static int verbose = 0;      // Verbose output flag
 char password[256] = {0};
 int use_password = 0;
 char drive_name[256] = {0};
@@ -281,20 +280,16 @@ int get_use_specific_drive() {
 }
 
 void print_usage(const char* program_name) {
-    printf("Usage: %s [OPTIONS] <files>...\n", program_name);
+    printf("Usage: %s [-a] [-l] [-p password] [-b drive] [path]\n", program_name);
     printf("\nOptions:\n");
-    printf("  -a               Include hidden files\n");
-    printf("  -l               Long format (like ls -l)\n");
+    printf("  -a               Show all files (including hidden files)\n");
+    printf("  -l               Use long format\n");
     printf("  -p <password>    Password to access the device\n");
-    printf("  -d <drive>       Specify drive to use\n");
+    printf("  -b <drive>       Drive to use (default: first available)\n");
     printf("  -v               Verbose output\n");
+    printf("  -q               Quiet output\n");
     printf("  -h               Show this help message\n");
-    printf("\nExamples:\n");
-    printf("  %s /\n", program_name);
-    printf("  %s -a /hidden_dir\n", program_name);
-    printf("  %s -l /dir\n", program_name);
-    printf("  %s -p secret file.txt\n", program_name);
-    printf("  %s -d /dev/sdb1 /\n", program_name);
+    printf("\nIf -p is not specified, the program will try to read the password from $HOME/.sfpass\n");
 }
 
 int main(int argc, char* argv[]) {
@@ -305,7 +300,7 @@ int main(int argc, char* argv[]) {
     SFDiskSetDriverMode(DRIVER_USB_SCSI);
     
     // Parse command line options
-    while ((opt = getopt(argc, argv, "alp:d:hv")) != -1) {
+    while ((opt = getopt(argc, argv, "alp:b:hvq")) != -1) {
         switch (opt) {
             case 'a':
                 show_all = 1;
@@ -316,11 +311,14 @@ int main(int argc, char* argv[]) {
             case 'p':
                 set_password_value(optarg);
                 break;
-            case 'd':
+            case 'b':
                 set_drive_name(optarg);
                 break;
             case 'v':
-                set_loglevel(1);
+                log_more();
+                break;
+            case 'q':
+                log_less();
                 break;
             case 'h':
                 print_usage(argv[0]);
@@ -331,11 +329,11 @@ int main(int argc, char* argv[]) {
         }
     }
     
-    logmesg("Starting sf-ls utility\n");
+    logmesg("Starting sf-ls utility");
     
     // If no drive specified, get the first available drive
     if (get_use_specific_drive() == 0) {
-        logmesg("No specific drive specified, finding first available drive\n");
+        logmesg("No specific drive specified, finding first available drive");
         if (get_first_drive(drive, sizeof(drive)) != 0) {
             fprintf(stderr, "No drives available\n");
             exit(EXIT_FAILURE);
@@ -350,7 +348,7 @@ int main(int argc, char* argv[]) {
     
     // If no password specified, try to read from default location
     if (get_use_password() == 0) {
-        logmesg("No password specified, checking for default password\n");
+        logmesg("No password specified, checking for default password");
         read_default_password();
     }
     

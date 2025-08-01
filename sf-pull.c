@@ -19,7 +19,6 @@ int use_password = 0;              // Flag indicating if password should be used
 int recursive = 0;                 // -R option for recursive copy
 char drive_name[256] = {0};        // Specific drive name if provided
 int use_specific_drive = 0;        // Flag indicating if specific drive was specified
-int verbose = 0;                   // -v option for verbose output
 
 // Function prototypes
 int get_first_drive(char* drive, size_t drive_size);
@@ -366,6 +365,7 @@ void print_usage(const char* program_name) {
     printf("  -R               Recursive copy (create subdirs and preserve directory structure)\n");
     printf("  -p <password>    Password to access the device\n");
     printf("  -v               Verbose output\n");
+    printf("  -q               Quiet output\n");
     printf("  -h               Show this help message\n");
     printf("\nExamples:\n");
     printf("  %s /dev/sdb1 file1.txt file2.txt ./local_dir\n", program_name);
@@ -388,7 +388,7 @@ int main(int argc, char* argv[]) {
     read_default_password();
     
     // Parse command line options
-    while ((opt = getopt(argc, argv, "Rp:b:hv")) != -1) {
+    while ((opt = getopt(argc, argv, "Rp:b:hvq")) != -1) {
         switch (opt) {
             case 'R':
                 recursive = 1;
@@ -404,7 +404,10 @@ int main(int argc, char* argv[]) {
                 drive_name[sizeof(drive_name) - 1] = '\0';
                 break;
             case 'v':
-                verbose = 1;
+                log_more();
+                break;
+            case 'q':
+                log_less();
                 break;
             case 'h':
                 print_usage(argv[0]);
@@ -426,7 +429,7 @@ int main(int argc, char* argv[]) {
     
     // Find local directory (last argument)
     local_dir = argv[argc - 1];
-    logmesg_fmt("Local directory: %s", local_dir);
+    logmesg_fmt("Local directory: %s\n", local_dir);
     
     // Calculate source files
     source_start = optind;
@@ -438,7 +441,7 @@ int main(int argc, char* argv[]) {
         return 1;
     }
     
-    logmesg_fmt("Number of source files: %d", source_count);
+    logmesg_fmt("Number of source files: %d\n", source_count);
     
     // Determine which drive to use
     if (use_specific_drive) {

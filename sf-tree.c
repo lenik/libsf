@@ -14,7 +14,6 @@
 // Global variables for options
 int show_hidden = 0;
 int max_depth = -1;  // -1 means no limit
-int verbose = 0;      // Verbose output flag
 char password[256] = {0};
 int use_password = 0;
 char drive_name[256] = {0};
@@ -261,7 +260,8 @@ void print_usage(const char* program_name) {
     printf("  -d <max_depth>   Limit directory depth\n");
     printf("  -p <password>    Password to access the device\n");
     printf("  -b <drive>       Specify drive to use\n");
-    printf("  -v               Verbose output\n");
+    printf("  -v               Increase verbosity\n");
+    printf("  -q               Decrease verbosity\n");
     printf("  -l               List available drives\n");
     printf("\nExamples:\n");
     printf("  %s -l                    # List available drives\n", program_name);
@@ -270,6 +270,8 @@ void print_usage(const char* program_name) {
     printf("  %s -d 2 /               # Show tree with max depth of 2\n", program_name);
     printf("  %s -p secret /          # Access first drive with password\n", program_name);
     printf("  %s -b /dev/sdb1 /       # Show tree for specific drive\n", program_name);
+    printf("  %s -v                   # Increase log verbosity\n", program_name);
+    printf("  %s -q                   # Decrease log verbosity\n", program_name);
 }
 
 // Function definitions for missing utilities
@@ -302,50 +304,55 @@ int main(int argc, char* argv[]) {
     char* root_path = "/";
     int is_last[MAX_PATH_DEPTH] = {0};
     int list_only = 0;
-    int opt;
-    
     // Set driver mode to USB_SCSI at startup
     SFDiskSetDriverMode(DRIVER_USB_SCSI);
     
-    logmesg("Starting sf-tree utility\n");
+    logmesg("Starting sf-tree utility");
     
     // Parse command line options
-    while ((opt = getopt(argc, argv, "had:p:b:lv")) != -1) {
-        switch (opt) {
-            case 'h':
-                print_usage(argv[0]);
-                return 0;
-            case 'a':
-                show_hidden = 1;
-                break;
-            case 'd':
-                max_depth = atoi(optarg);
-                break;
-            case 'p':
-                use_password = 1;
-                strncpy(password, optarg, sizeof(password) - 1);
-                password[sizeof(password) - 1] = '\0';
-                break;
-            case 'b':
-                use_specific_drive = 1;
-                strncpy(drive_name, optarg, sizeof(drive_name) - 1);
-                drive_name[sizeof(drive_name) - 1] = '\0';
-                break;
-            case 'l':
-                list_only = 1;
-                break;
-            case 'v':
-                set_loglevel(1);
-                break;
-            default:
-                print_usage(argv[0]);
-                return 1;
+    for (int i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "-h") == 0) {
+            print_usage(argv[0]);
+            return 0;
+        } else if (strcmp(argv[i], "-a") == 0) {
+            show_hidden = 1;
+        } else if (strcmp(argv[i], "-d") == 0 && i + 1 < argc) {
+            max_depth = atoi(argv[++i]);
+        } else if (strcmp(argv[i], "-p") == 0 && i + 1 < argc) {
+            use_password = 1;
+            strncpy(password, argv[++i], sizeof(password) - 1);
+            password[sizeof(password) - 1] = '\0';
+        } else if (strcmp(argv[i], "-b") == 0 && i + 1 < argc) {
+            use_specific_drive = 1;
+            strncpy(drive_name, argv[++i], sizeof(drive_name) - 1);
+            drive_name[sizeof(drive_name) - 1] = '\0';
+        } else if (strcmp(argv[i], "-l") == 0) {
+            list_only = 1;
+        } else if (strcmp(argv[i], "-v") == 0) {
+            log_more();
+        } else if (strcmp(argv[i], "-q") == 0) {
+            log_less();
+        } else if (strncmp(argv[i], "-q", 2) == 0) {
+            // Handle multiple q's like -qqq
+            char *qq = argv[i];
+            while (*qq == '-') qq++;
+            while (*qq == 'q') {
+                log_less();
+                qq++;
+            }
+        } else if (argv[i][0] == '-' && strlen(argv[i]) > 1) {
+            fprintf(stderr, "Unknown option: %s\n", argv[i]);
+            print_usage(argv[0]);
+            return 1;
+        } else {
+            // This is the path argument
+            root_path = argv[i];
         }
     }
     
     // Handle list only option
     if (list_only) {
-        logmesg("Listing available drives\n");
+        logmesg("Listing available drives");
         return list_drives() >= 0 ? 0 : 1;
     }
     

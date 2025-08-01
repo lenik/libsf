@@ -18,7 +18,6 @@ int use_password = 0;
 int recursive = 0;
 char drive_name[256] = {0};
 int use_specific_drive = 0;
-int verbose = 0;  // Verbose output flag
 
 // Try to read password from $HOME/.sfpass
 void read_default_password() {
@@ -119,7 +118,7 @@ int copy_file(const char* src_path, const char* dest_path) {
     int result = 0;
     
     logmesg_fmt("Copying %s to %s\n", src_path, dest_path);
-    printf("Copying %s to %s...\n", src_path, dest_path);
+    logmesg_fmt("Copying %s to %s\n", src_path, dest_path);
     
     // Open source file
     src_file = fopen(src_path, "rb");
@@ -157,7 +156,6 @@ int copy_file(const char* src_path, const char* dest_path) {
     
     if (result == 0) {
         logmesg_fmt("Successfully copied %s to %s\n", src_path, dest_path);
-        printf("Successfully copied %s to %s\n", src_path, dest_path);
     }
     
     return result;
@@ -284,12 +282,13 @@ int check_device_availability() {
 */
 
 void print_usage(const char* program_name) {
-    printf("Usage: %s [-R] [-p password] [-b drive] <sourcefiles>... <destdir>\n", program_name);
+    printf("Usage: %s [-R] [-p password] [-b drive] [-vq] <sourcefiles>... <destdir>\n", program_name);
     printf("\nOptions:\n");
     printf("  -R               Recursive copy (create subdirs and preserve directory structure)\n");
     printf("  -p <password>    Password to access the device\n");
     printf("  -b <drive>       Specify drive to use\n");
     printf("  -v               Verbose output\n");
+    printf("  -q               Quiet output\n");
     printf("  -h               Show this help message\n");
     printf("\nExamples:\n");
     printf("  %s file1.txt file2.txt /destination\n", program_name);
@@ -312,7 +311,7 @@ int main(int argc, char* argv[]) {
     SFDiskSetDriverMode(DRIVER_USB_SCSI);
     
     // Parse command line options
-    while ((opt = getopt(argc, argv, "Rp:b:hv")) != -1) {
+    while ((opt = getopt(argc, argv, "Rp:b:hvq")) != -1) {
         switch (opt) {
             case 'R':
                 recursive = 1;
@@ -328,7 +327,10 @@ int main(int argc, char* argv[]) {
                 drive_name[sizeof(drive_name) - 1] = '\0';
                 break;
             case 'v':
-                verbose = 1;
+                log_more();
+                break;
+            case 'q':
+                log_less();
                 break;
             case 'h':
                 print_usage(argv[0]);
@@ -346,7 +348,7 @@ int main(int argc, char* argv[]) {
         return 1;
     }
     
-    logmesg("Starting sf-push utility\n");
+    logmesg("Starting sf-push utility");
     
     // Find destination (last argument)
     dest_dir = argv[argc - 1];
@@ -371,12 +373,12 @@ int main(int argc, char* argv[]) {
         logmesg_fmt("Using specified drive: %s\n", drive);
     } else {
         // Get the first available drive
-        logmesg("No specific drive specified, finding first available drive\n");
+        logmesg("No specific drive specified, finding first available drive");
         if (get_first_drive(drive, sizeof(drive)) != 0) {
             fprintf(stderr, "Failed to find available drive\n");
             return 1;
         }
-        printf("Using first available drive: %s\n", drive);
+        logmesg_fmt("Using first available drive: %s\n", drive);
     }
     
     
@@ -391,7 +393,7 @@ int main(int argc, char* argv[]) {
     
     // Close the drive
     SFDiskClose();
-    logmesg("Closed drive connection\n");
+    logmesg("Closed drive connection");
     
     return result == 0 ? 0 : 1;
 }

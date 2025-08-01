@@ -64,7 +64,7 @@ void print_usage(const char *prog_name) {
     fprintf(stderr, "Usage: %s [options] <mountpoint>\n", prog_name);
     fprintf(stderr, "Options:\n");
     fprintf(stderr, "  -h, --help     Print this help message\n");
-    fprintf(stderr, "  -d <drive>     Specify drive to mount (default: 0)\n");
+    fprintf(stderr, "  -b <drive>     Specify drive to mount (default: 0)\n");
     fprintf(stderr, "  -p <password>  Specify password for the drive\n");
     fprintf(stderr, "\n");
     fprintf(stderr, "If -p is not specified, the program will try to read the password from $HOME/.sfpass\n");
@@ -82,13 +82,23 @@ int main(int argc, char *argv[]) {
         if (strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "--help") == 0) {
             print_usage(argv[0]);
             return 0;
-        } else if (strcmp(argv[i], "-d") == 0 && i + 1 < argc) {
+        } else if (strcmp(argv[i], "-b") == 0 && i + 1 < argc) {
             strncpy(drive, argv[++i], sizeof(drive) - 1);
             drive[sizeof(drive) - 1] = '\0';
         } else if (strcmp(argv[i], "-p") == 0 && i + 1 < argc) {
             strncpy(password, argv[++i], sizeof(password) - 1);
             password[sizeof(password) - 1] = '\0';
             use_password = 1;
+        } else if (strcmp(argv[i], "-q") == 0) {
+            log_less();
+        } else if (strncmp(argv[i], "-q", 2) == 0) {
+            // Handle multiple q's like -qqq
+            char *qq = argv[i];
+            while (*qq == '-') qq++;
+            while (*qq == 'q') {
+                log_less();
+                qq++;
+            }
         } else if (argv[i][0] == '-') {
             fprintf(stderr, "Unknown option: %s\n", argv[i]);
             print_usage(argv[0]);
@@ -110,7 +120,7 @@ int main(int argc, char *argv[]) {
     if (!use_password) {
         read_default_password();
         if (fs_state.use_password) {
-            logmesg("Using default password from $HOME/.sfpass\n");
+            logmesg("Using default password from $HOME/.sfpass");
         }
     } else {
         // Set password in fs_state

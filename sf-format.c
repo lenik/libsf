@@ -8,7 +8,6 @@
 
 #define MAX_DRIVES 32
 
-static int verbose = 0;
 static char password[256] = {0};
 static int use_password = 0;
 static char drive_name[256] = {0};
@@ -33,6 +32,7 @@ void show_help(const char* program_name) {
     printf("  -p <password>    Password for the device\n");
     printf("  -b <drive>       Drive to format (default: auto-detect)\n");
     printf("  -v               Verbose output\n");
+    printf("  -q               Quiet output\n");
     printf("  -h               Show this help message\n");
     printf("\nExamples:\n");
     printf("  %s              # Format first available drive\n", program_name);
@@ -42,7 +42,7 @@ void show_help(const char* program_name) {
 
 // Function to set drive password
 int set_drive_password() {
-    logmesg("Setting drive password\n");
+    logmesg("Setting drive password");
     int result = SFDiskSetPassword(get_password());
     if (result != 0) {
         logmesg_fmt("Failed to set drive password (error code: %d)\n", result);
@@ -175,7 +175,7 @@ int main(int argc, char* argv[]) {
     SFDiskSetDriverMode(DRIVER_USB_SCSI);
     
     // Parse command line options
-    while ((opt = getopt(argc, argv, "p:b:hv")) != -1) {
+    while ((opt = getopt(argc, argv, "p:b:hvq")) != -1) {
         switch (opt) {
             case 'p':
                 set_password_value(optarg);
@@ -184,7 +184,10 @@ int main(int argc, char* argv[]) {
                 set_drive_name(optarg);
                 break;
             case 'v':
-                set_loglevel(1);
+                log_more();
+                break;
+            case 'q':
+                log_less();
                 break;
             case 'h':
                 show_help(argv[0]);
@@ -195,11 +198,11 @@ int main(int argc, char* argv[]) {
         }
     }
     
-    logmesg("Starting sf-format utility\n");
+    logmesg("Starting sf-format utility");
     
     // If no password specified, try to read from $HOME/.sfpass
     if (!get_use_password()) {
-        logmesg("No password specified, checking for default password\n");
+        logmesg("No password specified, checking for default password");
         read_default_password();
     }
     
@@ -210,7 +213,7 @@ int main(int argc, char* argv[]) {
         drive[sizeof(drive) - 1] = '\0';
         logmesg_fmt("Using specified drive: %s\n", drive);
     } else {
-        logmesg("No specific drive specified, finding first available drive\n");
+        logmesg("No specific drive specified, finding first available drive");
         if (get_first_drive(drive, sizeof(drive)) != 0) {
             fprintf(stderr, "Failed to find available drive\n");
             return 1;
@@ -238,7 +241,7 @@ int main(int argc, char* argv[]) {
         return 1;
     }
     
-    logmesg("Format operation completed successfully\n");
+    logmesg("Format operation completed successfully");
     
     // Set password if requested
     if (get_use_password()) {
@@ -250,7 +253,7 @@ int main(int argc, char* argv[]) {
     
     // Close the drive
     SFDiskClose();
-    logmesg("Closed drive connection\n");
+    logmesg("Closed drive connection");
     printf("Format operation completed successfully\n");
     
     return 0;

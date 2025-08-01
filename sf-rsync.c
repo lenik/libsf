@@ -9,6 +9,7 @@
 #include <fcntl.h>
 #include <time.h>
 #include <stdarg.h>
+#include <getopt.h>
 
 #include "sf-api.h"
 #include "logging.h"
@@ -21,7 +22,6 @@ char password[256] = {0};
 int use_password = 0;
 char drive_name[256] = {0};
 int use_specific_drive = 0;
-int verbose = 0;   // -v option
 int delete_extras = 0; // --delete option
 
 // Try to read password from $HOME/.sfpass
@@ -231,9 +231,7 @@ int sync_file(const char* local_path, const char* sf_path) {
             SFDelete(sf_path);
         }
     } else {
-        if (verbose) {
-            printf("Copying new file %s\n", local_path);
-        }
+        logmesg_fmt("Copying new file %s", local_path);
     }
     
     // Copy the file
@@ -389,12 +387,14 @@ int sync_directory_recursive(const char* local_dir, const char* sf_dir) {
 }
 
 void print_usage(const char* program_name) {
-    printf("Usage: %s [-v] [--delete] [-p password] [-b drive] <localdir> <destdir>\n", program_name);
-    printf("\nOptions:\n");
+    printf("Usage: %s [options] <source> <destination>\n", program_name);
+    printf("Synchronize files with an SF storage device\n\n");
+    printf("Options:\n");
+    printf("  -p <password>    Password for the device\n");
+    printf("  -b <drive>       Drive to sync with (default: auto-detect)\n");
+    printf("  --delete         Delete extra files on device\n");
     printf("  -v               Verbose output\n");
-    printf("  --delete         Delete extra files in destination\n");
-    printf("  -p <password>    Password to access the device\n");
-    printf("  -b <drive>       Specify drive to use\n");
+    printf("  -q               Quiet output\n");
     printf("  -h               Show this help message\n");
     printf("\nExamples:\n");
     printf("  %s ./local_dir /sf_dir\n", program_name);
@@ -413,63 +413,69 @@ int main(int argc, char* argv[]) {
     SFDiskSetDriverMode(DRIVER_USB_SCSI);
     
     // Parse command line options
-    int i;
-    for (i = 1; i < argc; i++) {
-        if (strcmp(argv[i], "-v") == 0) {
-            verbose = 1;
-        } else if (strcmp(argv[i], "--delete") == 0) {
-            delete_extras = 1;
-        } else if (strcmp(argv[i], "-p") == 0) {
-            if (i + 1 < argc) {
+    int opt;
+    int long_index = 0;
+    struct option long_options[] = {
+        {"delete", no_argument, 0, 0},
+        {0, 0, 0, 0}
+    };
+    
+    while ((opt = getopt_long(argc, argv, "p:b:hvq", long_options, &long_index)) != -1) {
+        switch (opt) {
+            case 0:
+                if (strcmp(long_options[long_index].name, "delete") == 0) {
+                    delete_extras = 1;
+                }
+                break;
+            case 'p':
                 use_password = 1;
-                strncpy(password, argv[i + 1], sizeof(password) - 1);
+                strncpy(password, optarg, sizeof(password) - 1);
                 password[sizeof(password) - 1] = '\0';
-                i++; // Skip the next argument
-            }
-        } else if (strcmp(argv[i], "-b") == 0) {
-            if (i + 1 < argc) {
+                break;
+            case 'b':
                 use_specific_drive = 1;
-                strncpy(drive_name, argv[i + 1], sizeof(drive_name) - 1);
+                strncpy(drive_name, optarg, sizeof(drive_name) - 1);
                 drive_name[sizeof(drive_name) - 1] = '\0';
-                i++; // Skip the next argument
-            }
-        } else if (strcmp(argv[i], "-h") == 0) {
-            print_usage(argv[0]);
-            return 0;
-        } else if (argv[i][0] != '-') {
-            // Positional arguments
-            break;
-        } else {
-            printf("Unknown option: %s\n", argv[i]);
-            print_usage(argv[0]);
-            return 1;
+                break;
+            case 'v':
+                log_more();
+                break;
+            case 'q':
+                log_less();
+                break;
+            case 'h':
+                print_usage(argv[0]);
+                return 0;
+            default:
+                print_usage(argv[0]);
+                return 1;
         }
     }
     
     // Check minimum arguments (local directory, destination directory)
-    if (argc - i < 2) {
+    if (argc - optind < 2) {
         printf("Error: Insufficient arguments\n");
         print_usage(argv[0]);
         return 1;
     }
     
     // Get arguments
-    local_dir = argv[i];
-    dest_dir = argv[i + 1];
+    local_dir = argv[optind];
+    dest_dir = argv[optind + 1];
     
-    logmesg("Starting sf-rsync utility\n");
+    logmesg("Starting sf-rsync utility");
     logmesg_fmt("Local directory: %s\n", local_dir);
     logmesg_fmt("Destination directory: %s\n", dest_dir);
     
     // Check if local directory exists
     struct stat statbuf;
     if (stat(local_dir, &statbuf) != 0) {
-        printf("Error: Cannot access local directory %s: %s\n", local_dir, strerror(errno));
+        logmesg_fmt("Error: Cannot access local directory %s: %s\n", local_dir, strerror(errno));
         return 1;
     }
     
     if (!S_ISDIR(statbuf.st_mode)) {
-        printf("Error: %s is not a directory\n", local_dir);
+        logmesg_fmt("Error: %s is not a directory\n", local_dir);
         return 1;
     }
     
@@ -480,7 +486,7 @@ int main(int argc, char* argv[]) {
         logmesg_fmt("Using specified drive: %s\n", drive);
     } else {
         // Get the first available drive
-        logmesg("No specific drive specified, finding first available drive\n");
+        logmesg("No specific drive specified, finding first available drive");
         if (get_first_drive(drive, sizeof(drive)) != 0) {
             return 1;
         }
@@ -498,15 +504,24 @@ int main(int argc, char* argv[]) {
     
     // Try to open the drive
     if (open_drive(drive) != 0) {
+        logmesg("Failed to open drive");
         return 1;
     }
+    
+    logmesg_fmt("Starting synchronization from %s to %s\n", local_dir, dest_dir);
     
     // Synchronize directories
     int result = sync_directory_recursive(local_dir, dest_dir);
     
+    if (result == 0) {
+        logmesg("Synchronization completed successfully");
+    } else {
+        logmesg("Synchronization completed with errors");
+    }
+    
     // Close the drive
     SFDiskClose();
-    logmesg("Closed drive connection\n");
+    logmesg("Closed drive connection");
     
     return result == 0 ? 0 : 1;
 }

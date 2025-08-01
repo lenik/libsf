@@ -21,7 +21,7 @@ struct sf_fs_state fs_state;
 
 // Initialize filesystem
 void* sf_fs_init(struct fuse_conn_info *conn) {
-    logmesg("Initializing SF filesystem driver\n");
+    logmesg("Initializing SF filesystem driver");
     
     // Open the drive
     if (fs_state.use_password) {
@@ -38,7 +38,7 @@ void* sf_fs_init(struct fuse_conn_info *conn) {
         }
     }
     
-    logmesg("SF filesystem driver initialized successfully\n");
+    logmesg("SF filesystem driver initialized successfully");
     return &fs_state;
 }
 
@@ -234,7 +234,7 @@ int sf_fs_rmdir(const char *path) {
 int sf_fs_mkdir(const char *path, mode_t mode) {
     logmesg_fmt("Creating directory: %s\n", path);
     
-    int result = SFMkDir(path);
+    int result = SFNewDir(path);
     if (result != 0) {
         return -EIO;
     }
