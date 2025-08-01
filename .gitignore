@@ -1,3 +1,5 @@
+/testdrive
+
 demo
 sf-cmd
 sf-pull
@@ -7,6 +9,8 @@ sf-rsync
 sf-tree
 sf-burn
 sf-format
-sf-gui
 sf-fs
+sf-gui
+sf-gui.c
+sf-gui.h
 
