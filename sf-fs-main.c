@@ -1,14 +1,14 @@
-#define FUSE_USE_VERSION 31
-
-#include "sf-fs.h"
-#include "logging.h"
-#include <fuse.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <unistd.h>
+
+#include <fuse.h>
+
+#include "logging.h"
+#include "sf-fs.h"
 
 // External state from sf-fs.c
 extern struct sf_fs_state fs_state;

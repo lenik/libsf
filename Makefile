@@ -1,5 +1,5 @@
 CC = gcc
-CFLAGS = -Wall -g -L. -D_FILE_OFFSET_BITS=64 -DFUSE_USE_VERSION=30
+CFLAGS = -Wall -g -L. -D_FILE_OFFSET_BITS=64 -DFUSE_USE_VERSION=30 -I.
 VALAC = valac
 
 # Common libraries for all targets
@@ -10,6 +10,13 @@ GTK_LIBS = $(shell pkg-config --cflags --libs gtk+-3.0)
 
 # FUSE libraries
 FUSE_LIBS = -lfuse
+
+# Widget files
+WIDGETS_VALA = widgets/DeviceBar.vala widgets/StorageTree.vala widgets/StorageFileList.vala \
+               widgets/SimpleTextEditor.vala widgets/StorageInputStream.vala widgets/StorageOutputStream.vala
+
+WIDGETS_C = widgets/DeviceBar.vala.c widgets/StorageTree.vala.c widgets/StorageFileList.vala.c \
+            widgets/SimpleTextEditor.vala.c widgets/StorageInputStream.vala.c widgets/StorageOutputStream.vala.c
 
 # All targets
 TARGETS = sf-ls sf-tree sf-push sf-pull sf-format sf-burn sf-cmd sf-rsync \
@@ -32,18 +39,12 @@ lib%.a: %.o
 sf-fs: sf-fs-main.c sf-fs.c logging.c
 	$(CC) $(CFLAGS) -o $@ $^ $(LIBS) $(FUSE_LIBS)
 
-# GUI application (Vala with GTK)
-sf-gui: sf-gui.vala.o logging.o
-	ld -o $@ $< -lfsshellc -ldl -lpthread `pkg-config --libs gtk+-3.0`
-
-#%.vala.o: %.vala.c
-#	$(CC) $(CFLAGS) -o $@ $<
-
-%.vala.c: %.vala
-	$(VALAC) --pkg gtk+-3.0 --pkg posix -C $<
+# GUI application (Modular Vala with GTK)
+sf-gui: sf-gui.vala $(WIDGETS_VALA)
+	$(VALAC) --pkg gtk+-3.0 --pkg posix --vapidir=. -o $@ $^ -X -I. -X -L. -X -lfsshellc -X -ldl -X -lpthread
 
 # Clean target
 clean:
-	rm -f $(TARGETS) sf-gui.vala.c sf-gui.vala.o logging.o liblogging.a
+	rm -f $(TARGETS) logging.o liblogging.a
 
 .PHONY: all clean
