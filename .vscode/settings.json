@@ -1,5 +1,8 @@
 {
     "files.associations": {
+        "*.page-template": "vue",
+        "*.layout-template": "vue",
+        "*.vue": "vue",
         "*.lex": "lex",
         "*.yacc": "bison",
         "beatLog*": "plaintext",
@@ -10,6 +13,8 @@
         "types.h": "c",
         "sf-utils.h": "c",
         "logging.h": "c",
-        "unistd.h": "c"
+        "unistd.h": "c",
+        "fsshell_c.h": "c",
+        "fsshell_helper.h": "c"
     }
 }

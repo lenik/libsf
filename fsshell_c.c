@@ -5,6 +5,7 @@
 #include <string.h> 
 #include <stdarg.h>
 #include <errno.h>
+#include <sys/stat.h>
 
 //#if defined (__ANDROID__) || defined( __linux )
 #include "fsshell_helper.h"
@@ -258,100 +259,6 @@ int fsshell_lstat(char *pathname,struct stat *buf)
 {
   return fsshell_stat(pathname, buf);
 }
-
-#if __FS_HAS_LARGE_FILE_STAT
-int fsshell_stat64(char* pathname, struct stat64 *buf)
-{
-    int nRet = ENOENT;
-    int fd;
-    uint32_t vFileAttr;
-
-    buf->st_mode = 0;
-    vFileAttr = SFGetAttrEx(pathname);
-    if (vFileAttr != FILE_ATTR_INVALID) {
-        if (IsDirectoryAttribute(vFileAttr)) {
-            fd = SFOpenAsDir(pathname);
-        }
-        else {
-            fd = SFOpen(pathname);
-        }
-
-        if (IsValidfd(fd)) {
-            nRet = fsshell_fstat64(fd, buf);
-            SFClose(fd);
-        }
-    }
-    return nRet;
-}
-#endif
-
-#if __FS_HAS_LARGE_FILE_STAT
-int fsshell_fstat64(int fd, struct stat64 *buf)
-{
-    int nRet = EBADF;
-    int64_t nSize = 0;
-    uint32_t vFileAttr;
-    time_t v_time;
-    struct tm* v_ptm;
-
-    buf->st_mode = 0;
-    vFileAttr = SFGetAttr(fd);
-    if (vFileAttr != FILE_ATTR_INVALID) {
-        if (IsFileAttribute(vFileAttr)) {
-            buf->st_mode = buf->st_mode | S_IFREG;
-        }
-        if (IsDirectoryAttribute(vFileAttr)) {
-            buf->st_mode = buf->st_mode | S_IFDIR;
-        }
-
-        buf->st_mode = buf->st_mode | S_IRUSR | S_IWUSR |
-            S_IRGRP | S_IWGRP |
-            S_IROTH | S_IWOTH;
-
-
-        nSize = SFGetSize(fd);
-        buf->st_size = (off64_t)nSize;
-
-
-        // TODO -- 使用SFGetTime()获取实际文件时间来转换
-        time(&v_time);
-        v_ptm = gmtime(&v_time);
-
-        buf->st_atime = v_time;
-        if (v_ptm->tm_mday > 0)
-            v_ptm->tm_mday = v_ptm->tm_mday - 1;
-        else if (v_ptm->tm_hour > 0)
-            v_ptm->tm_mday = v_ptm->tm_hour - 1;
-        else if (v_ptm->tm_min > 0)
-            v_ptm->tm_mday = v_ptm->tm_min - 1;
-        buf->st_mtime = mktime(v_ptm);
-        if (v_ptm->tm_mday > 0)
-            v_ptm->tm_mday = v_ptm->tm_mday - 1;
-        else if (v_ptm->tm_hour > 0)
-            v_ptm->tm_mday = v_ptm->tm_hour - 1;
-        else if (v_ptm->tm_min > 0)
-            v_ptm->tm_mday = v_ptm->tm_min - 1;
-        buf->st_ctime = mktime(v_ptm);
-
-#ifdef __FS_HAS_STAT_BLOCK
-        buf->st_blksize = 512;
-        buf->st_blocks = buf->st_size / 512;
-        if ((buf->st_size % 512) > 0)
-            buf->st_blocks = buf->st_blocks + 1;
-#endif
-        nRet = 0;
-    }
-
-    return nRet;
-}
-#endif
-
-#if __FS_HAS_LARGE_FILE_STAT
-int fsshell_lstat64(char* pathname, struct stat64 *buf)
-{
-    return fsshell_stat64(pathname, buf);
-}
-#endif
 
 int fsshell_truncate(const char *pathname, off_t length)
 {

@@ -8,6 +8,8 @@
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <fcntl.h>
+#include <unistd.h>
+
 #include "fsshellc_lib.h"
 
 
@@ -371,11 +373,11 @@ extern int fsshell_access (const char *name, int mode);
 extern int fsshell_stat(char *pathname,struct stat *buf);
 extern int fsshell_fstat(int fd,struct stat *buf);
 extern int fsshell_lstat(char *pathname,struct stat *buf);
-#if __FS_HAS_LARGE_FILE_STAT
-extern int fsshell_stat64(char* pathname, struct stat64 *buf);
-extern int fsshell_fstat64(int fd, struct stat64 *buf);
-extern int fsshell_lstat64(char* pathname, struct stat64 *buf);
-#endif
+// #if __FS_HAS_LARGE_FILE_STAT
+// extern int fsshell_stat64(char* pathname, struct stat64 *buf);
+// extern int fsshell_fstat64(int fd, struct stat64 *buf);
+// extern int fsshell_lstat64(char* pathname, struct stat64 *buf);
+// #endif
 extern int fsshell_truncate(const char *pathname, off_t length) ; 
 extern int fsshell_ftruncate(int filedes, off_t length) ;
 extern int fsshell_truncate64(const char* pathname, off64_t length);

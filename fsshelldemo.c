@@ -46,6 +46,44 @@
 #endif
 
 
+
+
+extern int SFGetFileList(const char *path, const char *szList, int i_len);
+
+extern int SFDiskUpdateCDROM(const char* szDrive, const char *ISOFile, void* pCallBack, size_t pCustomData);
+
+int32_t SFGetFileListEx( const char *path, char **szFileList, int32_t * nCount)
+{
+	int32_t iRet = -101;
+	*nCount = 0;
+	
+    int32_t nListLen;
+    uint32_t nLen = 1024;
+    char * szTmpList = (char *)malloc(nLen); *szFileList = szTmpList;
+    memset(szTmpList, 0, nLen);
+    nListLen = SFGetFileList(path, szTmpList, nLen-1);
+    if ((int32_t)nListLen >= 0)
+    {
+        //nListLen = 不包含结束符到字符数量
+        if ((uint32_t)nListLen>(nLen-1))
+        {
+            free(szTmpList);
+            nLen = (uint32_t)nListLen+1;
+            szTmpList = (char *)malloc(nLen); *szFileList = szTmpList;
+            memset(szTmpList, 0, nLen);
+            nListLen = SFGetFileList(path, szTmpList, nLen-1);
+        }
+        
+        *nCount = nListLen;
+        iRet = 0;
+    } else {
+        iRet = (int32_t)nListLen;
+    }
+	return iRet;
+}
+
+
+
 char getInputOption()
 {
   char nOption;
@@ -979,39 +1017,9 @@ int DEV_UpdateCDROM(char* szDrive)
 
   if (nOption=='Y' || nOption=='y') {
 
-#ifdef FUNC_USE_ISO_FILE_HANDLE
-    hISOFile_C = open(&sISOFile[0], O_RDONLY);
-
-    #ifdef _WIN32
-    hISOFile = (size_t)_get_osfhandle(hISOFile_C);
-    /*
-    hISOFile = (size_t)CreateFileA(&sISOFile[0], GENERIC_WRITE | GENERIC_READ,
-          FILE_SHARE_READ | FILE_SHARE_WRITE, // 允许其他进程读
-          NULL,
-          OPEN_EXISTING,
-          FILE_ATTRIBUTE_NORMAL, NULL);*/
-    #else
-    hISOFile = (size_t)hISOFile_C;
-    #endif
-
-    if (hISOFile == (size_t)INVALID_HANDLE_VALUE) {
-      nLastError = errno;
-      printf("SHUpdateCDROM: can not Open Local ISO File! unix_errorcode:%08x(%d) \n", nLastError, nLastError); 
-      return -1;
-    }
-    
-    // 2. 烧录ISO文件到光盘区(使用<文件句柄/文件描述符>模式)
-    nRet = SFDiskUpdateCDROMWithFileHandle(szDrive, hISOFile, &SFDiskUpdateCDROMCallBack,1234);
-
-    //#ifdef _WIN32
-    //CloseHandle((HANDLE)hISOFile);    
-    //#endif
-    close(hISOFile_C);
-
-#else
     // 2. 烧录ISO文件到光盘区(使用文件名模式, 注意文件名编码为UTF8)
     nRet = SFDiskUpdateCDROM(szDrive, &sISOFile[0], &SFDiskUpdateCDROMCallBack,1234);
-#endif
+
     if (nRet==0) {
       printf("SFDiskUpdateCDROM: success ! \n"); 
     }

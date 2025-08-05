@@ -20,7 +20,7 @@ WIDGETS_C = widgets/DeviceBar.vala.c widgets/StorageTree.vala.c widgets/StorageF
 
 # All targets
 TARGETS = sf-ls sf-tree sf-push sf-pull sf-format sf-burn sf-cmd sf-rsync \
-	sf-fs sf-gui
+	sf-fs sf-gui fsshelldemo
 
 # Default target
 all: $(TARGETS)
@@ -42,6 +42,10 @@ sf-fs: sf-fs-main.c sf-fs.c logging.c
 # GUI application (Modular Vala with GTK)
 sf-gui: sf-gui.vala $(WIDGETS_VALA)
 	$(VALAC) --pkg gtk+-3.0 --pkg posix --vapidir=. -o $@ $^ -X -I. -X -L. -X -lfsshellc -X -ldl -X -lpthread
+
+# Filesystem driver
+fsshelldemo: fsshelldemo.c fsshell_c.c fsshell_helper.c
+	$(CC) $(CFLAGS) -o $@ $^ $(LIBS)
 
 # Clean target
 clean:
