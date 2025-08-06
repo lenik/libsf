@@ -3,7 +3,7 @@ CFLAGS = -Wall -g -L. -D_FILE_OFFSET_BITS=64 -DFUSE_USE_VERSION=30 -I.
 VALAC = valac
 
 # Common libraries for all targets
-LIBS = -lfsshellc -ldl -lpthread
+LIBS = -Llib -lfsshellc -ldl -lpthread
 
 # GTK libraries
 GTK_LIBS = $(shell pkg-config --cflags --libs gtk+-3.0)
