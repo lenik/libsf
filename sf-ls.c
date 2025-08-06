@@ -297,7 +297,15 @@ int main(int argc, char* argv[]) {
     char drive[256] = {0};
     
     // Set driver mode to USB_SCSI at startup
-    SFDiskSetDriverMode(DRIVER_USB_SCSI);
+    int n = SFDiskSetDriverMode(DRIVER_USB_SCSI);
+    printf("GetDriverMode: %d\n", n);
+    
+    n = SFDiskGetCount();
+    printf("GetCount: %d\n", n);
+
+    n = SFDiskGetDrives(drive, sizeof(drive));
+    printf("GetDrives: %d\n", n);
+    printf("drive = %s\n", drive);
     
     // Parse command line options
     while ((opt = getopt(argc, argv, "alp:b:hvq")) != -1) {
