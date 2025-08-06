@@ -26,7 +26,7 @@ TARGETS = sf-ls sf-tree sf-push sf-pull sf-format sf-burn sf-cmd sf-rsync \
 all: $(TARGETS)
 
 # Command line tools
-%: %.c logging.c
+%: %.c logging.c sf-api.c
 	$(CC) $(CFLAGS) -o $@ $^ $(LIBS)
 
 %.o: %.c
@@ -41,7 +41,13 @@ sf-fs: sf-fs-main.c sf-fs.c logging.c
 
 # GUI application (Modular Vala with GTK)
 sf-gui: sf-gui.vala $(WIDGETS_VALA)
-	$(VALAC) --pkg gtk+-3.0 --pkg posix --vapidir=. -o $@ $^ -X -I. -X -L. -X -lfsshellc -X -ldl -X -lpthread
+	$(VALAC) --pkg gtk+-3.0 --pkg posix --vapidir=. -o $@ $^ \
+            -X -I. \
+            -X -L. \
+            -X -Llib \
+            -X -lfsshellc \
+            -X -ldl \
+            -X -lpthread
 
 # Filesystem driver
 fsshelldemo: fsshelldemo.c fsshell_c.c fsshell_helper.c

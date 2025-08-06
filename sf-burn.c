@@ -100,10 +100,16 @@ int get_first_drive(char* drive, size_t drive_size) {
     
     // Get drive list
     char drives[128]; // Assuming max 32 drives with max 4 chars each
-    if (SFDiskGetDrives(drives, sizeof(drives)) != 0) {
-        fprintf(stderr, "Failed to get drive list\n");
+    int result = SFDiskGetDrives(drives, sizeof(drives));
+    
+    // Check if drive list is empty
+    if (result <= 0) {
+        fprintf(stderr, "Empty drive list\n");
         return -1;
     }
+    
+    // Null terminate the drive list string
+    drives[result] = '\0';
     
     logmesg_fmt("Drive list: %s\n", drives);
     

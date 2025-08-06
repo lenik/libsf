@@ -88,10 +88,16 @@ int get_first_drive(char* drive, size_t drive_size) {
     
     // Get drive list
     char drives[128]; // Assuming max 32 drives with max 4 chars each
-    if (SFDiskGetDrives(drives, sizeof(drives)) != 0) {
-        fprintf(stderr, "Failed to get drive list\n");
+    int result = SFDiskGetDrives(drives, sizeof(drives));
+    
+    // Check if drive list is empty
+    if (result <= 0) {
+        fprintf(stderr, "Empty drive list\n");
         return -1;
     }
+    
+    // Null terminate the drive list string
+    drives[result] = '\0';
     
     logmesg_fmt("Drive list: %s\n", drives);
     
@@ -125,7 +131,7 @@ int open_drive(const char* drive) {
     }
     
     if (result != 0) {
-        fprintf(stderr, "Failed to open drive %s (error code: %d)\n", drive, result);
+        fprintf(stderr, "Failed to open drive %s (error code: %d, %s)\n", drive, result, getErrorName(result));
         return -1;
     }
     
@@ -185,7 +191,7 @@ static void list_directory(const char* path) {
     // Get the file list
     int result = SFGetFileList(path, file_list, BUFFER_SIZE - 1);
     if (result != 0) {
-        fprintf(stderr, "Failed to get file list (error code: %d)\n", result);
+        fprintf(stderr, "Failed to get file list (error code: %d, %s)\n", result, getErrorName(result));
         free(file_list);
         return;
     }
@@ -248,7 +254,7 @@ static void delete_file(const char* path) {
     printf("Deleting: %s\n", path);
     int result = SFDelete(path);
     if (result != 0) {
-        fprintf(stderr, "Failed to delete file: %s (error code: %d)\n", path, result);
+        fprintf(stderr, "Failed to delete file: %s (error code: %d, %s)\n", path, result, getErrorName(result));
     } else {
         logmesg_fmt("Successfully deleted file: %s\n", path);
         printf("Deleted: %s\n", path);
@@ -261,7 +267,7 @@ static void rename_file(const char* old_path, const char* new_path) {
     printf("Renaming: %s -> %s\n", old_path, new_path);
     int result = SFRename(old_path, new_path);
     if (result != 0) {
-        fprintf(stderr, "Failed to rename file: %s -> %s (error code: %d)\n", old_path, new_path, result);
+        fprintf(stderr, "Failed to rename file: %s -> %s (error code: %d, %s)\n", old_path, new_path, result, getErrorName(result));
     } else {
         logmesg_fmt("Successfully renamed file: %s to %s\n", old_path, new_path);
         printf("Renamed: %s -> %s\n", old_path, new_path);
@@ -274,7 +280,7 @@ static void format_drive(const char* path) {
     printf("Formatting drive %s...\n", path);
     int result = SFFormat(path);
     if (result != 0) {
-        fprintf(stderr, "Failed to format drive: %s (error code: %d)\n", path, result);
+        fprintf(stderr, "Failed to format drive: %s (error code: %d, %s)\n", path, result, getErrorName(result));
     } else {
         logmesg_fmt("Successfully formatted drive: %s\n", path);
         printf("Drive formatted successfully\n");
@@ -286,7 +292,7 @@ static void set_drive_password(const char* password) {
     logmesg("Setting drive password");
     int result = SFDiskSetPassword(password);
     if (result != 0) {
-        fprintf(stderr, "Failed to set drive password (error code: %d)\n", result);
+        fprintf(stderr, "Failed to set drive password (error code: %d, %s)\n", result, getErrorName(result));
     } else {
         logmesg("Successfully set drive password");
         printf("Drive password set successfully\n");
@@ -446,6 +452,10 @@ int main(int argc, char *argv[]) {
     
     return 0;
 }
+
+
+
+
 
 
 

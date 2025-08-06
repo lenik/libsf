@@ -122,10 +122,16 @@ int get_first_drive(char* drive, size_t drive_size) {
     
     // Get drive list
     char drives[MAX_DRIVES * 4]; // Assuming max 32 drives with max 4 chars each
-    if (SFDiskGetDrives(drives, sizeof(drives)) != 0) {
-        fprintf(stderr, "Failed to get drive list\n");
+    int result = SFDiskGetDrives(drives, sizeof(drives));
+    
+    // Check if drive list is empty
+    if (result <= 0) {
+        fprintf(stderr, "Empty drive list\n");
         return -1;
     }
+    
+    // Null terminate the drive list string
+    drives[result] = '\0';
     
     logmesg_fmt("Drive list: %s\n", drives);
     
@@ -159,7 +165,7 @@ int open_drive(const char* drive) {
     }
     
     if (result != 0) {
-        fprintf(stderr, "Failed to open drive %s (error code: %d)\n", drive, result);
+        fprintf(stderr, "Failed to open drive %s (error code: %d, %s)\n", drive, result, getErrorName(result));
         return -1;
     }
     
@@ -220,23 +226,25 @@ int main(int argc, char* argv[]) {
         }
     }
     
+    int n = SFDiskSetPassword("12345678");
+    logmesg_fmt("Setting password: %d, %s\n", n, getErrorName(n));
+
     printf("Formatting drive: %s\n", drive);
     
-    // Open the drive
-    if (open_drive(drive) != 0) {
-        fprintf(stderr, "Failed to open drive\n");
-        return 1;
-    }
+    // // Open the drive
+    // if (open_drive(drive) != 0) {
+    //     fprintf(stderr, "Failed to open drive\n");
+    //     return 1;
+    // }
     
     // Format the drive
     char root_dir[MAX_PATH];
-    snprintf(root_dir, sizeof(root_dir), "%s:\\", drive);
+    snprintf(root_dir, sizeof(root_dir), "%s", drive);
     
-    logmesg_fmt("Formatting %s\n", root_dir);
     printf("Formatting %s...\n", root_dir);
     int result = SFFormat(root_dir);
     if (result != 0) {
-        fprintf(stderr, "Failed to format drive (error code: %d)\n", result);
+        fprintf(stderr, "Failed to format drive (error code: %d, %s)\n", result, getErrorName(result));
         SFDiskClose();
         return 1;
     }

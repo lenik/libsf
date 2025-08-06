@@ -62,10 +62,16 @@ int get_first_drive(char* drive, size_t drive_size) {
     
     // Get drive list
     char drives[128]; // Assuming max 32 drives with max 4 chars each
-    if (SFDiskGetDrives(drives, sizeof(drives)) != 0) {
-        fprintf(stderr, "Failed to get drive list\n");
+    int result = SFDiskGetDrives(drives, sizeof(drives));
+    
+    // Check if drive list is empty
+    if (result <= 0) {
+        fprintf(stderr, "Empty drive list\n");
         return -1;
     }
+    
+    // Null terminate the drive list string
+    drives[result] = '\0';
     
     logmesg_fmt("Drive list: %s\n", drives);
     
@@ -99,7 +105,7 @@ int open_drive(const char* drive) {
     }
     
     if (result != 0) {
-        fprintf(stderr, "Failed to open drive %s (error code: %d)\n", drive, result);
+        fprintf(stderr, "Failed to open drive %s (error code: %d, %s)\n", drive, result, getErrorName(result));
         return -1;
     }
     
@@ -130,7 +136,7 @@ int copy_file(const char* src_path, const char* dest_path) {
     // Create destination file
     dest_fd = SFCreate(dest_path);
     if (dest_fd < 0) {
-        printf("Error: Cannot create destination file %s (error code: %d)\n", dest_path, dest_fd);
+        printf("Error: Cannot create destination file %s (error code: %d, %s)\n", dest_path, dest_fd, getErrorName(dest_fd));
         fclose(src_file);
         return -1;
     }
@@ -166,7 +172,7 @@ int create_directory(const char* dir_path) {
     logmesg_fmt("Creating directory: %s\n", dir_path);
     int result = SFNewDir(dir_path);
     if (result != 0) {
-        printf("Warning: Failed to create directory %s (error code: %d)\n", dir_path, result);
+        printf("Warning: Failed to create directory %s (error code: %d, %s)\n", dir_path, result, getErrorName(result));
         return -1;
     }
     return 0;

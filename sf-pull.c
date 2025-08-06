@@ -67,10 +67,16 @@ int get_first_drive(char* drive, size_t drive_size) {
     
     // Get drive list
     char drives[MAX_DRIVES * 4]; // Assuming max 32 drives with max 4 chars each
-    if (SFDiskGetDrives(drives, sizeof(drives)) != 0) {
-        fprintf(stderr, "Failed to get drive list\n");
+    int result = SFDiskGetDrives(drives, sizeof(drives));
+    
+    // Check if drive list is empty
+    if (result <= 0) {
+        fprintf(stderr, "Empty drive list\n");
         return -1;
     }
+    
+    // Null terminate the drive list string
+    drives[result] = '\0';
     
     logmesg_fmt("Drive list: %s\n", drives);
     
@@ -104,7 +110,7 @@ int open_drive(const char* drive) {
     }
     
     if (result != 0) {
-        fprintf(stderr, "Failed to open drive %s (error code: %d)\n", drive, result);
+        fprintf(stderr, "Failed to open drive %s (error code: %d, %s)\n", drive, result, getErrorName(result));
         return -1;
     }
     
@@ -159,7 +165,7 @@ int copy_file_from_sf(const char* src_path, const char* dest_path) {
     // Open source file on SF storage
     src_fd = SFOpenReadOnly(src_path);
     if (src_fd < 0) {
-        printf("Error: Cannot open source file %s on SF storage (error code: %d)\n", src_path, src_fd);
+        printf("Error: Cannot open source file %s on SF storage (error code: %d, %s)\n", src_path, src_fd, getErrorName(src_fd));
         return -1;
     }
     
@@ -226,7 +232,7 @@ int copy_directory_recursive(const char* src_dir, const char* dest_dir) {
     logmesg_fmt("Getting file list for directory: %s\n", src_dir);
     int result = SFGetFileList(src_dir, file_list, BUFFER_SIZE - 1);
     if (result != 0) {
-        printf("Error accessing directory: %s (error code: %d)\n", src_dir, result);
+        printf("Error accessing directory: %s (error code: %d, %s)\n", src_dir, result, getErrorName(result));
         free(file_list);
         return -1;
     }

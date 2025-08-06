@@ -66,10 +66,16 @@ int get_first_drive(char* drive, size_t drive_size) {
     
     // Get drive list
     char drives[MAX_DRIVES * 4]; // Assuming max 32 drives with max 4 chars each
-    if (SFDiskGetDrives(drives, sizeof(drives)) != 0) {
-        fprintf(stderr, "Failed to get drive list\n");
+    int result = SFDiskGetDrives(drives, sizeof(drives));
+    
+    // Check if drive list is empty
+    if (result <= 0) {
+        fprintf(stderr, "Empty drive list\n");
         return -1;
     }
+    
+    // Null terminate the drive list string
+    drives[result] = '\0';
     
     logmesg_fmt("Drive list: %s\n", drives);
     
@@ -103,7 +109,7 @@ int open_drive(const char* drive) {
     }
     
     if (result != 0) {
-        fprintf(stderr, "Failed to open drive %s (error code: %d)\n", drive, result);
+        fprintf(stderr, "Failed to open drive %s (error code: %d, %s)\n", drive, result, getErrorName(result));
         return -1;
     }
     
@@ -148,7 +154,7 @@ void print_tree(const char* path, int depth, int is_last[]) {
                 printf("%s", is_last[i] ? "    " : "|   ");
             }
         }
-        printf("[Error accessing: %s]\n", path);
+        printf("[Error accessing: %s (error code: %d, %s)]\n", path, result, getErrorName(result));
         free(file_list);
         return;
     }
