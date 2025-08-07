@@ -16,6 +16,21 @@
 
 #define BUFFER_SIZE 4096
 #define MAX_DRIVES 32
+#define MAX_PATH 1024
+
+// Constants for file list parsing
+static const char* const DIR_HEAD = "/";
+static const char* const FILE_HEAD = ">";
+static const char* const DIR_PREFIX = "/=";
+static const char* const FILE_PREFIX = ">=";
+static const char* const HEAD_SEPARATOR = "=";
+static const char* const ITEM_SEPARATOR = "::";
+static const int DIR_HEAD_LEN = 1;
+static const int FILE_HEAD_LEN = 1;
+static const int HEAD_SEPARATOR_LEN = 1;
+static const int DIR_PREFIX_LEN = DIR_HEAD_LEN + HEAD_SEPARATOR_LEN;
+static const int FILE_PREFIX_LEN = FILE_HEAD_LEN + HEAD_SEPARATOR_LEN;
+static const int ITEM_SEPARATOR_LEN = 2;
 
 // Global variables for options
 static char password[256] = {0};
@@ -268,7 +283,7 @@ int delete_extra_files(const char* local_dir, const char* sf_dir) {
     }
     
     // Set separators for the file list format
-    SFSetFileListSeparators("<0>", "<1>", "<=>", "<item>");
+    SFSetFileListSeparators(DIR_HEAD, FILE_HEAD, HEAD_SEPARATOR, ITEM_SEPARATOR);
     
     // Create partitioned SF directory path
     char partitioned_sf_dir[MAX_PATH];
@@ -294,32 +309,37 @@ int delete_extra_files(const char* local_dir, const char* sf_dir) {
         int name_len = 0;
         
         // Parse the item
-        if (strncmp(current_pos, "<0><=>", 6) == 0) {
+        if (strncmp(current_pos, DIR_PREFIX, DIR_PREFIX_LEN) == 0) {
             // Directory
             is_dir = 1;
-            name_start = current_pos + 6;
-        } else if (strncmp(current_pos, "<1><=>", 6) == 0) {
+            name_start = current_pos + DIR_PREFIX_LEN;
+        } else if (strncmp(current_pos, FILE_PREFIX, FILE_PREFIX_LEN) == 0) {
             // File
             is_dir = 0;
-            name_start = current_pos + 6;
+            name_start = current_pos + FILE_PREFIX_LEN;
         }
         
         if (name_start) {
             // Find the end of the name (either <item> or end of string)
-            char* item_end = strstr(name_start, "<item>");
+            char* item_end = strstr(name_start, ITEM_SEPARATOR);
+            char name[256];
             if (item_end) {
                 name_len = item_end - name_start;
-                current_pos = item_end + strlen("<item>");
+                strncpy(name, name_start, name_len);
+                name[name_len] = '\0';
+                
+                // Move to next item
+                current_pos = item_end + ITEM_SEPARATOR_LEN;
             } else {
                 name_len = strlen(name_start);
+                strncpy(name, name_start, name_len);
+                name[name_len] = '\0';
+                
+                // Move to next item
                 current_pos = NULL;
             }
             
             // Build full paths
-            char name[256];
-            strncpy(name, name_start, name_len);
-            name[name_len] = '\0';
-            
             snprintf(local_path, sizeof(local_path), "%s/%s", local_dir, name);
             
             // Build partitioned SF path

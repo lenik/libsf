@@ -11,6 +11,7 @@
 #include "logging.h"
 
 #define BUFFER_SIZE 4096
+#define MAX_DRIVES 32
 
 // Global variables for options
 static char password[256] = {0};
@@ -101,7 +102,7 @@ int open_drive(const char* drive) {
     // Set driver model before opening drive
     SFDiskSetDriverMode(DRIVER_USB_SCSI);
     
-    logmesg_fmt("Opening drive %s\n", drive);
+    logmesg_fmt("Opening drive %s", drive);
     
     int result;
     if (use_password) {
@@ -115,7 +116,7 @@ int open_drive(const char* drive) {
         return -1;
     }
     
-    logmesg_fmt("Successfully opened drive %s\n", drive);
+    logmesg_fmt("Successfully opened drive %s", drive);
     
     return 0;
 }
@@ -129,8 +130,7 @@ int copy_file(const char* src_path, const char* dest_path) {
     unsigned int bytes_written;
     int result = 0;
     
-    logmesg_fmt("Copying %s to %s\n", src_path, dest_path);
-    logmesg_fmt("Copying %s to %s\n", src_path, dest_path);
+    logmesg_fmt("Copying %s to %s", src_path, dest_path);
     
     // Open source file
     src_file = fopen(src_path, "rb");
@@ -171,7 +171,7 @@ int copy_file(const char* src_path, const char* dest_path) {
     }
     
     if (result == 0) {
-        logmesg_fmt("Successfully copied %s to %s\n", src_path, dest_path);
+        logmesg_fmt("Successfully copied %s to %s", src_path, dest_path);
     }
     
     return result;
@@ -179,7 +179,7 @@ int copy_file(const char* src_path, const char* dest_path) {
 
 // Function to create directory on SF storage
 int create_directory(const char* dir_path) {
-    logmesg_fmt("Creating directory: %s\n", dir_path);
+    logmesg_fmt("Creating directory: %s", dir_path);
     int result = SFNewDir(dir_path);
     if (result != 0) {
         printf("Warning: Failed to create directory %s (error code: %d, %s)\n", dir_path, result, getErrorName(result));
@@ -195,7 +195,7 @@ int copy_directory_recursive(const char* src_dir, const char* dest_dir) {
     char src_path[MAX_PATH];
     char dest_path[MAX_PATH];
     
-    logmesg_fmt("Copying directory %s to %s\n", src_dir, dest_dir);
+    logmesg_fmt("Copying directory %s to %s", src_dir, dest_dir);
     
     // Create destination directory
     create_directory(dest_dir);
@@ -246,6 +246,8 @@ int copy_directory_recursive(const char* src_dir, const char* dest_dir) {
 int copy_files(char* source_files[], int source_count, const char* dest_dir) {
     int i;
     int result = 0;
+    
+    while (*dest_dir == '/') dest_dir++;
     
     for (i = 0; i < source_count; i++) {
         char* src_path = source_files[i];

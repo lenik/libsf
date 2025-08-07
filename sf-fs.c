@@ -16,6 +16,21 @@
 
 #define BUFFER_SIZE 4096
 
+// Constants for file list parsing
+static const char* const DIR_HEAD = "/";
+static const char* const FILE_HEAD = ">";
+static const char* const DIR_PREFIX = "/=";
+static const char* const FILE_PREFIX = ">=";
+static const char* const HEAD_SEPARATOR = "=";
+static const char* const ITEM_SEPARATOR = "::";
+static const int DIR_HEAD_LEN = 1;
+static const int FILE_HEAD_LEN = 1;
+static const int HEAD_SEPARATOR_LEN = 1;
+static const int DIR_PREFIX_LEN = DIR_HEAD_LEN + HEAD_SEPARATOR_LEN;
+static const int FILE_PREFIX_LEN = FILE_HEAD_LEN + HEAD_SEPARATOR_LEN;
+static const int ITEM_SEPARATOR_LEN = 2;
+
+
 // Global state
 struct sf_fs_state fs_state;
 
@@ -111,59 +126,73 @@ int sf_fs_readdir(const char *path, void *buf, fuse_fill_dir_t filler, off_t off
     }
     
     // Set separators for the file list format
-    SFSetFileListSeparators("<0><=>", "<1><=>", "", "<item>");
+    SFSetFileListSeparators(DIR_HEAD, FILE_HEAD, HEAD_SEPARATOR, ITEM_SEPARATOR);
     
     // Get the file list
     int result = SFGetFileList(sf_path, file_list, BUFFER_SIZE - 1);
-    if (result != 0) {
+    if (result <= 0) {
+        logmesg_fmt("Failed to get file list for path: %s (error code: %d, %s)\n", sf_path, result, getErrorName(result));
         free(file_list);
         return -ENOENT;
     }
     
     // Make sure the string is null-terminated
-    file_list[BUFFER_SIZE - 1] = '\0';
+    file_list[result] = '\0';
     
     char* current_pos = file_list;
+    char name[256];
     
     // Process each item in the list
     while (current_pos && *current_pos) {
-        int is_dir = 0;
+        int item_is_dir = 0;
         char* name_start = NULL;
         int name_len = 0;
         
         // Parse the item
-        if (strncmp(current_pos, "<0><=>", 6) == 0) {
+        if (strncmp(current_pos, DIR_PREFIX, DIR_PREFIX_LEN) == 0 && 
+            strncmp(current_pos + DIR_PREFIX_LEN, HEAD_SEPARATOR, HEAD_SEPARATOR_LEN) == 0) {
             // Directory
-            is_dir = 1;
-            name_start = current_pos + 6;
-        } else if (strncmp(current_pos, "<1><=>", 6) == 0) {
+            item_is_dir = 1;
+            name_start = current_pos + DIR_PREFIX_LEN;
+        } else if (strncmp(current_pos, FILE_PREFIX, FILE_PREFIX_LEN) == 0 && 
+                   strncmp(current_pos + FILE_PREFIX_LEN, HEAD_SEPARATOR, HEAD_SEPARATOR_LEN) == 0) {
             // File
-            is_dir = 0;
-            name_start = current_pos + 6;
+            item_is_dir = 0;
+            name_start = current_pos + FILE_PREFIX_LEN;
         }
         
         if (name_start) {
             // Find the end of the name (either <item> or end of string)
-            char* item_end = strstr(name_start, "<item>");
+            char* item_end = strstr(name_start, ITEM_SEPARATOR);
             if (item_end) {
                 name_len = item_end - name_start;
-                current_pos = item_end + strlen("<item>");
+                if (name_len >= sizeof(name)) {
+                    name_len = sizeof(name) - 1;
+                }
+                strncpy(name, name_start, name_len);
+                name[name_len] = '\0';
+                
+                // Move to next item
+                current_pos = item_end + ITEM_SEPARATOR_LEN;
             } else {
                 name_len = strlen(name_start);
+                if (name_len >= sizeof(name)) {
+                    name_len = sizeof(name) - 1;
+                }
+                strncpy(name, name_start, name_len);
+                name[name_len] = '\0';
+                
+                // Move to next item
                 current_pos = NULL;
             }
             
             // Add the entry
-            char name[256];
-            strncpy(name, name_start, name_len);
-            name[name_len] = '\0';
-            
             filler(buf, name, NULL, 0);
         } else {
             // Move to next item
-            char* item_end = strstr(current_pos, "<item>");
+            char* item_end = strstr(current_pos, ITEM_SEPARATOR);
             if (item_end) {
-                current_pos = item_end + strlen("<item>");
+                current_pos = item_end + ITEM_SEPARATOR_LEN;
             } else {
                 break;
             }

@@ -6,12 +6,28 @@
 #include <dirent.h>
 #include <errno.h>
 #include <libgen.h>
+#include <getopt.h>
 
 #include "sf-api.h"
 #include "logging.h"
 
 #define BUFFER_SIZE 4096
 #define MAX_DRIVES 32
+#define MAX_PATH 1024
+
+// Constants for file list parsing
+static const char* const DIR_HEAD = "/";
+static const char* const FILE_HEAD = ">";
+static const char* const DIR_PREFIX = "/=";
+static const char* const FILE_PREFIX = ">=";
+static const char* const HEAD_SEPARATOR = "=";
+static const char* const ITEM_SEPARATOR = "::";
+static const int DIR_HEAD_LEN = 1;
+static const int FILE_HEAD_LEN = 1;
+static const int HEAD_SEPARATOR_LEN = 1;
+static const int DIR_PREFIX_LEN = DIR_HEAD_LEN + HEAD_SEPARATOR_LEN;
+static const int FILE_PREFIX_LEN = FILE_HEAD_LEN + HEAD_SEPARATOR_LEN;
+static const int ITEM_SEPARATOR_LEN = 2;
 
 // Global variables for options
 static char password[256] = {0};          // Password for device access
@@ -242,7 +258,7 @@ int copy_directory_recursive(const char* src_dir, const char* dest_dir) {
     logmesg_fmt("Using partition: %d\n", partition);
     
     // Set separators for the file list format
-    SFSetFileListSeparators("<0>", "<1>", "<=>", "<item>");
+    SFSetFileListSeparators(DIR_HEAD, FILE_HEAD, HEAD_SEPARATOR, ITEM_SEPARATOR);
     
     // Get the file list
     logmesg_fmt("Getting file list for directory: %s\n", path_start);
@@ -265,32 +281,37 @@ int copy_directory_recursive(const char* src_dir, const char* dest_dir) {
         int name_len = 0;
         
         // Parse the item
-        if (strncmp(current_pos, "<0><=>", 6) == 0) {
+        if (strncmp(current_pos, DIR_PREFIX, DIR_PREFIX_LEN) == 0) {
             // Directory
             is_dir = 1;
-            name_start = current_pos + 6;
-        } else if (strncmp(current_pos, "<1><=>", 6) == 0) {
+            name_start = current_pos + DIR_PREFIX_LEN;
+        } else if (strncmp(current_pos, FILE_PREFIX, FILE_PREFIX_LEN) == 0) {
             // File
             is_dir = 0;
-            name_start = current_pos + 6;
+            name_start = current_pos + FILE_PREFIX_LEN;
         }
         
         if (name_start) {
             // Find the end of the name (either <item> or end of string)
-            char* item_end = strstr(name_start, "<item>");
+            char name[256];
+            char* item_end = strstr(name_start, ITEM_SEPARATOR);
             if (item_end) {
                 name_len = item_end - name_start;
-                current_pos = item_end + strlen("<item>");
+                strncpy(name, name_start, name_len);
+                name[name_len] = '\0';
+                
+                // Move to next item
+                current_pos = item_end + ITEM_SEPARATOR_LEN;
             } else {
                 name_len = strlen(name_start);
+                strncpy(name, name_start, name_len);
+                name[name_len] = '\0';
+                
+                // Move to end of string
                 current_pos = NULL;
             }
             
             // Build full paths
-            char name[256];
-            strncpy(name, name_start, name_len);
-            name[name_len] = '\0';
-            
             if (partition > 0) {
                 // Use partitioned path format for subdirectories and files
                 snprintf(src_path, sizeof(src_path), "%d:%s/%s", partition, path_start, name);
@@ -313,9 +334,18 @@ int copy_directory_recursive(const char* src_dir, const char* dest_dir) {
             }
         } else {
             // Move to next item
-            char* item_end = strstr(current_pos, "<item>");
+            char name[256];
+            char* item_end = strstr(current_pos, ITEM_SEPARATOR);
             if (item_end) {
-                current_pos = item_end + strlen("<item>");
+                name_len = item_end - name_start;
+                if (name_len >= sizeof(name)) {
+                    name_len = sizeof(name) - 1;
+                }
+                strncpy(name, name_start, name_len);
+                name[name_len] = '\0';
+                
+                // Move to next item
+                current_pos = item_end + ITEM_SEPARATOR_LEN;
             } else {
                 break;
             }

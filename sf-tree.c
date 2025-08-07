@@ -3,14 +3,28 @@
 #include <string.h>
 #include <unistd.h>
 #include <stdarg.h>   // For verbose logging
+#include <getopt.h>
 
 #include "sf-api.h"
 #include "logging.h"
 
-#define MAX_PATH_DEPTH 100
 #define BUFFER_SIZE 4096
 #define MAX_DRIVES 32
-#define MAX_PATH 512      // Maximum path length
+#define MAX_DEPTH 100
+
+// Constants for file list parsing
+static const char* const DIR_HEAD = "/";
+static const char* const FILE_HEAD = ">";
+static const char* const DIR_PREFIX = "/=";
+static const char* const FILE_PREFIX = ">=";
+static const char* const HEAD_SEPARATOR = "=";
+static const char* const ITEM_SEPARATOR = "::";
+static const int DIR_HEAD_LEN = 1;
+static const int FILE_HEAD_LEN = 1;
+static const int HEAD_SEPARATOR_LEN = 1;
+static const int DIR_PREFIX_LEN = DIR_HEAD_LEN + HEAD_SEPARATOR_LEN;
+static const int FILE_PREFIX_LEN = FILE_HEAD_LEN + HEAD_SEPARATOR_LEN;
+static const int ITEM_SEPARATOR_LEN = 2;
 
 // Global variables for options
 static int show_hidden = 0;
@@ -125,6 +139,7 @@ int open_drive(const char* drive) {
 void print_tree(const char* path, int depth, int is_last[]) {
     char* file_list = malloc(BUFFER_SIZE);
     char full_path[MAX_PATH];
+    char name[256];  // Declaration of 'name' variable to store file/directory names
     char* current_pos = NULL;
     char* next_item = NULL;
     int i;
@@ -141,9 +156,9 @@ void print_tree(const char* path, int depth, int is_last[]) {
     }
 
     // Set separators for the file list format
-    SFSetFileListSeparators("<0><=>", "<1><=>", "", "<item>");
+    SFSetFileListSeparators(DIR_HEAD, FILE_HEAD, HEAD_SEPARATOR, ITEM_SEPARATOR);
     
-    logmesg_fmt("Getting file list for path: %s\n", path);
+    loglog_fmt("Getting file list for path: %s\n", path);
     
     // Get the file list
     int result = SFGetFileList(path, file_list, BUFFER_SIZE - 1);
@@ -163,6 +178,7 @@ void print_tree(const char* path, int depth, int is_last[]) {
 
     // Make sure the string is null-terminated
     file_list[result] = '\0';
+    // printf("List: %s\n", file_list);
 
     current_pos = file_list;
     
@@ -173,22 +189,28 @@ void print_tree(const char* path, int depth, int is_last[]) {
         int name_len = 0;
         
         // Parse the item
-        if (strncmp(current_pos, "<0><=>", 7) == 0) {
+        if (strncmp(current_pos, DIR_PREFIX, DIR_PREFIX_LEN) == 0) {
             // Directory
             is_dir = 1;
-            name_start = current_pos + 7;
-        } else if (strncmp(current_pos, "<1><=>", 7) == 0) {
+            name_start = current_pos + DIR_PREFIX_LEN;
+        } else if (strncmp(current_pos, FILE_PREFIX, FILE_PREFIX_LEN) == 0) {
             // File
-            is_dir = 0;
-            name_start = current_pos + 7;
+            is_dir = 0; 
+            name_start = current_pos + FILE_PREFIX_LEN;
         }
-        
         if (name_start) {
             // Find the end of the name (either <item> or end of string)
-            char* item_end = strstr(name_start, "<item>");
+            char* item_end = strstr(name_start, ITEM_SEPARATOR);
             if (item_end) {
                 name_len = item_end - name_start;
-                next_item = item_end + strlen("<item>");
+                if (name_len >= sizeof(name)) {
+                    name_len = sizeof(name) - 1;
+                }
+                strncpy(name, name_start, name_len);
+                name[name_len] = '\0';
+                
+                // Move to next item
+                next_item = item_end + ITEM_SEPARATOR_LEN;
             } else {
                 name_len = strlen(name_start);
                 next_item = NULL;
@@ -213,27 +235,19 @@ void print_tree(const char* path, int depth, int is_last[]) {
             char name[256];
             strncpy(name, name_start, name_len);
             name[name_len] = '\0';
-            printf("%s\n", name);
+            printf("%s", name);
+            if (is_dir)
+                printf("/");
+            printf("\n");
             
             // If it's a directory, recurse into it
             if (is_dir) {
                 // Build full path with proper separator handling
                 const char* sep = (path[strlen(path)-1] == '\\' || path[strlen(path)-1] == '/') ? "" : "/";
                 
-                // Handle partitioned paths correctly
-                if (use_specific_partition) {
-                    // If path already contains partition number, don't add again
-                    if (path[0] >= '0' && path[0] <= '9' && path[1] == ':') {
-                        snprintf(full_path, sizeof(full_path), "%s%s%s", path, sep, name);
-                    } else {
-                        snprintf(full_path, sizeof(full_path), "%d:%s%s%s", 
-                                partition_number, path, sep, name);
-                    }
-                } else {
-                    snprintf(full_path, sizeof(full_path), "%s%s%s", path, sep, name);
-                }
+                snprintf(full_path, sizeof(full_path), "%s%s%s", path, sep, name);
                 
-                logmesg_fmt("Entering directory: %s\n", full_path);
+                logdebug_fmt("Entering directory: %s\n", full_path);
                 
                 // Update is_last array for the next recursion level
                 is_last[depth] = (item_end == NULL); // Last item
@@ -314,7 +328,7 @@ int get_use_specific_drive(void) {
 int main(int argc, char* argv[]) {
     char drive[32] = {0};
     char* root_path = "/";
-    int is_last[MAX_PATH_DEPTH] = {0};
+    int is_last[MAX_DEPTH] = {0};
     int list_only = 0;
     // Set driver mode to USB_SCSI at startup
     SFDiskSetDriverMode(DRIVER_USB_SCSI);
@@ -399,7 +413,7 @@ int main(int argc, char* argv[]) {
     // Print the tree with partition prefix
     char partitioned_path[MAX_PATH];
     snprintf(partitioned_path, sizeof(partitioned_path), "%d:%s", partition_number, root_path);
-    printf("%s:%s\n", drive, root_path);
+    printf("%s:%s\n", drive, partitioned_path);
     print_tree(partitioned_path, 0, is_last);
     
     // Close the drive

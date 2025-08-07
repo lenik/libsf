@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <stdbool.h>
 #include <string.h>
 #include <unistd.h>
 #include <time.h>
@@ -8,6 +9,20 @@
 #include "logging.h"
 
 #define BUFFER_SIZE 4096
+
+// Constants for file list parsing
+static const char* const DIR_HEAD = "/";
+static const char* const FILE_HEAD = ">";
+static const char* const DIR_PREFIX = "/=";
+static const char* const FILE_PREFIX = ">=";
+static const char* const HEAD_SEPARATOR = "=";
+static const char* const ITEM_SEPARATOR = "::";
+static const int DIR_HEAD_LEN = 1;
+static const int FILE_HEAD_LEN = 1;
+static const int HEAD_SEPARATOR_LEN = 1;
+static const int DIR_PREFIX_LEN = DIR_HEAD_LEN + HEAD_SEPARATOR_LEN;
+static const int FILE_PREFIX_LEN = FILE_HEAD_LEN + HEAD_SEPARATOR_LEN;
+static const int ITEM_SEPARATOR_LEN = 2;
 
 // Global variables for options
 static int show_all = 0;  // -a option
@@ -144,103 +159,65 @@ void print_file_long(const char* filename, int is_dir) {
 // Function to print file list in normal format
 void print_file_list(char* file_list) {
     char* current_pos = file_list;
+    char name[256];
     
     // Process each item in the list
     while (current_pos && *current_pos) {
         char* name_start = NULL;
         int name_len = 0;
+        bool is_dir = false;
         
         // Parse the item
-        if (strncmp(current_pos, "<0><=>", 6) == 0) {
-            // Directory
-            name_start = current_pos + 6;
-        } else if (strncmp(current_pos, "<1><=>", 6) == 0) {
-            // File
-            name_start = current_pos + 6;
+        if (strncmp(current_pos, DIR_PREFIX, DIR_PREFIX_LEN) == 0) {
+            // Directory - skip the header and the separator
+            name_start = current_pos + DIR_PREFIX_LEN;
+            is_dir = true;
+        } else if (strncmp(current_pos, FILE_PREFIX, FILE_PREFIX_LEN) == 0) {
+            // File - skip the header and the separator
+            name_start = current_pos + FILE_PREFIX_LEN;
         }
         
         if (name_start) {
             // Find the end of the name (either <item> or end of string)
-            char* item_end = strstr(name_start, "<item>");
+            char* item_end = strstr(name_start, ITEM_SEPARATOR);
             if (item_end) {
                 name_len = item_end - name_start;
-                current_pos = item_end + strlen("<item>");
+                if (name_len >= sizeof(name)) {
+                    name_len = sizeof(name) - 1;
+                }
+                strncpy(name, name_start, name_len);
+                name[name_len] = '\0';
+                
+                // Move to next item
+                current_pos = item_end + ITEM_SEPARATOR_LEN;
             } else {
                 name_len = strlen(name_start);
+                if (name_len >= sizeof(name)) {
+                    name_len = sizeof(name) - 1;
+                }
+                strncpy(name, name_start, name_len);
+                name[name_len] = '\0';
+                
+                // Move to next item
                 current_pos = NULL;
             }
             
             // Skip hidden files if not requested
-            if (!show_all && name_start[0] == '.') {
+            if (!show_all && name[0] == '.') {
                 continue;
             }
             
             // Print the name
-            char name[256];
-            strncpy(name, name_start, name_len);
-            name[name_len] = '\0';
-            
-            printf("%s\n", name);
+            if (long_format) {
+                print_file_long(name, is_dir);
+            } else {
+                printf("%s\n", name);
+            }
         } else {
             // Move to next item
-            char* item_end = strstr(current_pos, "<item>");
+            char* item_end = strstr(current_pos, ITEM_SEPARATOR);
             if (item_end) {
-                current_pos = item_end + strlen("<item>");
-            } else {
-                break;
-            }
-        }
-    }
-}
-
-// Function to print file list in long format
-void print_file_list_long(char* file_list) {
-    char* current_pos = file_list;
-    
-    // Process each item in the list
-    while (current_pos && *current_pos) {
-        int item_is_dir = 0;
-        char* name_start = NULL;
-        int name_len = 0;
-        
-        // Parse the item
-        if (strncmp(current_pos, "<0><=>", 6) == 0) {
-            // Directory
-            item_is_dir = 1;
-            name_start = current_pos + 6;
-        } else if (strncmp(current_pos, "<1><=>", 6) == 0) {
-            // File
-            item_is_dir = 0;
-            name_start = current_pos + 6;
-        }
-        
-        if (name_start) {
-            // Find the end of the name (either <item> or end of string)
-            char* item_end = strstr(name_start, "<item>");
-            if (item_end) {
-                name_len = item_end - name_start;
-                current_pos = item_end + strlen("<item>");
-            } else {
-                name_len = strlen(name_start);
-                current_pos = NULL;
-            }
-            
-            // Skip hidden files if not requested
-            if (!show_all && name_start[0] == '.') {
-                continue;
-            }
-            
-            // Print the name
-            char name[256];
-            strncpy(name, name_start, name_len);
-            name[name_len] = '\0';
-            
-            print_file_long(name, item_is_dir);
-        } else {
-            // Move to next item
-            char* item_end = strstr(current_pos, "<item>");
-            if (item_end) {
-                current_pos = item_end + strlen("<item>");
+                current_pos = item_end + ITEM_SEPARATOR_LEN;
             } else {
                 break;
             }
@@ -348,7 +325,7 @@ int main(int argc, char* argv[]) {
     logmesg("Starting sf-ls utility");
     
     // Set file list separators to match the expected format
-    n = SFSetFileListSeparators("/", ">", "", ";");
+    n = SFSetFileListSeparators(DIR_HEAD, FILE_HEAD, HEAD_SEPARATOR, ITEM_SEPARATOR);
     if (n != 0) {
         fprintf(stderr, "Failed to set file list separators (error code: %d, %s)\n", n, getErrorName(n));
         exit(EXIT_FAILURE);
@@ -382,7 +359,7 @@ int main(int argc, char* argv[]) {
     }
     
     // Get current directory or use the one provided as argument
-    char path[256] = "\\";
+    char path[256] = "/";
     if (optind < argc) {
         strncpy(path, argv[optind], sizeof(path) - 1);
         path[sizeof(path) - 1] = '\0';
@@ -403,26 +380,19 @@ int main(int argc, char* argv[]) {
     
     memset(file_list, 0, BUFFER_SIZE);
     logmesg_fmt("Getting file list for path: %s\n", partition_path);
-    int sf_result = SFGetFileList(partition_path, file_list, BUFFER_SIZE-1);
-    if (sf_result <= 0) {
-        fprintf(stderr, "Failed to get file list for path: %s (error code: %d, %s)\n", partition_path, sf_result, getErrorName(sf_result));
-        free(file_list);
-        SFDiskClose();
-        exit(EXIT_FAILURE);
-    }
-    
-    // Null terminate the file list string
-    file_list[sf_result] = '\0';
-    
-    logmesg("Successfully retrieved file list\n");
-    
-    // Print file list
-    if (long_format) {
-        print_file_list_long(file_list);
+    int cc = SFGetFileList(partition_path, file_list, BUFFER_SIZE-1);
+    if (cc <= 0) {
+        fprintf(stderr, "Failed to get file list for path: %s (error code: %d, %s)\n", partition_path, cc, getErrorName(cc));
     } else {
+        // Null terminate the file list string
+        file_list[cc] = '\0';
+        logmesg_fmt("Successfully retrieved file list: len = %d\n", cc);
+        printf("list: %s\n", file_list);
+        
+        // Print file list
         print_file_list(file_list);
     }
-    
+
     free(file_list);
     SFDiskClose();
     logmesg("Closed drive connection\n");
