@@ -40,7 +40,7 @@ sf-fs: sf-fs-main.c sf-fs.c logging.c sf-api.c
 	$(CC) $(CFLAGS) -o $@ $^ $(LIBS) $(FUSE_LIBS)
 
 # GUI application (Modular Vala with GTK)
-sf-gui: sf-gui.vala $(WIDGETS_VALA)
+sf-gui: sf-gui.vala $(WIDGETS_VALA) logging.c
 	$(VALAC) --pkg gtk+-3.0 --pkg posix --vapidir=. -o $@ $^ \
             -X -I. \
             -X -L. \

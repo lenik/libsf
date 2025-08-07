@@ -1,5 +1,70 @@
 using Gtk;
-using Posix;
+
+// External C function declarations from logging.h
+[CCode (cname = "log_more", cheader_filename = "logging.h")]
+extern static void log_more();
+
+[CCode (cname = "log_less", cheader_filename = "logging.h")]
+extern static void log_less();
+
+[CCode (cname = "loginfo", cheader_filename = "logging.h")]
+extern static void loginfo(string message);
+
+[CCode (cname = "loginfo_fmt", cheader_filename = "logging.h")]
+extern static void loginfo_fmt(string format, ...);
+
+[CCode (cname = "logwarn", cheader_filename = "logging.h")]
+extern static void logwarn(string message);
+
+[CCode (cname = "logerror", cheader_filename = "logging.h")]
+extern static void logerror(string message);
+
+[CCode (cname = "logerror_fmt", cheader_filename = "logging.h")]
+extern static void logerror_fmt(string format, ...);
+
+[CCode (cname = "set_loglevel", cheader_filename = "logging.h")]
+extern static void set_loglevel(int value);
+
+[CCode (cname = "get_loglevel", cheader_filename = "logging.h")]
+extern static int get_loglevel();
+
+// External C function declarations from sf-api.h
+[CCode (cname = "SFDiskSetDriverMode", cheader_filename = "sf-api.h")]
+extern static int SFDiskSetDriverMode(int nDriverMode);
+
+[CCode (cname = "DRIVER_USB_SCSI", cheader_filename = "sf-api.h")]
+extern const int DRIVER_USB_SCSI;
+
+[CCode (cname = "SFDiskGetCount", cheader_filename = "sf-api.h")]
+extern static int SFDiskGetCount();
+
+[CCode (cname = "SFDiskOpen", cheader_filename = "sf-api.h")]
+extern static int SFDiskOpen(string szDrive, string? szPwd);
+
+[CCode (cname = "SFDiskClose", cheader_filename = "sf-api.h")]
+extern static int SFDiskClose();
+
+[CCode (cname = "SFSetFileListSeparators", cheader_filename = "sf-api.h")]
+extern static int SFSetFileListSeparators(string szDirHead, string szFileHead, 
+                                          string szHeadNameSeparator, string szItemSeparator);
+
+[CCode (cname = "SFGetFileList", cheader_filename = "sf-api.h")]
+extern static int SFGetFileList(string path, string szList, uint i_len);
+
+[CCode (cname = "SFGetAttrEx", cheader_filename = "sf-api.h")]
+extern static uint SFGetAttrEx(string szFileName);
+
+[CCode (cname = "SFFormat", cheader_filename = "sf-api.h")]
+extern static int SFFormat(string szRootDir);
+
+[CCode (cname = "SFDiskGetDrives", cheader_filename = "sf-api.h")]
+extern static int SFDiskGetDrives(string szDrives, int nBufferLength);
+
+[CCode (cname = "SFDelete", cheader_filename = "sf-api.h")]
+extern static int SFDelete(string szFileName);
+
+[CCode (cname = "SFRename", cheader_filename = "sf-api.h")]
+extern static int SFRename(string szOldName, string szNewName);
 
 public class SFStorageGUIModular : Gtk.Window {
     // UI Components
@@ -21,60 +86,29 @@ public class SFStorageGUIModular : Gtk.Window {
     private bool log_expanded = true;
     private bool log_hidden = false;
     
-    // External C function declarations from sf-api.h
-    [CCode (cname = "SFDiskSetDriverMode", cheader_filename = "sf-api.h")]
-    extern static int SFDiskSetDriverMode(int nDriverMode);
-    
-    [CCode (cname = "DRIVER_USB_SCSI", cheader_filename = "sf-api.h")]
-    extern const int DRIVER_USB_SCSI;
-    
-    [CCode (cname = "SFDiskGetCount", cheader_filename = "sf-api.h")]
-    extern static int SFDiskGetCount();
-    
-    [CCode (cname = "SFDiskOpen", cheader_filename = "sf-api.h")]
-    extern static int SFDiskOpen(string szDrive, string? szPwd);
-    
-    [CCode (cname = "SFDiskClose", cheader_filename = "sf-api.h")]
-    extern static int SFDiskClose();
-    
-    [CCode (cname = "SFSetFileListSeparators", cheader_filename = "sf-api.h")]
-    extern static int SFSetFileListSeparators(string szDirHead, string szFileHead, 
-                                              string szHeadNameSeparator, string szItemSeparator);
-    
-    [CCode (cname = "SFGetFileList", cheader_filename = "sf-api.h")]
-    extern static int SFGetFileList(string path, string szList, uint i_len);
-    
-    [CCode (cname = "SFGetAttrEx", cheader_filename = "sf-api.h")]
-    extern static uint SFGetAttrEx(string szFileName);
-    
-    [CCode (cname = "SFFormat", cheader_filename = "sf-api.h")]
-    extern static int SFFormat(string szRootDir);
-    
-    [CCode (cname = "SFDiskGetDrives", cheader_filename = "sf-api.h")]
-    extern static int SFDiskGetDrives(string szDrives, int nBufferLength);
-    
-    [CCode (cname = "SFDelete", cheader_filename = "sf-api.h")]
-    extern static int SFDelete(string szFileName);
-    
-    [CCode (cname = "SFRename", cheader_filename = "sf-api.h")]
-    extern static int SFRename(string szOldName, string szNewName);
-    
     public SFStorageGUIModular() {
+        loginfo("Creating SF Storage GUI window");
         Object(title: "SF Storage Explorer (Modular)");
         this.set_default_size(1000, 700);
         this.destroy.connect(Gtk.main_quit);
         
+        loginfo("Setting up UI components");
         // Create UI
         setup_ui();
         
+        loginfo("Populating available drives");
         // Populate drives on startup
         populate_drives();
+        
+        loginfo("SF Storage GUI initialized successfully");
     }
     
     private void setup_ui() {
+        loginfo("Setting up main UI layout");
         var main_box = new Box(Orientation.VERTICAL, 0);
         
         // Device bar
+        loginfo("Creating device bar component");
         device_bar = new DeviceBar();
         device_bar.connect_clicked.connect(on_connect_clicked);
         device_bar.disconnect_clicked.connect(on_disconnect_clicked);
@@ -83,6 +117,7 @@ public class SFStorageGUIModular : Gtk.Window {
         main_box.pack_start(device_bar, false, false, 0);
         
         // Status bar
+        loginfo("Creating status bar");
         var status_bar = new Box(Orientation.HORIZONTAL, 5);
         status_label = new Label("Ready");
         status_label.set_margin_start(5);
@@ -101,282 +136,279 @@ public class SFStorageGUIModular : Gtk.Window {
         
         status_bar.pack_start(status_label, false, false, 0);
         status_bar.pack_end(count_box, false, false, 0);
+        
         main_box.pack_start(status_bar, false, false, 0);
         
-        // Content area with directory tree and file list
-        content_paned = new Paned(Orientation.HORIZONTAL);
+        // Main content area
+        loginfo("Creating main content area");
+        main_paned = new Paned(Orientation.VERTICAL);
+        main_paned.set_position(400);
         
-        // Directory tree
-        var dir_frame = new Frame("Directory Tree");
+        // Top part - directory tree
+        loginfo("Creating storage tree component");
         storage_tree = new StorageTree();
         storage_tree.directory_selected.connect(on_directory_selected);
         storage_tree.directory_activated.connect(on_directory_activated);
-        dir_frame.add(storage_tree);
+        main_paned.pack1(storage_tree, false, false);
         
-        // File list
-        var file_frame = new Frame("File List");
+        // Bottom part - file list and preview
+        loginfo("Creating file list and preview area");
+        content_paned = new Paned(Orientation.VERTICAL);
+        content_paned.set_position(200);
+        
         storage_file_list = new StorageFileList();
         storage_file_list.file_activated.connect(on_file_activated);
-        storage_file_list.file_context_menu.connect(on_file_context_menu);
-        file_frame.add(storage_file_list);
         
-        content_paned.pack1(dir_frame, false, false);
-        content_paned.pack2(file_frame, true, false);
-        content_paned.set_position(250);
-        
-        main_box.pack_start(content_paned, true, true, 0);
-        
-        // Log area
-        main_paned = new Paned(Orientation.VERTICAL);
-        main_paned.pack1(main_box, true, false);
-        
-        var log_frame = new Frame("Log");
-        var log_scrolled = new ScrolledWindow(null, null);
-        log_scrolled.set_policy(PolicyType.AUTOMATIC, PolicyType.AUTOMATIC);
+        var preview_label = new Label("Preview");
+        preview_label.set_halign(Align.START);
+        preview_label.set_margin_start(5);
+        preview_label.set_margin_top(5);
         
         output_text = new TextView();
         output_text.set_editable(false);
-        var output_buffer = output_text.get_buffer();
-        output_buffer.create_tag("info", "foreground", "blue");
-        output_buffer.create_tag("error", "foreground", "red");
-        output_buffer.create_tag("warning", "foreground", "orange");
+        output_text.set_cursor_visible(false);
+        output_text.set_wrap_mode(WrapMode.WORD_CHAR);
         
-        log_scrolled.add(output_text);
-        log_frame.add(log_scrolled);
+        var scrolled_preview = new ScrolledWindow(null, null);
+        scrolled_preview.set_policy(PolicyType.AUTOMATIC, PolicyType.AUTOMATIC);
+        scrolled_preview.add(output_text);
         
-        main_paned.pack2(log_frame, false, false);
-        main_paned.set_position(550);
+        var preview_box = new Box(Orientation.VERTICAL, 0);
+        preview_box.pack_start(preview_label, false, false, 0);
+        preview_box.pack_start(scrolled_preview, true, true, 0);
         
-        // Log toggle button
-        log_toggle_button = new Button.with_label("▲");
-        log_toggle_button.set_size_request(20, 20);
+        content_paned.pack1(storage_file_list, false, false);
+        content_paned.pack2(preview_box, false, false);
+        
+        main_paned.pack2(content_paned, false, false);
+        
+        main_box.pack_start(main_paned, true, true, 0);
+        
+        // Log area toggle
+        loginfo("Creating log area toggle");
+        var bottom_bar = new Box(Orientation.HORIZONTAL, 5);
+        log_toggle_button = new Button.with_label("Hide Log");
         log_toggle_button.clicked.connect(on_log_toggle_clicked);
+        bottom_bar.pack_end(log_toggle_button, false, false, 5);
         
-        var overlay = new Overlay();
-        overlay.add(main_paned);
-        overlay.add_overlay(log_toggle_button);
+        main_box.pack_start(bottom_bar, false, false, 0);
         
-        this.add(overlay);
-        
-        // Position the log toggle button
-        log_toggle_button.halign = Align.END;
-        log_toggle_button.valign = Align.END;
-        log_toggle_button.margin_end = 20;
+        this.add(main_box);
+        loginfo("UI setup completed");
     }
     
-    // Populate drive list
     private void populate_drives() {
-        add_output_text("Populating drive list...");
-        
+        loginfo("Populating drive list");
         // Set driver mode
-        int driver_result = SFDiskSetDriverMode(DRIVER_USB_SCSI);
-        if (driver_result != 0) {
-            add_output_text("Failed to set driver mode");
-            status_label.set_text("Failed to set driver mode");
-            return;
-        }
+        int result = SFDiskSetDriverMode(DRIVER_USB_SCSI);
+        loginfo_fmt("Set driver mode result: %d", result);
         
         // Get drive count
         int count = SFDiskGetCount();
+        loginfo_fmt("Available drives count: %d", count);
+        
         if (count <= 0) {
-            add_output_text("No drives available");
+            logwarn("No drives available");
             status_label.set_text("No drives available");
+            device_bar.populate_drives(new string[] {});
             return;
         }
         
         // Get drive list
-        StringBuilder drives_builder = new StringBuilder();
-        for (int i = 0; i < 1024; i++) {
-            drives_builder.append_c('\0');
-        }
-        string drives_buffer = drives_builder.str;
+        string drives_str = string.nfill(128, '\0');
+        int len = SFDiskGetDrives(drives_str, 128);
+        loginfo_fmt("Drive list length: %d", len);
         
-        int result = SFDiskGetDrives(drives_buffer, 1024);
-        if (result != 0) {
-            add_output_text("Failed to get drive list");
-            status_label.set_text("Failed to get drive list");
+        if (len <= 0) {
+            logwarn("Empty drive list");
+            status_label.set_text("No drives available");
+            device_bar.populate_drives(new string[] {});
             return;
         }
         
-        // Parse drives
-        string[] drives = drives_buffer.strip().split(",");
-        device_bar.populate_drives(drives);
+        // Process drive list
+        drives_str = drives_str.substring(0, len);
+        loginfo_fmt("Raw drive list: '%s'", drives_str);
         
-        add_output_text("Drive list populated: " + string.joinv(", ", drives));
+        string[] drives = drives_str.split(":");
+        loginfo_fmt("Processed drive list: %s", string.joinv(", ", drives));
+        
+        device_bar.populate_drives(drives);
+        status_label.set_text("Drives populated");
     }
     
     private void on_connect_clicked(string drive, string password) {
-        add_output_text("Connecting to device...");
+        loginfo("Connect button clicked");
+        loginfo_fmt("Selected drive: %s", drive);
         
-        // In a real implementation, we would use the StorageOutputStream to save password
-        current_drive = drive;
-        add_output_text("Using drive: " + drive);
+        // Connect to the drive
+        loginfo("Connecting to selected drive");
+        int result = SFDiskOpen(drive, password.length > 0 ? password : null);
+        loginfo_fmt("Connection result: %d", result);
         
-        // Open the drive
-        int result = SFDiskOpen(current_drive, password.length > 0 ? password : null);
         if (result != 0) {
-            status_label.set_text("Failed to open drive: " + current_drive);
-            add_output_text("ERROR: Failed to open drive: " + current_drive);
+            logerror_fmt("Failed to open drive %s: %d", drive, result);
+            var dialog = new MessageDialog(this, DialogFlags.MODAL, MessageType.ERROR,
+                                         ButtonsType.OK, "Failed to connect to drive: %d", result);
+            dialog.run();
+            dialog.destroy();
             return;
         }
         
+        loginfo("Drive connected successfully");
+        current_drive = drive;
         connected = true;
         device_bar.update_connection_state(true);
+        status_label.set_text("Connected to " + drive);
         
-        // Set current path
-        current_path = current_drive + ":\\";
+        // Set file list separators
+        loginfo("Setting file list separators");
+        int sep_result = SFSetFileListSeparators("/", ">", "=", "::");
+        loginfo_fmt("Set file list separators result: %d", sep_result);
         
-        status_label.set_text("Connected to SF Storage: " + current_drive);
-        add_output_text("Successfully connected to device: " + current_drive);
-        
-        // Populate directory tree and file list
-        populate_directory_tree();
-        populate_file_list(current_path);
-        update_directory_count();
+        // Refresh the file list
+        loginfo("Refreshing file list");
+        refresh_file_list("/");
     }
     
     private void on_disconnect_clicked() {
-        add_output_text("Disconnecting from device...");
-        SFDiskClose();
-        connected = false;
-        device_bar.update_connection_state(false);
-        
-        // Clear directory tree and file list
-        storage_tree.clear();
-        storage_file_list.clear();
-        directory_count = 0;
-        update_directory_count();
-        
-        status_label.set_text("Disconnected");
-        add_output_text("Successfully disconnected from device");
+        loginfo("Disconnect button clicked");
+        if (connected) {
+            loginfo("Closing drive connection");
+            SFDiskClose();
+            connected = false;
+            current_drive = "";
+            device_bar.update_connection_state(false);
+            status_label.set_text("Disconnected");
+            loginfo("Drive disconnected successfully");
+        }
     }
     
     private void on_refresh_clicked() {
+        loginfo("Refresh button clicked");
         if (connected) {
-            add_output_text("Refreshing directory tree and file list...");
-            populate_directory_tree();
-            populate_file_list(current_path);
-            update_directory_count();
-            add_output_text("Refresh completed");
+            loginfo("Refreshing drive list");
+            populate_drives();
         }
     }
     
     private void on_update_clicked() {
-        add_output_text("Updating device list...");
+        loginfo("Update button clicked");
+        loginfo("Updating drive list");
         populate_drives();
-        add_output_text("Device list updated");
-    }
-    
-    private void populate_directory_tree() {
-        // In a real implementation, this would get directories from SF storage
-        // For now, we'll simulate with some example directories
-        string[] directories = {"root", "documents", "images", "music", "videos"};
-        storage_tree.populate_tree(directories);
-    }
-    
-    private void populate_file_list(string path) {
-        // In a real implementation, this would get files from SF storage
-        // For now, we'll simulate with some example files
-        string[] files = {
-            "file1.txt|text|1024|2023-01-01 10:00|/file1.txt",
-            "file2.jpg|image|2048|2023-01-02 11:00|/file2.jpg",
-            "file3.doc|document|4096|2023-01-03 12:00|/file3.doc"
-        };
-        storage_file_list.populate_list(files);
-    }
-    
-    private void update_directory_count() {
-        // In a real implementation, this would count directories from SF storage
-        // For now, we'll simulate with a fixed count
-        directory_count = 5;
-        dir_count_label.set_markup("<b>%d</b>".printf(directory_count));
     }
     
     private void on_directory_selected(string path) {
+        loginfo_fmt("Directory selected: %s", path);
         current_path = path;
-        populate_file_list(path);
+        refresh_file_list(path);
+    }
+    
+    private void on_file_selected(string path) {
+        loginfo_fmt("File selected: %s", path);
+        // For now, just display the file path in the preview area
+        var buffer = output_text.get_buffer();
+        buffer.set_text("Selected file: " + path, -1);
     }
     
     private void on_directory_activated(string path) {
+        loginfo_fmt("Directory activated: %s", path);
         current_path = path;
-        populate_file_list(path);
+        refresh_file_list(path);
+    }
+    
+    private void on_directory_activated_from_list(string path) {
+        loginfo_fmt("Directory activated from list: %s", path);
+        current_path = path;
+        refresh_file_list(path);
     }
     
     private void on_file_activated(string path) {
-        // Check if it's a text file
-        if (path.has_suffix(".txt")) {
-            open_file_for_editing(path);
-        } else {
-            add_output_text("Opening file: " + path);
-            // In a real implementation, this would open the file with appropriate application
-        }
-    }
-    
-    private void on_file_context_menu(Gdk.EventButton event, string path) {
-        add_output_text("File context menu requested for: " + path);
-        // In a real implementation, this would show a context menu
-    }
-    
-    private void open_file_for_editing(string path) {
-        add_output_text("Opening file for editing: " + path);
-        
-        // In a real implementation, we would use StorageInputStream to read the file
-        var editor = new SimpleTextEditor("Edit File: " + path, path);
-        editor.set_text(""); // In a real implementation, we would read the file content
-        
-        editor.save_requested.connect((content) => {
-            // In a real implementation, we would use StorageOutputStream to save the file
-            add_output_text("File saved: " + path);
-        });
-        
-        editor.show_all();
-    }
-    
-    private void add_output_text(string text) {
+        loginfo_fmt("File activated: %s", path);
+        // For now, just display the file path in the preview area
         var buffer = output_text.get_buffer();
-        Gtk.TextIter end_iter;
-        buffer.get_end_iter(out end_iter);
-        
-        // Add timestamp
-        string timestamp = new DateTime.now().format("%H:%M:%S");
-        string formatted_text = "[%s] %s\n".printf(timestamp, text);
-        
-        buffer.insert(ref end_iter, formatted_text, -1);
-        
-        // Scroll to the end
-        buffer.get_end_iter(out end_iter);
-        var mark = buffer.create_mark(null, end_iter, false);
-        output_text.scroll_to_mark(mark, 0.0, false, 0.0, 0.0);
-        buffer.delete_mark(mark);
+        buffer.set_text("Activated file: " + path, -1);
     }
     
     private void on_log_toggle_clicked() {
-        if (log_hidden) {
-            // Show log
-            main_paned.set_position(main_paned.get_allocated_height() - 150);
-            log_toggle_button.set_label("▼");
-            log_hidden = false;
-            log_expanded = true;
-        } else if (log_expanded) {
-            // Collapse log to 8 lines
-            main_paned.set_position(main_paned.get_allocated_height() - 50);
-            log_toggle_button.set_label("▲");
-            log_expanded = false;
-        } else {
-            // Hide log completely
-            main_paned.set_position(main_paned.get_allocated_height());
-            log_toggle_button.set_label("►");
-            log_hidden = true;
-        }
+        loginfo("Log toggle button clicked");
+        // This would normally toggle the log area visibility
+        // For now, just change the button text
+        log_expanded = !log_expanded;
+        log_toggle_button.set_label(log_expanded ? "Hide Log" : "Show Log");
     }
-}
+    
+    private void refresh_file_list(string path) {
+        loginfo_fmt("Refreshing file list for path: %s", path);
+        // This is a placeholder for the actual file list refresh logic
+        status_label.set_text("Browsing: " + path);
+    }
+    
+    private void print_usage(string program_name) {
+        GLib.stdout.printf("Usage: %s [options]\n", program_name);
+        GLib.stdout.printf("\nOptions:\n");
+        GLib.stdout.printf("  -v, --verbose    Increase verbosity (can be used multiple times)\n");
+        GLib.stdout.printf("  -q, --quiet      Decrease verbosity (can be used multiple times)\n");
+        GLib.stdout.printf("  -h, --help       Show this help message\n");
+        GLib.stdout.printf("\nThis will start the SF Storage GUI application.\n");
+    }
 
-public static int main(string[] args) {
-    Gtk.init(ref args);
-    
-    var window = new SFStorageGUIModular();
-    window.show();
-    
-    Gtk.main();
-    return 0;
+    public static int main(string[] args) {
+        // Parse command line options
+        bool verbose = false;
+        bool quiet = false;
+        bool help = false;
+        
+        try {
+            var options = new OptionEntry[4];
+            options[0] = { "verbose", 'v', 0, OptionArg.NONE, ref verbose, "Increase verbosity", null };
+            options[1] = { "quiet", 'q', 0, OptionArg.NONE, ref quiet, "Decrease verbosity", null };
+            options[2] = { "help", 'h', 0, OptionArg.NONE, ref help, "Show help", null };
+            options[3] = { null };
+            
+            var opt_context = new OptionContext("- SF Storage GUI");
+            opt_context.set_help_enabled(true);
+            opt_context.add_main_entries(options, null);
+            
+            if (!opt_context.parse(ref args)) {
+                return 1;
+            }
+            
+            if (help) {
+                var app = new SFStorageGUIModular();
+                app.print_usage(args[0]);
+                return 0;
+            }
+            
+            // Process logging options
+            if (verbose) {
+                log_more();
+                GLib.stdout.printf("Verbose mode enabled. Log level: %d\n", get_loglevel());
+            }
+            
+            if (quiet) {
+                log_less();
+                GLib.stdout.printf("Quiet mode enabled. Log level: %d\n", get_loglevel());
+            }
+            
+            GLib.stdout.printf("Starting SF Storage GUI. Log level: %d\n", get_loglevel());
+            
+        } catch (OptionError e) {
+            GLib.stderr.printf("Error: %s\n", e.message);
+            GLib.stderr.printf("Run '%s --help' to see a full list of available command line options.\n", args[0]);
+            return 1;
+        }
+        
+        // Initialize GTK
+        Gtk.init(ref args);
+        
+        // Create and show the main window
+        var app = new SFStorageGUIModular();
+        app.show_all();
+        
+        // Start the GTK main loop
+        Gtk.main();
+        
+        return 0;
+    }
 }
