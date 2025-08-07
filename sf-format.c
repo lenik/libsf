@@ -11,18 +11,22 @@
 static char password[256] = {0};
 static int use_password = 0;
 static char drive_name[256] = {0};
-static char partition_name[256] = {0};
 static int use_specific_drive = 0;
+static int partition_number = 0; // Default partition number
+static int use_specific_partition = 0;
 
 // Function prototypes
 int get_first_drive(char* drive, size_t drive_size);
 int open_drive(const char* drive);
 void set_password_value(const char *pwd);
 void set_drive_name(const char *drive);
+void set_partition_number(int num);
 const char* get_password();
 int get_use_password();
 const char* get_drive_name();
 int get_use_specific_drive();
+int get_partition_number();
+int get_use_specific_partition();
 void read_default_password();
 
 // Function to show help
@@ -30,16 +34,16 @@ void show_help(const char* program_name) {
     printf("Usage: %s [options]\n", program_name);
     printf("Format an SF storage device partition\n\n");
     printf("Options:\n");
-    printf("  -p <password>    Password for the device\n");
+    printf("  -P <password>    Password for the device\n");
+    printf("  -p <partition>   Partition number (default: 0)\n");
     printf("  -b <drive>       Drive to format (default: auto-detect)\n");
-    printf("  -n <num>         Partition to format (default: 1)\n");
     printf("  -v               Verbose output\n");
     printf("  -q               Quiet output\n");
     printf("  -h               Show this help message\n");
     printf("\nExamples:\n");
     printf("  %s              # Format first available drive\n", program_name);
     printf("  %s -b /dev/sdb1 # Format specific drive\n", program_name);
-    printf("  %s -p secret    # Format with password\n", program_name);
+    printf("  %s -P secret    # Format with password\n", program_name);
 }
 
 // Function to set drive password
@@ -65,6 +69,11 @@ void set_drive_name(const char *drive) {
     use_specific_drive = 1;
 }
 
+void set_partition_number(int num) {
+    partition_number = num;
+    use_specific_partition = 1;
+}
+
 const char* get_password() {
     return password;
 }
@@ -79,6 +88,14 @@ const char* get_drive_name() {
 
 int get_use_specific_drive() {
     return use_specific_drive;
+}
+
+int get_partition_number() {
+    return partition_number;
+}
+
+int get_use_specific_partition() {
+    return use_specific_partition;
 }
 
 // Try to read password from $HOME/.sfpass
@@ -185,8 +202,11 @@ int main(int argc, char* argv[]) {
     // Parse command line options
     while ((opt = getopt(argc, argv, "p:b:hvq")) != -1) {
         switch (opt) {
-            case 'p':
+            case 'P':
                 set_password_value(optarg);
+                break;
+            case 'p':
+                set_partition_number(atoi(optarg));
                 break;
             case 'b':
                 set_drive_name(optarg);
@@ -269,7 +289,7 @@ int main(int argc, char* argv[]) {
     
     // Format the drive
     char root_dir[MAX_PATH];
-    snprintf(root_dir, sizeof(root_dir), "%s", drive);
+    snprintf(root_dir, sizeof(root_dir), "%d:", partition_number);
     
     printf("Formatting %s...\n", root_dir);
     int result = SFFormat(root_dir);

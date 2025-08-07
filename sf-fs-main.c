@@ -65,9 +65,10 @@ void print_usage(const char *prog_name) {
     fprintf(stderr, "Options:\n");
     fprintf(stderr, "  -h, --help     Print this help message\n");
     fprintf(stderr, "  -b <drive>     Specify drive to mount (default: 0)\n");
-    fprintf(stderr, "  -p <password>  Specify password for the drive\n");
+    fprintf(stderr, "  -P <password>  Specify password for the drive\n");
+    fprintf(stderr, "  -p <partition> Specify partition number (default: 0)\n");
     fprintf(stderr, "\n");
-    fprintf(stderr, "If -p is not specified, the program will try to read the password from $HOME/.sfpass\n");
+    fprintf(stderr, "If -P is not specified, the program will try to read the password from $HOME/.sfpass\n");
 }
 
 int main(int argc, char *argv[]) {
@@ -76,6 +77,7 @@ int main(int argc, char *argv[]) {
     char drive[256] = "0"; // Default drive
     char password[256] = {0};
     int use_password = 0;
+    int partition_number = 0; // Default partition
     
     // Process command line arguments
     for (i = 1; i < argc; i++) {
@@ -85,10 +87,12 @@ int main(int argc, char *argv[]) {
         } else if (strcmp(argv[i], "-b") == 0 && i + 1 < argc) {
             strncpy(drive, argv[++i], sizeof(drive) - 1);
             drive[sizeof(drive) - 1] = '\0';
-        } else if (strcmp(argv[i], "-p") == 0 && i + 1 < argc) {
+        } else if (strcmp(argv[i], "-P") == 0 && i + 1 < argc) {
             strncpy(password, argv[++i], sizeof(password) - 1);
             password[sizeof(password) - 1] = '\0';
             use_password = 1;
+        } else if (strcmp(argv[i], "-p") == 0 && i + 1 < argc) {
+            partition_number = atoi(argv[++i]);
         } else if (strcmp(argv[i], "-q") == 0) {
             log_less();
         } else if (strncmp(argv[i], "-q", 2) == 0) {
@@ -128,6 +132,9 @@ int main(int argc, char *argv[]) {
         fs_state.password[sizeof(fs_state.password) - 1] = '\0';
         fs_state.use_password = 1;
     }
+    
+    // Set partition number in fs_state
+    fs_state.partition_number = partition_number;
     
     // Check device availability
     int count = SFDiskGetCount();

@@ -14,11 +14,17 @@
 #define MAX_DRIVES 32
 
 // Global variables for options
-char password[256] = {0};          // Password for device access
-int use_password = 0;              // Flag indicating if password should be used
-int recursive = 0;                 // -R option for recursive copy
-char drive_name[256] = {0};        // Specific drive name if provided
-int use_specific_drive = 0;        // Flag indicating if specific drive was specified
+static char password[256] = {0};          // Password for device access
+static int use_password = 0;              // Flag indicating if password should be used
+static int recursive = 0;                 // -R option for recursive copy
+static char drive_name[256] = {0};        // Specific drive name if provided
+static int use_specific_drive = 0;        // Flag indicating if specific drive was specified
+static int partition_number = 0;          // Partition number (default: 0)
+static int use_specific_partition = 0;    // Flag indicating if specific partition was specified
+
+// External variables for partition support
+extern int partition_number;
+extern int use_specific_partition;
 
 // Function prototypes
 int get_first_drive(char* drive, size_t drive_size);
@@ -225,11 +231,21 @@ int copy_directory_recursive(const char* src_dir, const char* dest_dir) {
     
     logmesg_fmt("Copying directory %s to %s\n", src_dir, dest_dir);
     
+    // Extract partition number if present in source path (format: "partition:path")
+    int partition = 0;
+    const char* path_start = src_dir;
+    
+    if (sscanf(src_dir, "%d:%n", &partition, (int*)&path_start) < 1) {
+        path_start = src_dir; // No partition specified
+    }
+    
+    logmesg_fmt("Using partition: %d\n", partition);
+    
     // Set separators for the file list format
     SFSetFileListSeparators("<0>", "<1>", "<=>", "<item>");
     
     // Get the file list
-    logmesg_fmt("Getting file list for directory: %s\n", src_dir);
+    logmesg_fmt("Getting file list for directory: %s\n", path_start);
     int result = SFGetFileList(src_dir, file_list, BUFFER_SIZE - 1);
     if (result != 0) {
         printf("Error accessing directory: %s (error code: %d, %s)\n", src_dir, result, getErrorName(result));
@@ -275,7 +291,13 @@ int copy_directory_recursive(const char* src_dir, const char* dest_dir) {
             strncpy(name, name_start, name_len);
             name[name_len] = '\0';
             
-            snprintf(src_path, sizeof(src_path), "%s/%s", src_dir, name);
+            if (partition > 0) {
+                // Use partitioned path format for subdirectories and files
+                snprintf(src_path, sizeof(src_path), "%d:%s/%s", partition, path_start, name);
+            } else {
+                snprintf(src_path, sizeof(src_path), "%s/%s", path_start, name);
+            }
+            
             snprintf(dest_path, sizeof(dest_path), "%s/%s", dest_dir, name);
             
             if (is_dir) {
@@ -321,12 +343,17 @@ int export_files(char* source_files[], int source_count, const char* local_dir) 
         char dest_path[MAX_PATH];
         unsigned int attr;
         
+        // Prepend partition number to source path
+        char partitioned_src_path[MAX_PATH];
+        snprintf(partitioned_src_path, sizeof(partitioned_src_path), "%d:%s", partition_number, src_path);
+        logmesg_fmt("Using partitioned source path: %s\n", partitioned_src_path);
+        
         // Get file attributes
-        attr = SFGetAttrEx(src_path);
+        attr = SFGetAttrEx(partitioned_src_path);
         
         // Check if file exists
         if (attr == (unsigned int)-1) {
-            printf("Error: Cannot access source %s: No such file or directory\n", src_path);
+            printf("Error: Cannot access source %s: No such file or directory\n", partitioned_src_path);
             result = -1;
             continue;
         }
@@ -344,21 +371,21 @@ int export_files(char* source_files[], int source_count, const char* local_dir) 
         
         // Check if it's a directory
         int is_dir = (attr & FILE_ATTR_DIR) == FILE_ATTR_DIR;
-        logmesg_fmt("Source %s is %s\n", src_path, is_dir ? "a directory" : "a file");
+        logmesg_fmt("Source %s is %s\n", partitioned_src_path, is_dir ? "a directory" : "a file");
         
         if (is_dir) {
             // Source is a directory
             if (recursive) {
-                logmesg_fmt("Processing directory: %s\n", src_path);
-                copy_directory_recursive(src_path, dest_path);
+                logmesg_fmt("Processing directory: %s\n", partitioned_src_path);
+                copy_directory_recursive(partitioned_src_path, dest_path);
             } else {
-                printf("Error: %s is a directory. Use -R option for recursive copy.\n", src_path);
+                printf("Error: %s is a directory. Use -R option for recursive copy.\n", partitioned_src_path);
                 result = -1;
             }
         } else {
             // Source is a regular file
-            logmesg_fmt("Processing file: %s\n", src_path);
-            copy_file_from_sf(src_path, dest_path);
+            logmesg_fmt("Processing file: %s\n", partitioned_src_path);
+            copy_file_from_sf(partitioned_src_path, dest_path);
         }
     }
     
@@ -366,17 +393,18 @@ int export_files(char* source_files[], int source_count, const char* local_dir) 
 }
 
 void print_usage(const char* program_name) {
-    printf("Usage: %s [-R] [-p password] <drive> <files>... <localdir>\n", program_name);
+    printf("Usage: %s [-R] [-P password] [-p partition] <drive> <files>... <localdir>\n", program_name);
     printf("\nOptions:\n");
     printf("  -R               Recursive copy (create subdirs and preserve directory structure)\n");
-    printf("  -p <password>    Password to access the device\n");
+    printf("  -P <password>    Password to access the device\n");
+    printf("  -p <partition>   Partition number (default: 0)\n");
     printf("  -v               Verbose output\n");
     printf("  -q               Quiet output\n");
     printf("  -h               Show this help message\n");
     printf("\nExamples:\n");
     printf("  %s /dev/sdb1 file1.txt file2.txt ./local_dir\n", program_name);
     printf("  %s -R /dev/sdb1 folder1 ./local_backup\n", program_name);
-    printf("  %s -p secret /dev/sdb1 file.txt ./secure\n", program_name);
+    printf("  %s -P secret /dev/sdb1 file.txt ./secure\n", program_name);
 }
 
 int main(int argc, char* argv[]) {
@@ -394,15 +422,19 @@ int main(int argc, char* argv[]) {
     read_default_password();
     
     // Parse command line options
-    while ((opt = getopt(argc, argv, "Rp:b:hvq")) != -1) {
+    while ((opt = getopt(argc, argv, "RP:p:b:hvq")) != -1) {
         switch (opt) {
             case 'R':
                 recursive = 1;
                 break;
-            case 'p':
+            case 'P':
                 use_password = 1;
                 strncpy(password, optarg, sizeof(password) - 1);
                 password[sizeof(password) - 1] = '\0';
+                break;
+            case 'p':
+                partition_number = atoi(optarg);
+                use_specific_partition = 1;
                 break;
             case 'b':
                 use_specific_drive = 1;

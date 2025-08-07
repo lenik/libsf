@@ -12,10 +12,12 @@
 // Global variables for options
 static int show_all = 0;  // -a option
 static int long_format = 0; // -l option
-char password[256] = {0};
-int use_password = 0;
-char drive_name[256] = {0};
-int use_specific_drive = 0;
+static char password[256] = {0};
+static int use_password = 0;
+static char drive_name[256] = {0};
+static int use_specific_drive = 0;
+static int partition_number = 0; // Default partition number
+static int use_specific_partition = 0;
 
 // Try to read password from $HOME/.sfpass
 void read_default_password() {
@@ -258,6 +260,11 @@ void set_drive_name(const char *drive) {
     use_specific_drive = 1;
 }
 
+void set_partition_number(int num) {
+    partition_number = num;
+    use_specific_partition = 1;
+}
+
 const char* get_password() {
     return password;
 }
@@ -274,17 +281,26 @@ int get_use_specific_drive() {
     return use_specific_drive;
 }
 
+int get_partition_number() {
+    return partition_number;
+}
+
+int get_use_specific_partition() {
+    return use_specific_partition;
+}
+
 void print_usage(const char* program_name) {
-    printf("Usage: %s [-a] [-l] [-p password] [-b drive] [path]\n", program_name);
+    printf("Usage: %s [-a] [-l] [-P password] [-p partition] [-b drive] [path]\n", program_name);
     printf("\nOptions:\n");
     printf("  -a               Show all files (including hidden files)\n");
     printf("  -l               Use long format\n");
-    printf("  -p <password>    Password to access the device\n");
+    printf("  -P <password>    Password to access the device\n");
+    printf("  -p <partition>   Partition number (default: 0)\n");
     printf("  -b <drive>       Drive to use (default: first available)\n");
     printf("  -v               Verbose output\n");
     printf("  -q               Quiet output\n");
     printf("  -h               Show this help message\n");
-    printf("\nIf -p is not specified, the program will try to read the password from $HOME/.sfpass\n");
+    printf("\nIf -P is not specified, the program will try to read the password from $HOME/.sfpass\n");
 }
 
 int main(int argc, char* argv[]) {
@@ -297,7 +313,7 @@ int main(int argc, char* argv[]) {
     // printf("GetDriverMode: %d\n", n);
 
     // Parse command line options
-    while ((opt = getopt(argc, argv, "alp:b:hvq")) != -1) {
+    while ((opt = getopt(argc, argv, "alP:p:b:hvq")) != -1) {
         switch (opt) {
             case 'a':
                 show_all = 1;
@@ -305,8 +321,11 @@ int main(int argc, char* argv[]) {
             case 'l':
                 long_format = 1;
                 break;
-            case 'p':
+            case 'P':
                 set_password_value(optarg);
+                break;
+            case 'p':
+                set_partition_number(atoi(optarg));
                 break;
             case 'b':
                 set_drive_name(optarg);
@@ -329,8 +348,12 @@ int main(int argc, char* argv[]) {
     logmesg("Starting sf-ls utility");
     
     // Set file list separators to match the expected format
-    SFSetFileListSeparators("<0><=>", "<1><=>", "", "<item>");
-    
+    n = SFSetFileListSeparators("/", ">", "", ";");
+    if (n != 0) {
+        fprintf(stderr, "Failed to set file list separators (error code: %d, %s)\n", n, getErrorName(n));
+        exit(EXIT_FAILURE);
+    }
+
     // If no drive specified, get the first available drive
     if (get_use_specific_drive() == 0) {
         logmesg("No specific drive specified, finding first available drive");
@@ -359,12 +382,17 @@ int main(int argc, char* argv[]) {
     }
     
     // Get current directory or use the one provided as argument
-    char path[256] = "/";
+    char path[256] = "\\";
     if (optind < argc) {
         strncpy(path, argv[optind], sizeof(path) - 1);
         path[sizeof(path) - 1] = '\0';
         logmesg_fmt("Using path: %s\n", path);
     }
+    
+    // Prepend partition number to path
+    char partition_path[512];
+    snprintf(partition_path, sizeof(partition_path), "%d:%s", get_partition_number(), path);
+    logmesg_fmt("Using partition path: %s\n", partition_path);
     
     // Get file list
     char* file_list = malloc(BUFFER_SIZE);
@@ -374,10 +402,10 @@ int main(int argc, char* argv[]) {
     }
     
     memset(file_list, 0, BUFFER_SIZE);
-    logmesg_fmt("Getting file list for path: %s\n", path);
-    int sf_result = SFGetFileList(path, file_list, BUFFER_SIZE-1);
+    logmesg_fmt("Getting file list for path: %s\n", partition_path);
+    int sf_result = SFGetFileList(partition_path, file_list, BUFFER_SIZE-1);
     if (sf_result != 0) {
-        fprintf(stderr, "Failed to get file list for path: %s (error code: %d, %s)\n", path, sf_result, getErrorName(sf_result));
+        fprintf(stderr, "Failed to get file list for path: %s (error code: %d, %s)\n", partition_path, sf_result, getErrorName(sf_result));
         free(file_list);
         SFDiskClose();
         exit(EXIT_FAILURE);

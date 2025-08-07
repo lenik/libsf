@@ -138,13 +138,22 @@ extern int SFDiskClose();
 extern int SFDiskSetPassword(const char * szNewPwd);
 extern int SFSetFileListSeparators(const char *szDirHead, const char *szFileHead, 
                                   const char *szHeadNameSeparator, const char *szItemSeparator);
+
+/**
+ * return char count
+ */
 extern int SFGetFileList(const char *path, char *szList, unsigned int i_len);
+
 extern unsigned int SFGetAttrEx(const char * szFileName);
 extern int SFFormat(const char * szRootDir);
 extern int SFDiskUpdateCDROM(const char * szDrive, const char * szISOFile, void * pCallBack, size_t pCustomData);
 extern int SFDiskUpdateCDROMWithFileHandle(const char * szDrive, size_t hISOFile, void * pCallBack, size_t pCustomData);
 extern int SFDelete(const char * szFileName);
 extern int SFRename(const char * szOldName, const char * szNewName);
+
+/**
+ * return char count
+ */
 extern int SFDiskGetDrives(char * szDrives, int nBufferLength);
 
 // Utility functions

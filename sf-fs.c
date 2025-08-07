@@ -60,51 +60,61 @@ int sf_fs_getattr(const char *path, struct stat *stbuf) {
         return 0;
     }
     
-    // For other paths, we would need to query the SF storage
-    // This is a simplified implementation
-    unsigned int attr = SFGetAttrEx(path);
+    // Convert FUSE path to SF path with partition prefix
+    char sf_path[512];
+    if (path[0] == '/') {
+        snprintf(sf_path, sizeof(sf_path), "%d:%s", fs_state.partition_number, path + 1);
+    } else {
+        snprintf(sf_path, sizeof(sf_path), "%d:%s", fs_state.partition_number, path);
+    }
+    
+    // Get file attributes
+    unsigned int attr = SFGetAttrEx(sf_path);
     if (attr == (unsigned int)-1) {
         return -ENOENT;
     }
     
     // Check if it's a directory
-    int is_dir = (attr & 0x00000010) == 0x00000010; // FILE_ATTR_DIR
-    
-    if (is_dir) {
+    if ((attr & FILE_ATTR_DIR) == FILE_ATTR_DIR) {
         stbuf->st_mode = S_IFDIR | 0755;
         stbuf->st_nlink = 2;
     } else {
         stbuf->st_mode = S_IFREG | 0644;
         stbuf->st_nlink = 1;
-        stbuf->st_size = 0; // Would need to get actual file size
+        // TODO: Get actual file size when API supports it
+        stbuf->st_size = 0;
     }
     
     return 0;
 }
 
-// Read directory contents
-int sf_fs_readdir(const char *path, void *buf, fuse_fill_dir_t filler,
-                  off_t offset, struct fuse_file_info *fi) {
-    // Add standard entries
-    if (filler(buf, ".", NULL, 0)) {
-        return -ENOMEM;
+// Read directory
+int sf_fs_readdir(const char *path, void *buf, fuse_fill_dir_t filler, off_t offset, struct fuse_file_info *fi) {
+    // Convert FUSE path to SF path with partition prefix
+    char sf_path[512];
+    if (path[0] == '/') {
+        snprintf(sf_path, sizeof(sf_path), "%d:%s", fs_state.partition_number, path + 1);
+    } else {
+        snprintf(sf_path, sizeof(sf_path), "%d:%s", fs_state.partition_number, path);
     }
     
-    if (filler(buf, "..", NULL, 0)) {
-        return -ENOMEM;
+    // Special case for root directory
+    if (strcmp(path, "/") == 0) {
+        filler(buf, ".", NULL, 0);
+        filler(buf, "..", NULL, 0);
     }
     
-    // Get file list from SF storage
+    // Get directory listing
     char* file_list = malloc(BUFFER_SIZE);
     if (!file_list) {
         return -ENOMEM;
     }
     
     // Set separators for the file list format
-    SFSetFileListSeparators("<0>", "<1>", "<=>", "<item>");
+    SFSetFileListSeparators("<0><=>", "<1><=>", "", "<item>");
     
     // Get the file list
-    int result = SFGetFileList(path, file_list, BUFFER_SIZE - 1);
+    int result = SFGetFileList(sf_path, file_list, BUFFER_SIZE - 1);
     if (result != 0) {
         free(file_list);
         return -ENOENT;
@@ -117,15 +127,18 @@ int sf_fs_readdir(const char *path, void *buf, fuse_fill_dir_t filler,
     
     // Process each item in the list
     while (current_pos && *current_pos) {
+        int is_dir = 0;
         char* name_start = NULL;
         int name_len = 0;
         
         // Parse the item
         if (strncmp(current_pos, "<0><=>", 6) == 0) {
             // Directory
+            is_dir = 1;
             name_start = current_pos + 6;
         } else if (strncmp(current_pos, "<1><=>", 6) == 0) {
             // File
+            is_dir = 0;
             name_start = current_pos + 6;
         }
         
@@ -140,15 +153,12 @@ int sf_fs_readdir(const char *path, void *buf, fuse_fill_dir_t filler,
                 current_pos = NULL;
             }
             
-            // Add the name to the directory listing
+            // Add the entry
             char name[256];
             strncpy(name, name_start, name_len);
             name[name_len] = '\0';
             
-            if (filler(buf, name, NULL, 0)) {
-                free(file_list);
-                return -ENOMEM;
-            }
+            filler(buf, name, NULL, 0);
         } else {
             // Move to next item
             char* item_end = strstr(current_pos, "<item>");
@@ -166,12 +176,29 @@ int sf_fs_readdir(const char *path, void *buf, fuse_fill_dir_t filler,
 
 // Open file
 int sf_fs_open(const char *path, struct fuse_file_info *fi) {
-    logmesg_fmt("Opening file: %s\n", path);
+    // Convert FUSE path to SF path with partition prefix
+    char sf_path[512];
+    if (path[0] == '/') {
+        snprintf(sf_path, sizeof(sf_path), "%d:%s", fs_state.partition_number, path + 1);
+    } else {
+        snprintf(sf_path, sizeof(sf_path), "%d:%s", fs_state.partition_number, path);
+    }
     
-    // In a real implementation, we would check if the file exists
-    // and initialize any file handle information
+    // Allocate file handle
+    struct sf_file_handle *fh = malloc(sizeof(struct sf_file_handle));
+    if (!fh) {
+        return -ENOMEM;
+    }
     
-    // For now, we just allow the open operation
+    // Store path and flags
+    strncpy(fh->path, sf_path, sizeof(fh->path) - 1);
+    fh->path[sizeof(fh->path) - 1] = '\0';
+    fh->flags = fi->flags;
+    fh->offset = 0;
+    
+    // Store file handle
+    fi->fh = (uint64_t)fh;
+    
     return 0;
 }
 
@@ -206,13 +233,39 @@ int sf_fs_write(const char *path, const char *buf, size_t size, off_t offset,
     return size;
 }
 
+// Create directory
+int sf_fs_mkdir(const char *path, mode_t mode) {
+    // Convert FUSE path to SF path with partition prefix
+    char sf_path[512];
+    if (path[0] == '/') {
+        snprintf(sf_path, sizeof(sf_path), "%d:%s", fs_state.partition_number, path + 1);
+    } else {
+        snprintf(sf_path, sizeof(sf_path), "%d:%s", fs_state.partition_number, path);
+    }
+    
+    // Create directory
+    int result = SFNewDir(sf_path);
+    if (result != 0) {
+        return -ENOENT;
+    }
+    
+    return 0;
+}
+
 // Remove file
 int sf_fs_unlink(const char *path) {
-    logmesg_fmt("Removing file: %s\n", path);
+    // Convert FUSE path to SF path with partition prefix
+    char sf_path[512];
+    if (path[0] == '/') {
+        snprintf(sf_path, sizeof(sf_path), "%d:%s", fs_state.partition_number, path + 1);
+    } else {
+        snprintf(sf_path, sizeof(sf_path), "%d:%s", fs_state.partition_number, path);
+    }
     
-    int result = SFDelete(path);
+    // Delete file
+    int result = SFDelete(sf_path);
     if (result != 0) {
-        return -EIO;
+        return -ENOENT;
     }
     
     return 0;
@@ -220,23 +273,18 @@ int sf_fs_unlink(const char *path) {
 
 // Remove directory
 int sf_fs_rmdir(const char *path) {
-    logmesg_fmt("Removing directory: %s\n", path);
-    
-    int result = SFDelete(path);
-    if (result != 0) {
-        return -EIO;
+    // Convert FUSE path to SF path with partition prefix
+    char sf_path[512];
+    if (path[0] == '/') {
+        snprintf(sf_path, sizeof(sf_path), "%d:%s", fs_state.partition_number, path + 1);
+    } else {
+        snprintf(sf_path, sizeof(sf_path), "%d:%s", fs_state.partition_number, path);
     }
     
-    return 0;
-}
-
-// Create directory
-int sf_fs_mkdir(const char *path, mode_t mode) {
-    logmesg_fmt("Creating directory: %s\n", path);
-    
-    int result = SFNewDir(path);
+    // Delete directory
+    int result = SFDelete(sf_path);
     if (result != 0) {
-        return -EIO;
+        return -ENOENT;
     }
     
     return 0;
@@ -244,11 +292,26 @@ int sf_fs_mkdir(const char *path, mode_t mode) {
 
 // Rename file or directory
 int sf_fs_rename(const char *old_path, const char *new_path) {
-    logmesg_fmt("Renaming: %s to %s\n", old_path, new_path);
+    // Convert FUSE paths to SF paths with partition prefix
+    char sf_old_path[512];
+    char sf_new_path[512];
     
-    int result = SFRename(old_path, new_path);
+    if (old_path[0] == '/') {
+        snprintf(sf_old_path, sizeof(sf_old_path), "%d:%s", fs_state.partition_number, old_path + 1);
+    } else {
+        snprintf(sf_old_path, sizeof(sf_old_path), "%d:%s", fs_state.partition_number, old_path);
+    }
+    
+    if (new_path[0] == '/') {
+        snprintf(sf_new_path, sizeof(sf_new_path), "%d:%s", fs_state.partition_number, new_path + 1);
+    } else {
+        snprintf(sf_new_path, sizeof(sf_new_path), "%d:%s", fs_state.partition_number, new_path);
+    }
+    
+    // Rename file or directory
+    int result = SFRename(sf_old_path, sf_new_path);
     if (result != 0) {
-        return -EIO;
+        return -ENOENT;
     }
     
     return 0;

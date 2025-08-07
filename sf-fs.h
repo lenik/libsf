@@ -20,6 +20,7 @@ struct sf_fs_state {
     char drive[256];
     char password[256];
     int use_password;
+    int partition_number;  // Partition number (default: 0)
 };
 
 // File handle structure

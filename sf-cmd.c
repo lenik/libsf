@@ -16,6 +16,8 @@ static char password[256] = {0};
 static int use_password = 0;
 static char drive_name[256] = {0};
 static int use_specific_drive = 0;
+static int partition_number = 0;
+static int use_specific_partition = 0;
 
 void set_password_value(const char *pwd) {
     strncpy(password, pwd, sizeof(password) - 1);
@@ -325,8 +327,11 @@ int main(int argc, char *argv[]) {
             return 0;
         } else if (strcmp(argv[i], "-b") == 0 && i + 1 < argc) {
             set_drive_name(argv[++i]);
-        } else if (strcmp(argv[i], "-p") == 0 && i + 1 < argc) {
+        } else if (strcmp(argv[i], "-P") == 0 && i + 1 < argc) {
             set_password_value(argv[++i]);
+        } else if (strcmp(argv[i], "-p") == 0 && i + 1 < argc) {
+            partition_number = atoi(argv[++i]);
+            use_specific_partition = 1;
         } else if (strcmp(argv[i], "-v") == 0) {
             log_more();
         } else if (strcmp(argv[i], "-q") == 0) {
@@ -378,8 +383,8 @@ int main(int argc, char *argv[]) {
         return 1;
     }
     
-    // Set current path
-    snprintf(current_path, sizeof(current_path), "%s:\\", drive);
+    // Set current path with partition number
+    snprintf(current_path, sizeof(current_path), "%d:\\", partition_number);
     logmesg_fmt("Current path set to: %s\n", current_path);
     
     // Main command loop
@@ -406,7 +411,7 @@ int main(int argc, char *argv[]) {
         } else if (strncmp(command, "delete ", 7) == 0) {
             char* file = command + 7;
             char full_path[MAX_PATH];
-            snprintf(full_path, sizeof(full_path), "%s%s", current_path, file);
+            snprintf(full_path, sizeof(full_path), "%d:%s%s", partition_number, current_path+2, file);
             delete_file(full_path);
         } else if (strncmp(command, "rename ", 7) == 0) {
             char* args = command + 7;
@@ -416,8 +421,8 @@ int main(int argc, char *argv[]) {
             if (old_name && new_name) {
                 char old_path[MAX_PATH];
                 char new_path[MAX_PATH];
-                snprintf(old_path, sizeof(old_path), "%s%s", current_path, old_name);
-                snprintf(new_path, sizeof(new_path), "%s%s", current_path, new_name);
+                snprintf(old_path, sizeof(old_path), "%d:%s%s", partition_number, current_path+2, old_name);
+                snprintf(new_path, sizeof(new_path), "%d:%s%s", partition_number, current_path+2, new_name);
                 rename_file(old_path, new_path);
             } else {
                 printf("Usage: rename <old_name> <new_name>\n");
@@ -429,8 +434,12 @@ int main(int argc, char *argv[]) {
             logmesg("Executing 'format' command");
             format_drive(current_path);
         } else if (strncmp(command, "setpass ", 8) == 0) {
-            char* password = command + 8;
-            set_drive_password(password);
+            char* new_password = command + 8;
+            if (strlen(new_password) > 0) {
+                set_drive_password(new_password);
+            } else {
+                printf("Usage: setpass <password>\n");
+            }
         } else if (strcmp(command, "quit") == 0) {
             logmesg("Executing 'quit' command");
             break;
@@ -452,6 +461,8 @@ int main(int argc, char *argv[]) {
     
     return 0;
 }
+
+
 
 
 
