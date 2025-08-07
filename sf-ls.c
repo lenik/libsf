@@ -349,7 +349,7 @@ int main(int argc, char* argv[]) {
     // If no password specified, try to read from default location
     if (get_use_password() == 0) {
         read_default_password();
-        logmesg_fmt("No password specified, checking for default password %s", password);
+        logmesg_fmt("No password specified, checking for default password \"%s\"", password);
     }
     
     // Open the drive

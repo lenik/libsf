@@ -11,6 +11,7 @@
 static char password[256] = {0};
 static int use_password = 0;
 static char drive_name[256] = {0};
+static char partition_name[256] = {0};
 static int use_specific_drive = 0;
 
 // Function prototypes
@@ -27,10 +28,11 @@ void read_default_password();
 // Function to show help
 void show_help(const char* program_name) {
     printf("Usage: %s [options]\n", program_name);
-    printf("Format an SF storage device\n\n");
+    printf("Format an SF storage device partition\n\n");
     printf("Options:\n");
     printf("  -p <password>    Password for the device\n");
     printf("  -b <drive>       Drive to format (default: auto-detect)\n");
+    printf("  -n <num>         Partition to format (default: 1)\n");
     printf("  -v               Verbose output\n");
     printf("  -q               Quiet output\n");
     printf("  -h               Show this help message\n");
@@ -208,8 +210,8 @@ int main(int argc, char* argv[]) {
     
     // If no password specified, try to read from $HOME/.sfpass
     if (!get_use_password()) {
-        logmesg("No password specified, checking for default password");
         read_default_password();
+        logmesg_fmt("No password specified, checking for default password \"%s\"", password);
     }
     
     // Get drive to use
@@ -225,17 +227,45 @@ int main(int argc, char* argv[]) {
             return 1;
         }
     }
-    
-    int n = SFDiskSetPassword("12345678");
-    logmesg_fmt("Setting password: %d, %s\n", n, getErrorName(n));
 
-    printf("Formatting drive: %s\n", drive);
+    int64_t capacity = 0;
+    int n = SFDiskGetCapacity(drive, &capacity);
+    printf("capacity/%d: %ld\n", n, capacity);
+
+    char szSerial[256];
+    n = SFDiskGetSN(drive, szSerial, sizeof(szSerial));
+    printf("sn/%d: %s\n", n, szSerial);
     
-    // // Open the drive
-    // if (open_drive(drive) != 0) {
-    //     fprintf(stderr, "Failed to open drive\n");
-    //     return 1;
-    // }
+    uint32_t busNum = 0, devAddr = 0;
+    n = SFDiskGetConnectionAddress(drive, &busNum, &devAddr);
+    printf("connection/%d: %d,%d\n", n, busNum, devAddr);
+    
+    struct TFSLUNInfoList infoList;
+    n = SFDiskGetLUNInfoList(drive, &infoList);
+    if (n == 0) {
+        struct TFSLUNInfo *info;
+        int len = sizeof(infoList.m_List) / sizeof(*info);
+        for (int i = 0; i < len; i++) {
+            info = infoList.m_List + i;
+            if(info->m_Size == 0)
+                continue;
+            printf("LUN[%d]: \n", i);
+            printf("    DevLUN = %d\n", info->m_DevLUN);
+            printf("    SysLUN = %d\n", info->m_SysLUN);
+            printf("    Size = %ld\n", info->m_Size);
+            printf("    Path = %c%c%c%c\n", info->m_Path[0], info->m_Path[1], info->m_Path[2], info->m_Path[3]);
+            printf("    PermReadOnly = %d\n", info->m_PermReadOnly);
+            printf("    TempReadOnly = %d\n", info->m_TempReadOnly);
+            printf("    Type = %d\n", info->m_Type);
+            printf("    BuiltInSize = %ld\n", info->m_BuiltInSize);
+        }
+    }
+
+    // Open the drive
+    if (open_drive(drive) != 0) {
+        fprintf(stderr, "Failed to open drive\n");
+        return 1;
+    }
     
     // Format the drive
     char root_dir[MAX_PATH];
