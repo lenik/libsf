@@ -404,12 +404,15 @@ int main(int argc, char* argv[]) {
     memset(file_list, 0, BUFFER_SIZE);
     logmesg_fmt("Getting file list for path: %s\n", partition_path);
     int sf_result = SFGetFileList(partition_path, file_list, BUFFER_SIZE-1);
-    if (sf_result != 0) {
+    if (sf_result <= 0) {
         fprintf(stderr, "Failed to get file list for path: %s (error code: %d, %s)\n", partition_path, sf_result, getErrorName(sf_result));
         free(file_list);
         SFDiskClose();
         exit(EXIT_FAILURE);
     }
+    
+    // Null terminate the file list string
+    file_list[sf_result] = '\0';
     
     logmesg("Successfully retrieved file list\n");
     

@@ -149,8 +149,13 @@ int get_first_drive(char* drive, size_t drive_size) {
         return -1;
     }
     
-    // Null terminate the drive list string
-    drives[result] = '\0';
+    // Null terminate the drive list string at the returned length position
+    if (result < (int)sizeof(drives)) {
+        drives[result] = '\0';
+    } else {
+        // If buffer was too small, null terminate the last position
+        drives[sizeof(drives) - 1] = '\0';
+    }
     
     logmesg_fmt("Drive list: %s\n", drives);
     

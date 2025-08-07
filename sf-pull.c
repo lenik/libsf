@@ -247,14 +247,14 @@ int copy_directory_recursive(const char* src_dir, const char* dest_dir) {
     // Get the file list
     logmesg_fmt("Getting file list for directory: %s\n", path_start);
     int result = SFGetFileList(src_dir, file_list, BUFFER_SIZE - 1);
-    if (result != 0) {
+    if (result <= 0) {
         printf("Error accessing directory: %s (error code: %d, %s)\n", src_dir, result, getErrorName(result));
         free(file_list);
         return -1;
     }
     
     // Make sure the string is null-terminated
-    file_list[BUFFER_SIZE - 1] = '\0';
+    file_list[result] = '\0';
     
     char* current_pos = file_list;
     

@@ -72,7 +72,7 @@ int get_first_drive(char* drive, size_t drive_size) {
     logmesg_fmt("Found %d available drives\n", count);
     
     // Get drive list
-    char drives[128]; // Assuming max 32 drives with max 4 chars each
+    char drives[MAX_DRIVES * 4]; // Assuming max 32 drives with max 4 chars each
     int result = SFDiskGetDrives(drives, sizeof(drives));
     
     // Check if drive list is empty
@@ -276,14 +276,14 @@ int delete_extra_files(const char* local_dir, const char* sf_dir) {
     
     // Get the file list from SF storage
     int result = SFGetFileList(partitioned_sf_dir, file_list, BUFFER_SIZE - 1);
-    if (result != 0) {
+    if (result <= 0) {
         printf("Error accessing directory: %s (error code: %d, %s)\n", partitioned_sf_dir, result, getErrorName(result));
         free(file_list);
         return -1;
     }
     
     // Make sure the string is null-terminated
-    file_list[BUFFER_SIZE - 1] = '\0';
+    file_list[result] = '\0';
     
     char* current_pos = file_list;
     

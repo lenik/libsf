@@ -147,7 +147,7 @@ void print_tree(const char* path, int depth, int is_last[]) {
     
     // Get the file list
     int result = SFGetFileList(path, file_list, BUFFER_SIZE - 1);
-    if (result != 0) {
+    if (result <= 0) {
         // Print error but continue with indentation
         for (i = 0; i < depth; i++) {
             if (i == depth - 1) {
@@ -162,7 +162,7 @@ void print_tree(const char* path, int depth, int is_last[]) {
     }
 
     // Make sure the string is null-terminated
-    file_list[BUFFER_SIZE - 1] = '\0';
+    file_list[result] = '\0';
 
     current_pos = file_list;
     

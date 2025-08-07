@@ -99,7 +99,7 @@ int get_first_drive(char* drive, size_t drive_size) {
     logmesg_fmt("Found %d available drives\n", count);
     
     // Get drive list
-    char drives[128]; // Assuming max 32 drives with max 4 chars each
+    char drives[MAX_DRIVES * 4]; // Assuming max 32 drives with max 4 chars each
     int result = SFDiskGetDrives(drives, sizeof(drives));
     
     // Check if drive list is empty

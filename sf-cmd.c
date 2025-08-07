@@ -192,14 +192,14 @@ static void list_directory(const char* path) {
     
     // Get the file list
     int result = SFGetFileList(path, file_list, BUFFER_SIZE - 1);
-    if (result != 0) {
+    if (result <= 0) {
         fprintf(stderr, "Failed to get file list (error code: %d, %s)\n", result, getErrorName(result));
         free(file_list);
         return;
     }
     
     // Make sure the string is null-terminated
-    file_list[BUFFER_SIZE - 1] = '\0';
+    file_list[result] = '\0';
     
     char* current_pos = file_list;
     
@@ -461,6 +461,8 @@ int main(int argc, char *argv[]) {
     
     return 0;
 }
+
+
 
 
 
