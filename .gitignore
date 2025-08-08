@@ -16,3 +16,4 @@ sf-gui.h
 
 fsshelldemo
 
+*.o

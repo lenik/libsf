@@ -28,7 +28,69 @@ extern static void set_loglevel(int value);
 [CCode (cname = "get_loglevel", cheader_filename = "logging.h")]
 extern static int get_loglevel();
 
-// External C function declarations from sf-api.h
+// External C function declarations from sf-base.h
+[CCode (cname = "loadDefaultPassword", cheader_filename = "sf-base.h")]
+extern static bool loadDefaultPassword();
+
+[CCode (cname = "loadDefaultDrive", cheader_filename = "sf-base.h")]
+extern static bool loadDefaultDrive();
+
+[CCode (cname = "loadDefaultPartition", cheader_filename = "sf-base.h")]
+extern static bool loadDefaultPartition();
+
+[CCode (cname = "loadDefaults", cheader_filename = "sf-base.h")]
+extern static bool loadDefaults();
+
+[CCode (cname = "connect", cheader_filename = "sf-base.h")]
+extern static bool connect();
+
+[CCode (cname = "disconnect", cheader_filename = "sf-base.h")]
+extern static bool disconnect();
+
+[CCode (cname = "setFileListSeparators", cheader_filename = "sf-base.h")]
+extern static void setFileListSeparators(string szDirHead, string szFileHead, 
+                                        string szHeadNameSeparator, string szItemSeparator);
+
+[CCode (cname = "getAvailablePartitions", cheader_filename = "sf-base.h")]
+extern static int getAvailablePartitions(string drive, int[] partitions, int max_partitions);
+
+[CCode (cname = "setDrive", cheader_filename = "sf-base.h")]
+extern static void setDrive(string drive);
+
+[CCode (cname = "setPartition", cheader_filename = "sf-base.h")]
+extern static void setPartition(int partition);
+
+[CCode (cname = "setPassword", cheader_filename = "sf-base.h")]
+extern static void setPassword(string password);
+
+[CCode (cname = "getCurrentDrive", cheader_filename = "sf-base.h")]
+extern static string getCurrentDrive();
+
+[CCode (cname = "getCurrentPartition", cheader_filename = "sf-base.h")]
+extern static int getCurrentPartition();
+
+[CCode (cname = "getCurrentPassword", cheader_filename = "sf-base.h")]
+extern static string getCurrentPassword();
+
+[CCode (cname = "SFGetFileListWithPartition", cheader_filename = "sf-base.h")]
+extern static int SFGetFileListWithPartition(string path, string szList, uint i_len);
+
+[CCode (cname = "SFDeleteWithPartition", cheader_filename = "sf-base.h")]
+extern static int SFDeleteWithPartition(string szFileName);
+
+[CCode (cname = "SFRenameWithPartition", cheader_filename = "sf-base.h")]
+extern static int SFRenameWithPartition(string szOldName, string szNewName);
+
+[CCode (cname = "SFGetAttrExWithPartition", cheader_filename = "sf-base.h")]
+extern static uint SFGetAttrExWithPartition(string szFileName);
+
+[CCode (cname = "printError", cheader_filename = "sf-base.h")]
+extern static void printError(string operation, int error_code);
+
+[CCode (cname = "checkError", cheader_filename = "sf-base.h")]
+extern static bool checkError(int error_code, string operation);
+
+// External C function declarations from sf-api.h (for backward compatibility)
 [CCode (cname = "SFDiskSetDriverMode", cheader_filename = "sf-api.h")]
 extern static int SFDiskSetDriverMode(int nDriverMode);
 
@@ -80,6 +142,7 @@ public class SFStorageGUIModular : Gtk.Window {
     
     // Data
     private string current_drive = "";
+    private int current_partition = 0;
     private string current_path = "";
     private bool connected = false;
     private int directory_count = 0;
@@ -114,6 +177,7 @@ public class SFStorageGUIModular : Gtk.Window {
         device_bar.disconnect_clicked.connect(on_disconnect_clicked);
         device_bar.refresh_clicked.connect(on_refresh_clicked);
         device_bar.update_clicked.connect(on_update_clicked);
+        device_bar.drive_changed.connect(on_drive_changed);
         main_box.pack_start(device_bar, false, false, 0);
         
         // Status bar
@@ -235,21 +299,46 @@ public class SFStorageGUIModular : Gtk.Window {
         
         device_bar.populate_drives(drives);
         status_label.set_text("Drives populated");
+        
+        // If we have drives, populate partitions for the first drive
+        if (drives.length > 0 && drives[0] != "") {
+            populate_partitions(drives[0]);
+        }
     }
     
-    private void on_connect_clicked(string drive, string password) {
+    private void populate_partitions(string drive) {
+        loginfo_fmt("Populating partitions for drive: %s", drive);
+        
+        int[] partitions = new int[8]; // Max 8 partitions
+        int count = getAvailablePartitions(drive, partitions, 8);
+        loginfo_fmt("Found %d available partitions", count);
+        
+        if (count > 0) {
+            int[] available_partitions = new int[count];
+            for (int i = 0; i < count; i++) {
+                available_partitions[i] = partitions[i];
+            }
+            device_bar.populate_partitions(available_partitions);
+        } else {
+            device_bar.populate_partitions(new int[] {});
+        }
+    }
+    
+    private void on_connect_clicked(string drive, string password, int partition) {
         loginfo("Connect button clicked");
-        loginfo_fmt("Selected drive: %s", drive);
+        loginfo_fmt("Selected drive: %s, partition: %d", drive, partition);
         
-        // Connect to the drive
-        loginfo("Connecting to selected drive");
-        int result = SFDiskOpen(drive, password.length > 0 ? password : null);
-        loginfo_fmt("Connection result: %d", result);
+        // Set the drive, partition, and password in base functions
+        setDrive(drive);
+        setPartition(partition);
+        setPassword(password);
         
-        if (result != 0) {
-            logerror_fmt("Failed to open drive %s: %d", drive, result);
+        // Connect to the drive using base functions
+        loginfo("Connecting to selected drive and partition");
+        if (!connect()) {
+            logerror_fmt("Failed to connect to drive %s partition %d", drive, partition);
             var dialog = new MessageDialog(this, DialogFlags.MODAL, MessageType.ERROR,
-                                         ButtonsType.OK, "Failed to connect to drive: %d", result);
+                                         ButtonsType.OK, "Failed to connect to drive %s partition %d", drive, partition);
             dialog.run();
             dialog.destroy();
             return;
@@ -257,14 +346,14 @@ public class SFStorageGUIModular : Gtk.Window {
         
         loginfo("Drive connected successfully");
         current_drive = drive;
+        current_partition = partition;
         connected = true;
         device_bar.update_connection_state(true);
-        status_label.set_text("Connected to " + drive);
+        status_label.set_text("Connected to " + drive + " partition " + partition.to_string());
         
         // Set file list separators
         loginfo("Setting file list separators");
-        int sep_result = SFSetFileListSeparators("/", ">", "=", "::");
-        loginfo_fmt("Set file list separators result: %d", sep_result);
+        setFileListSeparators("/", ">", "=", "::");
         
         // Refresh the file list
         loginfo("Refreshing file list");
@@ -275,9 +364,10 @@ public class SFStorageGUIModular : Gtk.Window {
         loginfo("Disconnect button clicked");
         if (connected) {
             loginfo("Closing drive connection");
-            SFDiskClose();
+            disconnect();
             connected = false;
             current_drive = "";
+            current_partition = 0;
             device_bar.update_connection_state(false);
             status_label.set_text("Disconnected");
             loginfo("Drive disconnected successfully");
@@ -287,8 +377,15 @@ public class SFStorageGUIModular : Gtk.Window {
     private void on_refresh_clicked() {
         loginfo("Refresh button clicked");
         if (connected) {
-            loginfo("Refreshing drive list");
-            populate_drives();
+            loginfo("Refreshing file list");
+            refresh_file_list(current_path);
+        }
+    }
+    
+    private void on_drive_changed(string drive) {
+        loginfo_fmt("Drive changed to: %s", drive);
+        if (!connected) {
+            populate_partitions(drive);
         }
     }
     
@@ -340,8 +437,23 @@ public class SFStorageGUIModular : Gtk.Window {
     
     private void refresh_file_list(string path) {
         loginfo_fmt("Refreshing file list for path: %s", path);
-        // This is a placeholder for the actual file list refresh logic
-        status_label.set_text("Browsing: " + path);
+        if (!connected) {
+            return;
+        }
+        
+        // Use the partition-aware file list function
+        string file_list = string.nfill(4096, '\0');
+        int result = SFGetFileListWithPartition(path, file_list, 4096);
+        
+        if (result > 0) {
+            file_list = file_list.substring(0, result);
+            loginfo_fmt("File list result: %s", file_list);
+            // TODO: Parse and display the file list
+            status_label.set_text("Browsing: " + path);
+        } else {
+            logerror_fmt("Failed to get file list for path %s: %d", path, result);
+            status_label.set_text("Error getting file list");
+        }
     }
     
     private void print_usage(string program_name) {

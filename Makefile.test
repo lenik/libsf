@@ -1,0 +1,23 @@
+CC = gcc
+CFLAGS = -Wall -Wextra -std=c99
+LIBS = -ldl
+
+# Source files
+TEST_SOURCES = test_sf_base.c
+
+# Object files
+TEST_OBJECTS = $(TEST_SOURCES:.c=.o)
+
+# Targets
+all: test_sf_base
+
+test_sf_base: $(TEST_OBJECTS)
+	$(CC) $(CFLAGS) -o $@ $^ $(LIBS)
+
+%.o: %.c
+	$(CC) $(CFLAGS) -c $< -o $@
+
+clean:
+	rm -f *.o test_sf_base
+
+.PHONY: all clean 
