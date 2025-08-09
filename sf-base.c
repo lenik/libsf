@@ -1,7 +1,9 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include <linux/limits.h>
 #include "sf-base.h"
+#include "logging.h"
 
 // Constants for file list parsing
 char DIR_HEAD[20] = "/";
@@ -28,6 +30,35 @@ int partition_number = 0; // Default partition number
 int use_password = 0;
 int use_specific_drive = 0;
 int use_specific_partition = 0;
+
+void setDrive(const char* drive) {
+    strncpy(drive_name, drive, sizeof(drive_name) - 1);
+    drive_name[sizeof(drive_name) - 1] = '\0';
+    use_specific_drive = 1;
+}
+
+void setPartition(int partition) {
+    partition_number = partition;
+    use_specific_partition = 1;
+}
+
+void setPassword(const char* pwd) {
+    strncpy(password, pwd, sizeof(password) - 1);
+    password[sizeof(password) - 1] = '\0';
+    use_password = 1;
+}
+
+const char* getCurrentDrive() {
+    return drive_name;
+}
+
+int getCurrentPartition() {
+    return partition_number;
+}
+
+const char* getCurrentPassword() {
+    return password;
+}
 
 bool loadDefaultPassword() {
     char* home_dir = getenv("HOME");
@@ -91,8 +122,8 @@ bool loadDefaultPartition() {
         return false;
     }
 
-    int n = sizeof(list.m_List) / sizeof(list.m_List[0]);
-    for (int i = 0; i < n; i++) {
+    int list_size = sizeof(list.m_List) / sizeof(list.m_List[0]);
+    for (int i = 0; i < list_size; i++) {
         if (list.m_List[i].m_Size != 0) {
             partition_number = i;
             return true;
@@ -102,8 +133,10 @@ bool loadDefaultPartition() {
 }
 
 bool loadDefaults() {
-    if (!loadDefaultPassword()) {
-        return false;
+    if (!use_password) {
+        if (!loadDefaultPassword()) {
+            return false;
+        }
     }
     if (!use_specific_drive) {
         if (!loadDefaultDrive()) {
@@ -118,28 +151,35 @@ bool loadDefaults() {
     return true;
 }
 
-bool connect() {
+bool SFStart() {
     int error = SFDiskSetDriverMode(DRIVER_USB_SCSI);
     if (error != 0) {
         fprintf(stderr, "Failed to set driver mode, error %d: %s\n", error, getErrorName(error));
         return false;
     }
 
+    if (!loadDefaults()) {
+        fprintf(stderr, "Failed to load defaults, error %d: %s\n", error, getErrorName(error));
+        return false;
+    }
+    
     error = SFDiskOpen(drive_name, password);
     if (error != 0) {
         fprintf(stderr, "Failed to open drive, error %d: %s\n", error, getErrorName(error));
         return false;
     }
+    loginfo("Drive opened successfully");
 
     return true;
 }
 
-bool disconnect() {
+bool SFStop() {
     int error = SFDiskClose();
     if (error != 0) {
         fprintf(stderr, "Failed to close drive, error %d: %s\n", error, getErrorName(error));
         return false;
     }
+    loginfo("Drive closed successfully");
     return true;
 }
 
@@ -169,16 +209,20 @@ void setFileListSeparators(const char *szDirHead, const char *szFileHead, const 
 }
 
 // Path manipulation functions
-char* buildPartitionPath(const char* path) {
-    static char full_path[1024];
-    snprintf(full_path, sizeof(full_path), "%d:%s", partition_number, path);
-    return full_path;
+char* toRealPath(char *buf, int buf_size, const char* path) {
+    const char *add_slash = "";
+    if (*path != '/')
+        add_slash = "/";
+    snprintf(buf, buf_size, "%d:%s%s", partition_number, add_slash, path);
+    return buf;
 }
 
-char* buildPartitionPathWithDrive(const char* drive, int partition, const char* path) {
-    static char full_path[1024];
-    snprintf(full_path, sizeof(full_path), "%s:%d:%s", drive, partition, path);
-    return full_path;
+char* toQPath(char *buf, int buf_size, const char* drive, int partition, const char* path) {
+    const char *add_slash = "";
+    if (*path != '/')
+        add_slash = "/";
+    snprintf(buf, buf_size, "%s:%d:%s%s", drive, partition, add_slash, path);
+    return buf;
 }
 
 // Drive and partition management
@@ -190,10 +234,27 @@ int getAvailablePartitions(const char* drive, int* partitions, int max_partition
     }
 
     int count = 0;
-    int n = sizeof(list.m_List) / sizeof(list.m_List[0]);
-    for (int i = 0; i < n && count < max_partitions; i++) {
+    int list_size = sizeof(list.m_List) / sizeof(list.m_List[0]);
+    for (int i = 0; i < list_size && count < max_partitions; i++) {
         if (list.m_List[i].m_Size != 0) {
             partitions[count++] = i;
+        }
+    }
+    return count;
+}
+
+int getPartitionCount(const char* drive) {
+    struct TFSLUNInfoList list;
+    int err = SFDiskGetLUNInfoList(drive, &list);
+    if (err != 0) {
+        return 0;
+    }
+
+    int count = 0;
+    int list_size = sizeof(list.m_List) / sizeof(list.m_List[0]);
+    for (int i = 0; i < list_size; i++) {
+        if (list.m_List[i].m_Size != 0) {
+            count++;
         }
     }
     return count;
@@ -206,7 +267,8 @@ bool isValidPartition(const char* drive, int partition) {
         return false;
     }
 
-    if (partition < 0 || partition >= sizeof(list.m_List) / sizeof(list.m_List[0])) {
+    int list_size = sizeof(list.m_List) / sizeof(list.m_List[0]);
+    if (partition < 0 || partition >= list_size) {
         return false;
     }
 
@@ -220,7 +282,8 @@ uint64_t getPartitionSize(const char* drive, int partition) {
         return 0;
     }
 
-    if (partition < 0 || partition >= sizeof(list.m_List) / sizeof(list.m_List[0])) {
+    int list_size = sizeof(list.m_List) / sizeof(list.m_List[0]);
+    if (partition < 0 || partition >= list_size) {
         return 0;
     }
 
@@ -228,60 +291,55 @@ uint64_t getPartitionSize(const char* drive, int partition) {
 }
 
 // File operations with partition prefix
-int SFGetFileListWithPartition(const char* path, char* szList, unsigned int i_len) {
-    char* full_path = buildPartitionPath(path);
-    return SFGetFileList(full_path, szList, i_len);
+int SFGetFileListLocal(const char* path, char* buf, unsigned int buf_size) {
+    char path_buf[PATH_MAX];
+    char* full_path = toRealPath(path_buf, sizeof(buf), path);
+    
+    SFSetFileListSeparators(DIR_HEAD, FILE_HEAD, HEAD_SEPARATOR, ITEM_SEPARATOR);
+
+    return SFGetFileList(full_path, buf, buf_size);
 }
 
-int SFDeleteWithPartition(const char* szFileName) {
-    char* full_path = buildPartitionPath(szFileName);
+int SFDeleteLocal(const char* localPath) {
+    char buf[PATH_MAX];
+    char* full_path = toRealPath(buf, sizeof(buf), localPath);
     return SFDelete(full_path);
 }
 
-int SFRenameWithPartition(const char* szOldName, const char* szNewName) {
-    char* old_path = buildPartitionPath(szOldName);
-    char* new_path = buildPartitionPath(szNewName);
+int SFRenameLocal(const char* szOldName, const char* szNewName) {
+    char old_path[PATH_MAX];
+    char new_path[PATH_MAX];
+    toRealPath(old_path, sizeof(old_path), szOldName);
+    toRealPath(new_path, sizeof(new_path), szNewName);
     return SFRename(old_path, new_path);
 }
 
-uint32_t SFGetAttrExWithPartition(const char* szFileName) {
-    char* full_path = buildPartitionPath(szFileName);
+uint32_t SFGetAttrExLocal(const char* localPath) {
+    char buf[PATH_MAX];
+    char* full_path = toRealPath(buf, sizeof(buf), localPath);
     return SFGetAttrEx(full_path);
 }
 
-// Utility functions
-void setDrive(const char* drive) {
-    strncpy(drive_name, drive, sizeof(drive_name) - 1);
-    drive_name[sizeof(drive_name) - 1] = '\0';
-    use_specific_drive = 1;
-}
+int64_t SFGetSizeLocal(const char* localPath) {
+    char buf[PATH_MAX];
+    char* full_path = toRealPath(buf, sizeof(buf), localPath);
 
-void setPartition(int partition) {
-    partition_number = partition;
-    use_specific_partition = 1;
-}
-
-void setPassword(const char* pwd) {
-    strncpy(password, pwd, sizeof(password) - 1);
-    password[sizeof(password) - 1] = '\0';
-    use_password = 1;
-}
-
-const char* getCurrentDrive() {
-    return drive_name;
-}
-
-int getCurrentPartition() {
-    return partition_number;
-}
-
-const char* getCurrentPassword() {
-    return password;
+    int fd = SFOpenReadOnly(full_path);
+    if (fd == -1)
+        return 0;
+    int64_t size = 0;
+    size = SFGetSize(fd);
+    SFClose(fd);
+    return size;
 }
 
 // Error handling
 void printError(const char* operation, int error_code) {
-    fprintf(stderr, "%s failed with error %d: %s\n", operation, error_code, getErrorName(error_code));
+    const char *error_text = getErrorName(error_code);
+    logerror_fmt("Error: %s failed with error %d: %s",
+        operation, error_code, error_text);
+    // fprintf(stderr, "%s failed with error %d: %s\n", 
+    //     operation, error_code, error_text);
 }
 
 bool checkError(int error_code, const char* operation) {

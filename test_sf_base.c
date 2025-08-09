@@ -1,50 +1,86 @@
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
-
-// Test the path building functions without linking to SF API
-char* buildPartitionPath(const char* path) {
-    static char full_path[1024];
-    snprintf(full_path, sizeof(full_path), "0:%s", path);
-    return full_path;
-}
-
-char* buildPartitionPathWithDrive(const char* drive, int partition, const char* path) {
-    static char full_path[1024];
-    snprintf(full_path, sizeof(full_path), "%s:%d:%s", drive, partition, path);
-    return full_path;
-}
+#include "sf-base.h"
 
 int main() {
-    printf("Testing SF Base Functions - Path Building\n");
-    printf("=========================================\n\n");
+    printf("Testing SF Base Functions\n");
+    printf("========================\n");
+
+    // Test default loading
+    printf("1. Testing default loading...\n");
+    if (loadDefaults()) {
+        printf("   ✓ Default loading successful\n");
+        printf("   Drive: %s\n", getCurrentDrive());
+        printf("   Partition: %d\n", getCurrentPartition());
+        printf("   Password length: %ld\n", strlen(getCurrentPassword()));
+    } else {
+        printf("   ✗ Default loading failed\n");
+    }
+
+    // Test setting values
+    printf("\n2. Testing configuration functions...\n");
+    setDrive("TEST");
+    setPartition(1);
+    setPassword("testpassword");
     
-    // Test partition path building
-    printf("1. Testing partition path building...\n");
-    char* path1 = buildPartitionPath("/test/file.txt");
-    printf("   - Partition path: %s\n", path1);
+    if (strcmp(getCurrentDrive(), "TEST") == 0) {
+        printf("   ✓ Drive setting successful\n");
+    } else {
+        printf("   ✗ Drive setting failed\n");
+    }
     
-    char* path2 = buildPartitionPathWithDrive("B", 1, "/another/path");
-    printf("   - Full path: %s\n", path2);
+    if (getCurrentPartition() == 1) {
+        printf("   ✓ Partition setting successful\n");
+    } else {
+        printf("   ✗ Partition setting failed\n");
+    }
     
-    char* path3 = buildPartitionPathWithDrive("A", 0, "/mydir/file");
-    printf("   - Another path: %s\n", path3);
+    if (strcmp(getCurrentPassword(), "testpassword") == 0) {
+        printf("   ✓ Password setting successful\n");
+    } else {
+        printf("   ✗ Password setting failed\n");
+    }
+
+    // Test path manipulation
+    printf("\n3. Testing path manipulation...\n");
+    char path_buf[256];
+    toRealPath(path_buf, sizeof(path_buf), "/test/file.txt");
+    printf("   Real path for '/test/file.txt': %s\n", path_buf);
     
-    printf("\n2. Testing path format validation...\n");
-    printf("   - Path1 format: %s\n", strstr(path1, "0:") ? "✓ Correct" : "✗ Incorrect");
-    printf("   - Path2 format: %s\n", strstr(path2, "B:1:") ? "✓ Correct" : "✗ Incorrect");
-    printf("   - Path3 format: %s\n", strstr(path3, "A:0:") ? "✓ Correct" : "✗ Incorrect");
+    toQPath(path_buf, sizeof(path_buf), "DRIVE", 2, "/test/file.txt");
+    printf("   Qualified path: %s\n", path_buf);
+
+    // Test partition functions (will return 0 without actual hardware)
+    printf("\n4. Testing partition functions...\n");
+    int partitions[8];
+    int count = getAvailablePartitions("TEST", partitions, 8);
+    printf("   Available partitions: %d\n", count);
     
-    printf("\n3. Testing edge cases...\n");
-    char* path4 = buildPartitionPath("");
-    printf("   - Empty path: %s\n", path4);
+    bool valid = isValidPartition("TEST", 0);
+    printf("   Partition 0 valid: %s\n", valid ? "true" : "false");
     
-    char* path5 = buildPartitionPathWithDrive("", 0, "/test");
-    printf("   - Empty drive: %s\n", path5);
+    uint64_t size = getPartitionSize("TEST", 0);
+    printf("   Partition 0 size: %lu\n", size);
     
-    printf("\nTest completed successfully!\n");
-    printf("Note: This test only validates path building functions.\n");
-    printf("Full SF API integration requires the actual SF library.\n");
+    int pcount = getPartitionCount("TEST");
+    printf("   Partition count: %d\n", pcount);
+
+    // Test file operations (will return errors without actual hardware)
+    printf("\n5. Testing file operations...\n");
+    char file_list[4096];
+    int result = SFGetFileListLocal("/", file_list, sizeof(file_list));
+    printf("   SFGetFileListLocal result: %d\n", result);
     
+    result = SFDeleteLocal("/nonexistent.txt");
+    printf("   SFDeleteLocal result: %d\n", result);
+    
+    uint32_t attr = SFGetAttrExLocal("/nonexistent.txt");
+    printf("   SFGetAttrExLocal result: %u\n", attr);
+    
+    uint64_t fsize;
+    result = SFGetSizeLocal("/nonexistent.txt", &fsize);
+    printf("   SFGetSizeLocal result: %d\n", result);
+
+    printf("\nAll tests completed.\n");
     return 0;
-} 
+}

@@ -8,7 +8,7 @@ public class StorageInputStream : InputStream {
     
     // External C function declarations from sf-api.h
     [CCode (cname = "SFReadFile", cheader_filename = "sf-api.h")]
-    extern static int SFReadFile(string szFileName, uint8[] buffer, uint length);
+    extern static int SFReadFile(string localPath, uint8[] buffer, uint length);
     
     public StorageInputStream(string path) {
         Object();

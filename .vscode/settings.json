@@ -1,11 +1,11 @@
 {
     "files.associations": {
-        "*.lex": "lex",
-        "*.yacc": "bison",
-        "beatLog*": "plaintext",
         "*.page-template": "vue",
         "*.layout-template": "vue",
         "*.vue": "vue",
+        "*.lex": "lex",
+        "*.yacc": "bison",
+        "beatLog*": "plaintext",
         "fsshellc_lib.h": "c",
         "sf-fs.h": "c",
         "stat.h": "c",
@@ -18,6 +18,9 @@
         "fsshell_helper.h": "c",
         "string.h": "c",
         "stdint.h": "c",
-        "sf-base.h": "c"
+        "sf-base.h": "c",
+        "limits.h": "c",
+        "stdarg.h": "c",
+        "stdio.h": "c"
     }
 }

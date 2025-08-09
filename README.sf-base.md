@@ -1,121 +1,130 @@
-# SF Base Functions Implementation
+# SF Base Functions
 
-This document describes the implementation of `sf-base.c` and `sf-base.h` which provide abstracted base functions for the SF Storage system.
+A collection of base functions for SF applications to provide consistent behavior across all SF tools.
 
-## Overview
+## Features
 
-The `sf-base` module provides a centralized abstraction layer for common SF Storage operations, including:
+1. **Drive Selection**: Automatic or manual drive selection
+2. **Partition Management**: Support for multiple partitions per drive
+3. **Password Handling**: Default password from file or manual input
+4. **Connection Management**: Open/close drive connections
+5. **Path Manipulation**: Automatic partition prefixing for paths
+6. **File Operations**: Partition-aware file operations
+7. **Error Handling**: Consistent error reporting
+8. **List Separators**: Configurable list formatting
 
-- Drive and partition management
-- Password handling
-- Path manipulation with partition prefixes
-- File operations with automatic partition prefixing
-- Error handling utilities
+## Connection Management
 
-## Key Features
+```c
+bool SFStart();      // Open connection to drive
+bool SFStop();    // Close connection to drive
 
-### 1. Drive and Partition Management
+## Path Manipulation
 
-- **`loadDefaultDrive()`**: Automatically detects and loads the first available drive
-- **`loadDefaultPartition()`**: Finds the first available partition on the current drive
-- **`getAvailablePartitions()`**: Gets list of available partitions for a drive
-- **`isValidPartition()`**: Validates if a partition exists and is accessible
-- **`getPartitionSize()`**: Gets the size of a specific partition
+```c
+// Convert path to real path with partition prefix
+char* toRealPath(char *buf, int buf_size, const char* path);
 
-### 2. Password Management
+// Convert path to qualified path with drive and partition
+char* toQPath(char *buf, int buf_size, const char* drive, int partition, const char* path);
 
-- **`loadDefaultPassword()`**: Loads password from `~/.sfpass` file
-- **`setPassword()`**: Sets password programmatically
-- **`getCurrentPassword()`**: Retrieves current password
+## Drive and Partition Management
 
-### 3. Path Manipulation
+```c
+// Get available partitions for a drive
+int getAvailablePartitions(const char* drive, int* partitions, int max_partitions);
 
-- **`buildPartitionPath()`**: Adds partition prefix to paths (e.g., `0:/mydir/file`)
-- **`buildPartitionPathWithDrive()`**: Creates full path with drive and partition
+// Check if a partition is valid (non-zero size)
+bool isValidPartition(const char* drive, int partition);
 
-### 4. File Operations with Partition Support
+// Get partition size
+uint64_t getPartitionSize(const char* drive, int partition);
 
-- **`SFGetFileListWithPartition()`**: Gets file list with automatic partition prefix
-- **`SFDeleteWithPartition()`**: Deletes files with partition prefix
-- **`SFRenameWithPartition()`**: Renames files with partition prefix
-- **`SFGetAttrExWithPartition()`**: Gets file attributes with partition prefix
+// Count available partitions
+int getPartitionCount(const char* drive);
 
-### 5. Connection Management
+## File Operations
 
-- **`connect()`**: Establishes connection using current drive, partition, and password
-- **`disconnect()`**: Closes the current connection
-- **`loadDefaults()`**: Loads all default settings
+```c
+// All file operations automatically use partition-prefixed paths
+int result = SFGetFileListLocal("/", file_list, 4096);
+int result = SFDeleteLocal("/oldfile.txt");
+int result = SFRenameLocal("/oldfile.txt", "/newfile.txt");
+int result = SFGetSizeLocal("/file.txt", &size);
+uint32_t attr = SFGetAttrExLocal("/file.txt");
+
+## List Formatting
+
+```c
+// Set custom list separators
+void setFileListSeparators(const char *szDirHead, const char *szFileHead, 
+                          const char *szHeadNameSeparator, const char *szItemSeparator);
 
 ### 6. Error Handling
 
 - **`printError()`**: Prints formatted error messages
 - **`checkError()`**: Checks error codes and prints messages if needed
 
+## Constants
+
+The module provides constants for file list parsing:
+
+```c
+extern char DIR_HEAD[20];
+extern char FILE_HEAD[20];
+extern char HEAD_SEPARATOR[20];
+extern char ITEM_SEPARATOR[20];
+extern int DIR_HEAD_LEN;
+extern int FILE_HEAD_LEN;
+extern int HEAD_SEPARATOR_LEN;
+extern int ITEM_SEPARATOR_LEN;
+
+extern char DIR_PREFIX[20];
+extern char FILE_PREFIX[20];
+extern int DIR_PREFIX_LEN;
+extern int FILE_PREFIX_LEN;
+```
+
 ## Global Variables
 
 ```c
-// File list parsing constants
-char DIR_HEAD[20];
-char FILE_HEAD[20];
-char HEAD_SEPARATOR[20];
-char ITEM_SEPARATOR[20];
-int DIR_HEAD_LEN;
-int FILE_HEAD_LEN;
-int HEAD_SEPARATOR_LEN;
-int ITEM_SEPARATOR_LEN;
+extern char password[256];
+extern int use_password;
 
-// Configuration
-char password[256];
-char drive_name[256];
-int partition_number;
-int use_password;
-int use_specific_drive;
-int use_specific_partition;
+extern char drive_name[256];
+extern int use_specific_drive;
+
+extern int partition_number;
+extern int use_specific_partition;
 ```
 
-## Usage Examples
-
-### Basic Setup
+## Configuration Functions
 
 ```c
-#include "sf-base.h"
+// Set drive, partition, and password
+void setDrive(const char* drive);
+void setPartition(int partition);
+void setPassword(const char* pwd);
 
-// Load all defaults
-if (!loadDefaults()) {
-    fprintf(stderr, "Failed to load defaults\n");
-    return 1;
-}
+// Get current configuration
+const char* getCurrentDrive();
+int getCurrentPartition();
+const char* getCurrentPassword();
 
-// Connect to the drive
-if (!connect()) {
-    fprintf(stderr, "Failed to connect\n");
-    return 1;
-}
-```
-
-### Working with Partitions
-
-```c
-// Set specific drive and partition
-setDrive("A");
-setPartition(0);
-
-// Get available partitions
-int partitions[8];
-int count = getAvailablePartitions("A", partitions, 8);
-
-// Build partition-prefixed paths
-char* path = buildPartitionPath("/mydir/file.txt");
-// Result: "0:/mydir/file.txt"
+// Load default values
+bool loadDefaultPassword();     // From ~/.sfpass
+bool loadDefaultDrive();        // First available drive
+bool loadDefaultPartition();    // First non-zero size partition
+bool loadDefaults();            // Load all defaults
 ```
 
 ### File Operations
 
 ```c
 // All file operations automatically use partition prefix
-int result = SFGetFileListWithPartition("/", file_list, 4096);
-int result = SFDeleteWithPartition("/oldfile.txt");
-int result = SFRenameWithPartition("/oldfile.txt", "/newfile.txt");
+int result = SFGetFileListLocal("/", file_list, 4096);
+int result = SFDeleteLocal("/oldfile.txt");
+int result = SFRenameLocal("/oldfile.txt", "/newfile.txt");
 ```
 
 ## GUI Integration

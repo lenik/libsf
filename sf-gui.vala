@@ -41,18 +41,18 @@ extern static bool loadDefaultPartition();
 [CCode (cname = "loadDefaults", cheader_filename = "sf-base.h")]
 extern static bool loadDefaults();
 
-[CCode (cname = "connect", cheader_filename = "sf-base.h")]
-extern static bool connect();
+[CCode (cname = "SFStart", cheader_filename = "sf-base.h")]
+extern static bool SFStart();
 
-[CCode (cname = "disconnect", cheader_filename = "sf-base.h")]
-extern static bool disconnect();
+[CCode (cname = "SFStop", cheader_filename = "sf-base.h")]
+extern static bool SFStop();
 
 [CCode (cname = "setFileListSeparators", cheader_filename = "sf-base.h")]
 extern static void setFileListSeparators(string szDirHead, string szFileHead, 
                                         string szHeadNameSeparator, string szItemSeparator);
 
 [CCode (cname = "getAvailablePartitions", cheader_filename = "sf-base.h")]
-extern static int getAvailablePartitions(string drive, int[] partitions, int max_partitions);
+extern static int getAvailablePartitions(string drive, int[] partitions);
 
 [CCode (cname = "setDrive", cheader_filename = "sf-base.h")]
 extern static void setDrive(string drive);
@@ -72,17 +72,17 @@ extern static int getCurrentPartition();
 [CCode (cname = "getCurrentPassword", cheader_filename = "sf-base.h")]
 extern static string getCurrentPassword();
 
-[CCode (cname = "SFGetFileListWithPartition", cheader_filename = "sf-base.h")]
-extern static int SFGetFileListWithPartition(string path, string szList, uint i_len);
+[CCode (cname = "SFGetFileListLocal", cheader_filename = "sf-base.h")]
+extern static int SFGetFileListLocal(string path, string szList, uint i_len);
 
-[CCode (cname = "SFDeleteWithPartition", cheader_filename = "sf-base.h")]
-extern static int SFDeleteWithPartition(string szFileName);
+[CCode (cname = "SFDeleteLocal", cheader_filename = "sf-base.h")]
+extern static int SFDeleteLocal(string localPath);
 
-[CCode (cname = "SFRenameWithPartition", cheader_filename = "sf-base.h")]
-extern static int SFRenameWithPartition(string szOldName, string szNewName);
+[CCode (cname = "SFRenameLocal", cheader_filename = "sf-base.h")]
+extern static int SFRenameLocal(string szOldName, string szNewName);
 
-[CCode (cname = "SFGetAttrExWithPartition", cheader_filename = "sf-base.h")]
-extern static uint SFGetAttrExWithPartition(string szFileName);
+[CCode (cname = "SFGetAttrExLocal", cheader_filename = "sf-base.h")]
+extern static uint SFGetAttrExLocal(string localPath);
 
 [CCode (cname = "printError", cheader_filename = "sf-base.h")]
 extern static void printError(string operation, int error_code);
@@ -114,7 +114,7 @@ extern static int SFSetFileListSeparators(string szDirHead, string szFileHead,
 extern static int SFGetFileList(string path, string szList, uint i_len);
 
 [CCode (cname = "SFGetAttrEx", cheader_filename = "sf-api.h")]
-extern static uint SFGetAttrEx(string szFileName);
+extern static uint SFGetAttrEx(string localPath);
 
 [CCode (cname = "SFFormat", cheader_filename = "sf-api.h")]
 extern static int SFFormat(string szRootDir);
@@ -123,7 +123,7 @@ extern static int SFFormat(string szRootDir);
 extern static int SFDiskGetDrives(string szDrives, int nBufferLength);
 
 [CCode (cname = "SFDelete", cheader_filename = "sf-api.h")]
-extern static int SFDelete(string szFileName);
+extern static int SFDelete(string localPath);
 
 [CCode (cname = "SFRename", cheader_filename = "sf-api.h")]
 extern static int SFRename(string szOldName, string szNewName);
@@ -310,7 +310,7 @@ public class SFStorageGUIModular : Gtk.Window {
         loginfo_fmt("Populating partitions for drive: %s", drive);
         
         int[] partitions = new int[8]; // Max 8 partitions
-        int count = getAvailablePartitions(drive, partitions, 8);
+        int count = getAvailablePartitions(drive, partitions);
         loginfo_fmt("Found %d available partitions", count);
         
         if (count > 0) {
@@ -335,7 +335,7 @@ public class SFStorageGUIModular : Gtk.Window {
         
         // Connect to the drive using base functions
         loginfo("Connecting to selected drive and partition");
-        if (!connect()) {
+        if (!SFStart()) {
             logerror_fmt("Failed to connect to drive %s partition %d", drive, partition);
             var dialog = new MessageDialog(this, DialogFlags.MODAL, MessageType.ERROR,
                                          ButtonsType.OK, "Failed to connect to drive %s partition %d", drive, partition);
@@ -364,7 +364,7 @@ public class SFStorageGUIModular : Gtk.Window {
         loginfo("Disconnect button clicked");
         if (connected) {
             loginfo("Closing drive connection");
-            disconnect();
+            SFStop();
             connected = false;
             current_drive = "";
             current_partition = 0;
@@ -443,7 +443,7 @@ public class SFStorageGUIModular : Gtk.Window {
         
         // Use the partition-aware file list function
         string file_list = string.nfill(4096, '\0');
-        int result = SFGetFileListWithPartition(path, file_list, 4096);
+        int result = SFGetFileListLocal(path, file_list, 4096);
         
         if (result > 0) {
             file_list = file_list.substring(0, result);

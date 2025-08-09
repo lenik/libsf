@@ -3,7 +3,7 @@ CFLAGS = -Wall -g -L. -D_FILE_OFFSET_BITS=64 -DFUSE_USE_VERSION=30 -I.
 VALAC = valac
 
 # Common libraries for all targets
-LIBS = -Llib -lfsshellc -ldl -lpthread
+LIBS = -lfsshellc -ldl -lpthread
 
 # GTK libraries
 GTK_LIBS = $(shell pkg-config --cflags --libs gtk+-3.0)
@@ -26,7 +26,7 @@ TARGETS = sf-ls sf-tree sf-push sf-pull sf-format sf-burn sf-cmd sf-rsync \
 all: $(TARGETS)
 
 # Command line tools
-%: %.c logging.c sf-api.c
+%: %.c logging.c sf-base.c sf-api.c
 	$(CC) $(CFLAGS) -o $@ $^ $(LIBS)
 
 %.o: %.c
@@ -36,11 +36,11 @@ lib%.a: %.o
 	ar rcs $@ $<
 
 # Filesystem driver
-sf-fs: sf-fs-main.c sf-fs.c logging.c sf-api.c
+sf-fs: sf-fs-main.c sf-fs.c logging.c
 	$(CC) $(CFLAGS) -o $@ $^ $(LIBS) $(FUSE_LIBS)
 
 # GUI application (Modular Vala with GTK)
-sf-gui: sf-gui.vala $(WIDGETS_VALA) logging.c
+sf-gui: sf-gui.vala $(WIDGETS_VALA) logging.c sf-base.c sf-api.c
 	$(VALAC) --pkg gtk+-3.0 --pkg posix --vapidir=. -o $@ $^ \
             -X -I. \
             -X -L. \
@@ -50,7 +50,7 @@ sf-gui: sf-gui.vala $(WIDGETS_VALA) logging.c
             -X -lpthread
 
 # Filesystem driver
-fsshelldemo: fsshelldemo.c fsshell_c.c fsshell_helper.c
+fsshelldemo: fsshelldemo.c fsshell_c.c
 	$(CC) $(CFLAGS) -o $@ $^ $(LIBS)
 
 # Clean target
