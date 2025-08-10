@@ -51,7 +51,7 @@ extern static bool SFStop();
 extern static void setFileListSeparators(string szDirHead, string szFileHead, 
                                         string szHeadNameSeparator, string szItemSeparator);
 
-[CCode (cname = "getAvailablePartitions", cheader_filename = "sf-base.h")]
+[CCode (cname = "getAvailablePartitions", cheader_filename = "sf-base.h", array_length_pos = 2)]
 extern static int getAvailablePartitions(string drive, int[] partitions);
 
 [CCode (cname = "setDrive", cheader_filename = "sf-base.h")]
