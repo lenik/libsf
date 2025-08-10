@@ -8,138 +8,21 @@
 #include <libgen.h>
 #include <getopt.h>
 
-#include "sf-api.h"
+#include "sf-base.h"
 #include "logging.h"
 
 #define BUFFER_SIZE 4096
 #define MAX_DRIVES 32
 #define MAX_PATH 1024
 
-// Constants for file list parsing
-static const char* const DIR_HEAD = "/";
-static const char* const FILE_HEAD = ">";
-static const char* const DIR_PREFIX = "/=";
-static const char* const FILE_PREFIX = ">=";
-static const char* const HEAD_SEPARATOR = "=";
-static const char* const ITEM_SEPARATOR = "::";
-static const int DIR_HEAD_LEN = 1;
-static const int FILE_HEAD_LEN = 1;
-static const int HEAD_SEPARATOR_LEN = 1;
-static const int DIR_PREFIX_LEN = DIR_HEAD_LEN + HEAD_SEPARATOR_LEN;
-static const int FILE_PREFIX_LEN = FILE_HEAD_LEN + HEAD_SEPARATOR_LEN;
-static const int ITEM_SEPARATOR_LEN = 2;
+// Use separators from base (globals defined in sf-base)
 
-// Global variables for options
-static char password[256] = {0};          // Password for device access
-static int use_password = 0;              // Flag indicating if password should be used
+// Options
 static int recursive = 0;                 // -R option for recursive copy
-static char drive_name[256] = {0};        // Specific drive name if provided
-static int use_specific_drive = 0;        // Flag indicating if specific drive was specified
-static int partition_number = 0;          // Partition number (default: 0)
-static int use_specific_partition = 0;    // Flag indicating if specific partition was specified
-
-// External variables for partition support
-extern int partition_number;
-extern int use_specific_partition;
 
 // Function prototypes
-int get_first_drive(char* drive, size_t drive_size);
-int open_drive(const char* drive);
 
-// Try to read password from $HOME/.sfpass
-void read_default_password() {
-    char* home_dir = getenv("HOME");
-    if (!home_dir) {
-        return;
-    }
-    
-    char sfpass_path[256];
-    snprintf(sfpass_path, sizeof(sfpass_path), "%s/.sfpass", home_dir);
-    
-    FILE* f = fopen(sfpass_path, "r");
-    if (!f) {
-        return;
-    }
-    
-    if (fgets(password, sizeof(password), f)) {
-        // Remove trailing newline if present
-        char* newline = strchr(password, '\n');
-        if (newline) {
-            *newline = '\0';
-        }
-        use_password = 1;
-    }
-    
-    fclose(f);
-}
-
-// Get first available drive
-int get_first_drive(char* drive, size_t drive_size) {
-    // Set driver model before enumerating drives
-    SFDiskSetDriverMode(DRIVER_USB_SCSI);
-    
-    // Get drive count
-    int count = SFDiskGetCount();
-    if (count <= 0) {
-        fprintf(stderr, "No drives available\n");
-        return -1;
-    }
-    
-    logmesg_fmt("Found %d available drives\n", count);
-    
-    // Get drive list
-    char drives[MAX_DRIVES * 4]; // Assuming max 32 drives with max 4 chars each
-    int result = SFDiskGetDrives(drives, sizeof(drives));
-    
-    // Check if drive list is empty
-    if (result <= 0) {
-        fprintf(stderr, "Empty drive list\n");
-        return -1;
-    }
-    
-    // Null terminate the drive list string
-    drives[result] = '\0';
-    
-    logmesg_fmt("Drive list: %s\n", drives);
-    
-    // Extract first drive
-    char* first_drive = strtok(drives, ",");
-    if (!first_drive) {
-        fprintf(stderr, "Failed to parse drive list\n");
-        return -1;
-    }
-    
-    strncpy(drive, first_drive, drive_size - 1);
-    drive[drive_size - 1] = '\0';
-    
-    logmesg_fmt("Using first available drive: %s\n", drive);
-    
-    return 0;
-}
-
-// Open drive with password if needed
-int open_drive(const char* drive) {
-    // Set driver model before opening drive
-    SFDiskSetDriverMode(DRIVER_USB_SCSI);
-    
-    logmesg_fmt("Opening drive %s\n", drive);
-    
-    int result;
-    if (use_password) {
-        result = SFDiskOpen(drive, password);
-    } else {
-        result = SFDiskOpen(drive, NULL);
-    }
-    
-    if (result != 0) {
-        fprintf(stderr, "Failed to open drive %s (error code: %d, %s)\n", drive, result, getErrorName(result));
-        return -1;
-    }
-    
-    logmesg_fmt("Successfully opened drive %s\n", drive);
-    
-    return 0;
-}
+// Use SFStart/SFStop from base for connection and defaults
 
 // Function to check device availability
 int check_device_availability() {
@@ -185,7 +68,7 @@ int copy_file_from_sf(const char* src_path, const char* dest_path) {
     printf("Copying %s to %s...\n", src_path, dest_path);
     
     // Open source file on SF storage
-    src_fd = SFOpenReadOnly(src_path);
+    src_fd = SFOpenReadOnlyLocal(src_path);
     if (src_fd < 0) {
         printf("Error: Cannot open source file %s on SF storage (error code: %d, %s)\n", src_path, src_fd, getErrorName(src_fd));
         return -1;
@@ -230,18 +113,11 @@ int copy_file_from_sf(const char* src_path, const char* dest_path) {
 
 // Function to copy directory recursively from SF storage
 int copy_directory_recursive(const char* src_dir, const char* dest_dir) {
-    char* file_list = malloc(BUFFER_SIZE);
     char src_path[MAX_PATH];
     char dest_path[MAX_PATH];
     
-    if (!file_list) {
-        printf("Memory allocation failed\n");
-        return -1;
-    }
-    
     // Create local destination directory
     if (create_local_directory(dest_dir) != 0) {
-        free(file_list);
         return -1;
     }
     
@@ -262,15 +138,13 @@ int copy_directory_recursive(const char* src_dir, const char* dest_dir) {
     
     // Get the file list
     logmesg_fmt("Getting file list for directory: %s\n", path_start);
-    int result = SFGetFileList(src_dir, file_list, BUFFER_SIZE - 1);
-    if (result <= 0) {
-        printf("Error accessing directory: %s (error code: %d, %s)\n", src_dir, result, getErrorName(result));
-        free(file_list);
+    int count = 0, error = 0;
+    char *file_list = SFGetFileListLocal(src_dir, &count, &error);
+    if (file_list == NULL) {
+        printf("Error accessing directory: %s (error code: %d, %s)\n", 
+            src_dir, error, getErrorName(error));
         return -1;
     }
-    
-    // Make sure the string is null-terminated
-    file_list[result] = '\0';
     
     char* current_pos = file_list;
     
@@ -312,12 +186,11 @@ int copy_directory_recursive(const char* src_dir, const char* dest_dir) {
             }
             
             // Build full paths
-            if (partition > 0) {
-                // Use partitioned path format for subdirectories and files
-                snprintf(src_path, sizeof(src_path), "%d:%s/%s", partition, path_start, name);
-            } else {
+            // Build next-level path for recursion
+            if (strcmp(path_start, "/") == 0)
+                snprintf(src_path, sizeof(src_path), "/%s", name);
+            else
                 snprintf(src_path, sizeof(src_path), "%s/%s", path_start, name);
-            }
             
             snprintf(dest_path, sizeof(dest_path), "%s/%s", dest_dir, name);
             
@@ -373,13 +246,13 @@ int export_files(char* source_files[], int source_count, const char* local_dir) 
         char dest_path[MAX_PATH];
         unsigned int attr;
         
-        // Prepend partition number to source path
+        // Use local wrapper with implicit partition
         char partitioned_src_path[MAX_PATH];
-        snprintf(partitioned_src_path, sizeof(partitioned_src_path), "%d:%s", partition_number, src_path);
-        logmesg_fmt("Using partitioned source path: %s\n", partitioned_src_path);
+        strncpy(partitioned_src_path, src_path, sizeof(partitioned_src_path) - 1);
+        partitioned_src_path[sizeof(partitioned_src_path) - 1] = '\0';
         
         // Get file attributes
-        attr = SFGetAttrEx(partitioned_src_path);
+        attr = SFGetAttrExLocal(partitioned_src_path);
         
         // Check if file exists
         if (attr == (unsigned int)-1) {
@@ -445,11 +318,8 @@ int main(int argc, char* argv[]) {
     int source_count = 0;
     int i;
     
-    // Set driver mode to USB_SCSI at startup
-    SFDiskSetDriverMode(DRIVER_USB_SCSI);
-    
     // Read default password from $HOME/.sfpass if it exists
-    read_default_password();
+    if (loadDefaultPassword()) {}
     
     // Parse command line options
     while ((opt = getopt(argc, argv, "RP:p:b:hvq")) != -1) {
@@ -511,29 +381,8 @@ int main(int argc, char* argv[]) {
     
     logmesg_fmt("Number of source files: %d\n", source_count);
     
-    // Determine which drive to use
-    if (use_specific_drive) {
-        strncpy(drive, drive_name, sizeof(drive) - 1);
-        drive[sizeof(drive) - 1] = '\0';
-        logmesg_fmt("Using specified drive: %s", drive);
-    } else {
-        // Get the first available drive
-        logmesg("No specific drive specified, finding first available drive");
-        if (get_first_drive(drive, sizeof(drive)) != 0) {
-            fprintf(stderr, "Failed to find available drive\n");
-            return 1;
-        }
-        logmesg_fmt("Using first available drive: %s\n", drive);
-    }
-    
-    // Check device availability
-    if (check_device_availability() != 0) {
-        logmesg("No available devices");
-        return 1;
-    }
-    
-    // Try to open the drive
-    if (open_drive(drive) != 0) {
+    // Open the drive with defaults
+    if (!SFStart()) {
         logmesg("Failed to open drive");
         return 1;
     }
@@ -543,7 +392,7 @@ int main(int argc, char* argv[]) {
     int result = export_files(source_files, source_count, local_dir);
     
     // Close the drive
-    SFDiskClose();
+    SFStop();
     logmesg("Closed drive connection");
     
     return result == 0 ? 0 : 1;

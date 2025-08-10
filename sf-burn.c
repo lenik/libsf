@@ -5,15 +5,12 @@
 #include <sys/stat.h>
 #include <getopt.h>
 
-#include "sf-api.h"
+#include "sf-base.h"
 #include "logging.h"
 
 #define MAX_DRIVES 32
 
-static char password[256] = {0};
-static int use_password = 0;
-static char drive_name[256] = {0};
-static int use_specific_drive = 0;
+// use globals from sf-base instead of duplicating
 
 // Function to show help
 void show_help(const char* program_name) {
@@ -88,70 +85,16 @@ void read_default_password() {
 
 // Get first available drive
 int get_first_drive(char* drive, size_t drive_size) {
-    // Set driver model before enumerating drives
-    SFDiskSetDriverMode(DRIVER_USB_SCSI);
-    
-    // Get drive count
-    int count = SFDiskGetCount();
-    if (count <= 0) {
-        fprintf(stderr, "No drives available\n");
-        return -1;
-    }
-    
-    logmesg_fmt("Found %d available drives\n", count);
-    
-    // Get drive list
-    char drives[MAX_DRIVES * 4]; // Assuming max 32 drives with max 4 chars each
-    int result = SFDiskGetDrives(drives, sizeof(drives));
-    
-    // Check if drive list is empty
-    if (result <= 0) {
-        fprintf(stderr, "Empty drive list\n");
-        return -1;
-    }
-    
-    // Null terminate the drive list string
-    drives[result] = '\0';
-    
-    logmesg_fmt("Drive list: %s\n", drives);
-    
-    // Extract first drive
-    char* first_drive = strtok(drives, ",");
-    if (!first_drive) {
-        fprintf(stderr, "Failed to parse drive list\n");
-        return -1;
-    }
-    
-    strncpy(drive, first_drive, drive_size - 1);
+    // Delegate to base helpers
+    if (!loadDefaultDrive()) return -1;
+    strncpy(drive, getCurrentDrive(), drive_size - 1);
     drive[drive_size - 1] = '\0';
-    
-    logmesg_fmt("Using first available drive: %s\n", drive);
-    
     return 0;
 }
 
-// Open drive with password if needed
 int open_drive(const char* drive) {
-    // Set driver model before opening drive
-    SFDiskSetDriverMode(DRIVER_USB_SCSI);
-    
-    logmesg_fmt("Opening drive %s\n", drive);
-    
-    int result;
-    if (use_password) {
-        result = SFDiskOpen(drive, password);
-    } else {
-        result = SFDiskOpen(drive, NULL);
-    }
-    
-    if (result != 0) {
-        fprintf(stderr, "Failed to open drive %s (error code: %d)\n", drive, result);
-        return -1;
-    }
-    
-    logmesg_fmt("Successfully opened drive %s\n", drive);
-    
-    return 0;
+    setDrive(drive);
+    return SFStart() ? 0 : -1;
 }
 
 // Callback function for burning progress
@@ -268,7 +211,7 @@ int main(int argc, char* argv[]) {
     }
     
     // Close the drive
-    SFDiskClose();
+    SFStop();
     logmesg("Closed drive connection");
     printf("ISO burn operation completed successfully\n");
     
