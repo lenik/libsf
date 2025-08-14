@@ -127,9 +127,11 @@ typedef int (*SFDeleteFunc)(const char * localPath);
 typedef int (*SFRenameFunc)(const char * szOldName, const char * szNewName);
 typedef int (*SFDiskGetDrivesFunc)(char * szDrives, int nBufferLength);
 
-extern const char* getErrorName(int code);
-
 // External function declarations for the actual exported functions
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 extern int SFDiskSetDriverMode(int nDriverMode);
 extern int SFDiskGetCount();
 extern int SFDiskOpen(const char * szDrive, const char * szPwd);
@@ -158,5 +160,9 @@ extern int SFDiskGetDrives(char * szDrives, int nBufferLength);
 
 // Utility functions
 extern const char* getErrorName(int code);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif // SF_API_H
