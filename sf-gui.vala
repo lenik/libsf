@@ -250,23 +250,30 @@ public class SFStorageGUIModular : Gtk.Window {
         
         // Main content area
         loginfo("Creating main content area");
-        main_paned = new Paned(Orientation.VERTICAL);
-        main_paned.set_position(400);
+        main_paned = new Paned(Orientation.HORIZONTAL);
+        main_paned.set_position(250);
+        main_paned.set_hexpand(true);
+        main_paned.set_vexpand(true);
         
-        // Top part - directory tree
+        // Left part - directory tree
         loginfo("Creating storage tree component");
         storage_tree = new StorageTree();
         storage_tree.directory_selected.connect(on_directory_selected);
         storage_tree.directory_activated.connect(on_directory_activated);
-        main_paned.pack1(storage_tree, false, false);
+        main_paned.pack1(storage_tree, true, true);
         
-        // Bottom part - file list and preview
+        // Right part - file list and preview
         loginfo("Creating file list and preview area");
         content_paned = new Paned(Orientation.VERTICAL);
         content_paned.set_position(200);
+        content_paned.set_hexpand(true);
+        content_paned.set_vexpand(true);
         
         storage_file_list = new StorageFileList();
         storage_file_list.file_activated.connect(on_file_activated);
+        storage_file_list.directory_activated.connect(on_directory_activated_from_list);
+        storage_file_list.set_hexpand(true);
+        storage_file_list.set_vexpand(true);
         
         var preview_label = new Label("Preview");
         preview_label.set_halign(Align.START);
@@ -286,10 +293,10 @@ public class SFStorageGUIModular : Gtk.Window {
         preview_box.pack_start(preview_label, false, false, 0);
         preview_box.pack_start(scrolled_preview, true, true, 0);
         
-        content_paned.pack1(storage_file_list, false, false);
-        content_paned.pack2(preview_box, false, false);
+        content_paned.pack1(storage_file_list, true, true);
+        content_paned.pack2(preview_box, true, true);
         
-        main_paned.pack2(content_paned, false, false);
+        main_paned.pack2(content_paned, true, true);
         
         main_box.pack_start(main_paned, true, true, 0);
         
@@ -502,15 +509,17 @@ public class SFStorageGUIModular : Gtk.Window {
         status_label.set_text("Browsing: " + path);
 
         storage_file_list.clear();
+        // Don't clear the tree - maintain full tree structure
         var files = file_list.split("::");
         foreach (var file in files) {
             if (file.length > 2) {
                 var type = file.substring(0, 2);
                 var name = file.substring(2);
                 if (type == "/=") {
-                    storage_file_list.add_file(name, "dir", "", "", file);
+                    storage_file_list.add_file(name, "dir", "", "", path + name + "/");
+                    storage_tree.add_directory(name, path + name + "/"); // Add to directory tree
                 } else if (type == ">=") {
-                    storage_file_list.add_file(name, "file", "", "", file);
+                    storage_file_list.add_file(name, "file", "", "", path + name);
                 }
             }
         }

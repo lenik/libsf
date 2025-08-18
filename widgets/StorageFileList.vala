@@ -2,13 +2,16 @@ using Gtk;
 
 public class StorageFileList : Gtk.Box {
     public signal void file_activated(string path);
+    public signal void directory_activated(string path);
     public signal void file_context_menu(Gdk.EventButton event, string path);
     
     private TreeView tree_view;
+    private IconView icon_view;
     private Gtk.ListStore store;
     private ScrolledWindow scrolled;
     private CheckButton icon_view_check;
     private CheckButton detail_view_check;
+    private bool is_icon_view = false;
     
     public StorageFileList() {
         Object(orientation: Orientation.VERTICAL);
@@ -32,10 +35,24 @@ public class StorageFileList : Gtk.Box {
         // Scrolled window for file list
         scrolled = new ScrolledWindow(null, null);
         scrolled.set_policy(PolicyType.AUTOMATIC, PolicyType.AUTOMATIC);
+        scrolled.set_hexpand(true);
+        scrolled.set_vexpand(true);
         
         // Create store with columns: name, type, size, date, path
         store = new Gtk.ListStore(5, typeof(string), typeof(string), typeof(string), typeof(string), typeof(string));
+        
+        // Create tree view
         tree_view = new TreeView.with_model(store);
+        tree_view.set_hexpand(true);
+        tree_view.set_vexpand(true);
+        
+        // Create icon view
+        icon_view = new IconView.with_model(store);
+        icon_view.set_text_column(0);
+        icon_view.set_hexpand(true);
+        icon_view.set_vexpand(true);
+        icon_view.set_selection_mode(SelectionMode.SINGLE);
+        icon_view.item_activated.connect(on_icon_activated);
         
         // File list columns
         var name_column = new TreeViewColumn.with_attributes("Name", new CellRendererText(), "text", 0);
@@ -66,8 +83,10 @@ public class StorageFileList : Gtk.Box {
         
         scrolled.add(tree_view);
         
-        this.add(view_box);
-        this.add(scrolled);
+        this.pack_start(view_box, false, false, 0);
+        this.pack_start(scrolled, true, true, 0);
+        this.set_hexpand(true);
+        this.set_vexpand(true);
     }
     
     public void populate_list(string[] files) {
@@ -100,9 +119,17 @@ public class StorageFileList : Gtk.Box {
         TreeIter iter;
         if (store.get_iter(out iter, path)) {
             Value path_value;
+            Value type_value;
             store.get_value(iter, 4, out path_value); // path is column 4
+            store.get_value(iter, 1, out type_value); // type is column 1
             string file_path = path_value.get_string();
-            file_activated(file_path);
+            string item_type = type_value.get_string();
+
+            if (item_type == "dir") {
+                directory_activated(file_path);
+            } else {
+                file_activated(file_path);
+            }
         }
     }
     
@@ -124,11 +151,38 @@ public class StorageFileList : Gtk.Box {
     }
     
     private void on_view_mode_changed() {
-        // In a real implementation, this would switch between icon and detail view
-        if (icon_view_check.get_active()) {
-            stdout.printf("Switching to icon view\n");
-        } else if (detail_view_check.get_active()) {
-            stdout.printf("Switching to detail view\n");
+        if (icon_view_check.get_active() && !is_icon_view) {
+            // Switch to icon view
+            scrolled.remove(tree_view);
+            scrolled.add(icon_view);
+            is_icon_view = true;
+            detail_view_check.set_active(false);
+            scrolled.show_all();
+        } else if (detail_view_check.get_active() && is_icon_view) {
+            // Switch to detail view
+            scrolled.remove(icon_view);
+            scrolled.add(tree_view);
+            is_icon_view = false;
+            icon_view_check.set_active(false);
+            scrolled.show_all();
+        }
+    }
+    
+    private void on_icon_activated(TreePath path) {
+        TreeIter iter;
+        if (store.get_iter(out iter, path)) {
+            Value path_value;
+            Value type_value;
+            store.get_value(iter, 4, out path_value); // path is column 4
+            store.get_value(iter, 1, out type_value); // type is column 1
+            string file_path = path_value.get_string();
+            string item_type = type_value.get_string();
+
+            if (item_type == "dir") {
+                directory_activated(file_path);
+            } else {
+                file_activated(file_path);
+            }
         }
     }
     
