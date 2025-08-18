@@ -291,7 +291,7 @@ uint64_t getPartitionSize(const char* drive, int partition) {
 }
 
 // File operations with partition prefix
-int SFGetFileListLocal(const char* path, char* buf, unsigned int buf_size) {
+char *SFGetFileListLocal(const char* path, int *count, int *errorCode) {
     char path_buf[PATH_MAX];
     // Use the correct local buffer size when building the full path
     char* full_path = toRealPath(path_buf, sizeof(path_buf), path);
@@ -300,9 +300,47 @@ int SFGetFileListLocal(const char* path, char* buf, unsigned int buf_size) {
         DIR_HEAD, FILE_HEAD, HEAD_SEPARATOR, ITEM_SEPARATOR);
     SFSetFileListSeparators(DIR_HEAD, FILE_HEAD, HEAD_SEPARATOR, ITEM_SEPARATOR);
     
-    SFSetFileListSeparators(DIR_HEAD, FILE_HEAD, HEAD_SEPARATOR, ITEM_SEPARATOR);
+    loginfo_fmt("Getting file list for: %s", full_path);
+    char buf[4096];
+    int cc = SFGetFileList(full_path, buf, sizeof(buf));
+    if (cc <= 0) {
+        if (errorCode)
+            *errorCode = SFGetLastError();
+        return NULL;
+    }
 
-    return SFGetFileList(full_path, buf, buf_size);
+    char *file_list;
+    if (cc < sizeof(buf)) {
+        buf[cc] = '\0'; // Ensure null termination
+        file_list = strdup(buf);
+    } else {
+        file_list = malloc(cc);
+        cc = SFGetFileList(full_path, file_list, cc);
+        if (cc <= 0) {
+            if (errorCode)
+                *errorCode = SFGetLastError();
+            free(file_list);
+            return NULL;
+        }
+    }
+
+    if (count) {
+        // file_list content: <item> <sepStr> <item> ...
+        // sepStr is not delimit char set, but a char-sequence used as item separator
+        char *pos = file_list;
+        int n = 0;
+        while (*pos) {
+            n++;
+            const char *next = strstr(pos, ITEM_SEPARATOR);
+            if (next) {
+                pos = next + ITEM_SEPARATOR_LEN;
+            } else {
+                break;
+            }
+        }
+        *count = n;
+    }
+    return file_list;
 }
 
 int SFDeleteLocal(const char* localPath) {

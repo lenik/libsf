@@ -115,6 +115,28 @@ public class DeviceBar : Gtk.Box {
         }
     }
     
+    public void select_drive(string drive) {
+        for (int i = 0; i < drive_combo.get_model().iter_n_children(null); i++) {
+            drive_combo.set_active(i);
+            if (drive_combo.get_active_text() == drive) {
+                return;
+            }
+        }
+    }
+
+    public void select_partition(int partition) {
+        for (int i = 0; i < partition_combo.get_model().iter_n_children(null); i++) {
+            partition_combo.set_active(i);
+            if (int.parse(partition_combo.get_active_text()) == partition) {
+                return;
+            }
+        }
+    }
+
+    public void set_password(string password) {
+        password_entry.set_text(password);
+    }
+    
     public void update_connection_state(bool is_connected) {
         connected = is_connected;
         connect_button.sensitive = !is_connected;

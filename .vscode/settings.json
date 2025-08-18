@@ -21,6 +21,8 @@
         "sf-base.h": "c",
         "limits.h": "c",
         "stdarg.h": "c",
-        "stdio.h": "c"
+        "stdio.h": "c",
+        "functional": "c",
+        "chrono": "c"
     }
 }

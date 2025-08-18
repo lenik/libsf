@@ -19,7 +19,7 @@ static int long_format = 0; // -l option
 // Function prototypes
 static void print_usage(const char* program_name);
 static void print_file_long(const char *dir, const char* filename, int is_dir);
-static void print_file_list(const char *dir, char* file_list);
+static void print_file_list(const char *dir, char* file_list, int count);
 static int list_directory(const char* path);
 
 static void print_usage(const char* program_name) {
@@ -108,17 +108,17 @@ int main(int argc, char *argv[]) {
 }
 
 static int list_directory(const char* path) {
-    char file_list[BUFFER_SIZE];
-    int result = SFGetFileListLocal(path, file_list, sizeof(file_list));
+    int error = 0, count = 0;
+    char *file_list = SFGetFileListLocal(path, &count, &error);
     
-    if (result <= 0) {
+    if (file_list == 0) {
         fprintf(stderr, "Failed to get file list for %s (error code: %d, %s)\n", 
-                path, result, getErrorName(result));
+                path, error, getErrorName(error));
         return -1;
     }
     
-    print_file_list(path, file_list);
-    
+    print_file_list(path, file_list, count);
+    free(file_list);
     return 0;
 }
 
@@ -160,7 +160,7 @@ static void print_file_long(const char *dir, const char* filename, int is_dir) {
 }
 
 // Function to print file list in normal format
-static void print_file_list(const char *dir, char* file_list) {
+static void print_file_list(const char *dir, char* file_list, int count) {
     char* current_pos = file_list;
     char name[256];
     

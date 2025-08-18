@@ -7,7 +7,7 @@ public class StorageOutputStream : OutputStream {
     
     // External C function declarations from sf-api.h
     [CCode (cname = "SFWriteFile", cheader_filename = "sf-api.h")]
-    extern static int SFWriteFile(string localPath, uint8[] buffer, uint length);
+    extern static int SFWriteFile(string localPath, uint8[] buffer);
     
     public StorageOutputStream(string path) {
         Object();

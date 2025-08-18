@@ -112,25 +112,26 @@ static int tree_directory(const char* path, const char* prefix, int depth, int i
         return 0;
     }
     
-    char file_list[BUFFER_SIZE];
-    int result = SFGetFileListLocal(path, file_list, sizeof(file_list));
+    int error = 0, count = 0;
+    char *file_list = SFGetFileListLocal(path, &count, &error);
     
-    if (result <= 0) {
+    if (file_list == NULL) {
         fprintf(stderr, "Failed to get file list for %s (error code: %d, %s)\n", 
-                path, result, getErrorName(result));
+                path, error, getErrorName(error));
         return -1;
     }
     
     // Parse the file list
     char* current_pos = file_list;
-    char** entries = malloc(sizeof(char*) * 1000); // Max 1000 entries
-    int* is_dir = malloc(sizeof(int) * 1000);
+    char** entries = malloc(sizeof(char*) * count);
+    int* is_dir = malloc(sizeof(int) * count);
     int entry_count = 0;
     
     if (!entries || !is_dir) {
         fprintf(stderr, "Memory allocation failed\n");
-        free(entries);
-        free(is_dir);
+        if (entries) free(entries);
+        if (is_dir) free(is_dir);
+        free(file_list);
         return -1;
     }
     
@@ -221,6 +222,7 @@ static int tree_directory(const char* path, const char* prefix, int depth, int i
     
     free(entries);
     free(is_dir);
+    free(file_list);
     
     return 0;
 }

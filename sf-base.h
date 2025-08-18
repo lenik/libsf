@@ -65,7 +65,7 @@ extern "C"
     int getPartitionCount(const char* drive);
 
     // File operations with partition prefix
-    int SFGetFileListLocal(const char* path, char* buf, unsigned int buf_size);
+    char *SFGetFileListLocal(const char* path, int *count, int *errorCode);
     int SFDeleteLocal(const char* localPath);
     int SFRenameLocal(const char* szOldName, const char* szNewName);
     uint32_t SFGetAttrExLocal(const char* localPath);

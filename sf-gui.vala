@@ -1,3 +1,4 @@
+using GLib;
 using Gtk;
 
 // External C function declarations from logging.h
@@ -64,16 +65,16 @@ extern static void setPartition(int partition);
 extern static void setPassword(string password);
 
 [CCode (cname = "getCurrentDrive", cheader_filename = "sf-base.h")]
-extern static string getCurrentDrive();
+extern static unowned string getCurrentDrive();
 
 [CCode (cname = "getCurrentPartition", cheader_filename = "sf-base.h")]
 extern static int getCurrentPartition();
 
 [CCode (cname = "getCurrentPassword", cheader_filename = "sf-base.h")]
-extern static string getCurrentPassword();
+extern static unowned string getCurrentPassword();
 
 [CCode (cname = "SFGetFileListLocal", cheader_filename = "sf-base.h")]
-extern static int SFGetFileListLocal(string path, string szList, uint i_len);
+extern static string SFGetFileListLocal(string path, out int count, out int error);
 
 [CCode (cname = "SFDeleteLocal", cheader_filename = "sf-base.h")]
 extern static int SFDeleteLocal(string localPath);
@@ -120,13 +121,25 @@ extern static uint SFGetAttrEx(string localPath);
 extern static int SFFormat(string szRootDir);
 
 [CCode (cname = "SFDiskGetDrives", cheader_filename = "sf-api.h")]
-extern static int SFDiskGetDrives(string szDrives, int nBufferLength);
+extern static int SFDiskGetDrives(uint8[] szDrives);
 
 [CCode (cname = "SFDelete", cheader_filename = "sf-api.h")]
 extern static int SFDelete(string localPath);
 
 [CCode (cname = "SFRename", cheader_filename = "sf-api.h")]
 extern static int SFRename(string szOldName, string szNewName);
+
+[CCode (cname = "DIR_HEAD", cheader_filename = "sf-base.h")]
+extern static string DIR_HEAD;
+
+[CCode (cname = "FILE_HEAD", cheader_filename = "sf-base.h")]
+extern static string FILE_HEAD;
+
+[CCode (cname = "HEAD_SEPARATOR", cheader_filename = "sf-base.h")]
+extern static string HEAD_SEPARATOR;
+
+[CCode (cname = "ITEM_SEPARATOR", cheader_filename = "sf-base.h")]
+extern static string ITEM_SEPARATOR;
 
 public class SFStorageGUIModular : Gtk.Window {
     // UI Components
@@ -158,12 +171,44 @@ public class SFStorageGUIModular : Gtk.Window {
         loginfo("Setting up UI components");
         // Create UI
         setup_ui();
+
+        // Set driver mode
+        int result = SFDiskSetDriverMode(DRIVER_USB_SCSI);
+        loginfo_fmt("Set driver mode result: %d", result);
+
+        bool loaded = true;
+        loaded = loadDefaults();
+        if (! loaded) {
+            logerror("error load defaults, quit");
+            Process.exit(1);
+        } else {
+            //  set default password
+            string password = getCurrentPassword();
+            loginfo_fmt("password: \"%s\"", password);
+            device_bar.set_password(password);
+        }
         
         loginfo("Populating available drives");
-        // Populate drives on startup
+        //  Populate drives on startup
         populate_drives();
         
         loginfo("SF Storage GUI initialized successfully");
+
+        auto_connect();
+    }
+    
+    private void auto_connect() {
+        loginfo("Attempting to auto-connect");
+        string drive = getCurrentDrive();
+        int partition = getCurrentPartition();
+        string password = getCurrentPassword();
+        
+        if (drive != null && drive != "") {
+            loginfo_fmt("Auto-connecting to drive: %s, partition: %d", drive, partition);
+            on_connect_clicked(drive, password, partition);
+        } else {
+            logwarn("Auto-connect failed: No default drive found");
+        }
     }
     
     private void setup_ui() {
@@ -263,9 +308,6 @@ public class SFStorageGUIModular : Gtk.Window {
     
     private void populate_drives() {
         loginfo("Populating drive list");
-        // Set driver mode
-        int result = SFDiskSetDriverMode(DRIVER_USB_SCSI);
-        loginfo_fmt("Set driver mode result: %d", result);
         
         // Get drive count
         int count = SFDiskGetCount();
@@ -279,8 +321,8 @@ public class SFStorageGUIModular : Gtk.Window {
         }
         
         // Get drive list
-        string drives_str = string.nfill(128, '\0');
-        int len = SFDiskGetDrives(drives_str, 128);
+        uint8[] drives_buffer = new uint8[256];
+        int len = SFDiskGetDrives(drives_buffer);
         loginfo_fmt("Drive list length: %d", len);
         
         if (len <= 0) {
@@ -291,7 +333,7 @@ public class SFStorageGUIModular : Gtk.Window {
         }
         
         // Process drive list
-        drives_str = drives_str.substring(0, len);
+        string drives_str = (string) drives_buffer;
         loginfo_fmt("Raw drive list: '%s'", drives_str);
         
         string[] drives = drives_str.split(":");
@@ -302,6 +344,9 @@ public class SFStorageGUIModular : Gtk.Window {
         
         // If we have drives, populate partitions for the first drive
         if (drives.length > 0 && drives[0] != "") {
+            // select first drive
+            device_bar.select_drive(drives[0]);
+
             populate_partitions(drives[0]);
         }
     }
@@ -319,6 +364,9 @@ public class SFStorageGUIModular : Gtk.Window {
                 available_partitions[i] = partitions[i];
             }
             device_bar.populate_partitions(available_partitions);
+
+            // select first partition
+            device_bar.select_partition(available_partitions[0]);
         } else {
             device_bar.populate_partitions(new int[] {});
         }
@@ -335,10 +383,10 @@ public class SFStorageGUIModular : Gtk.Window {
         
         // Connect to the drive using base functions
         loginfo("Connecting to selected drive and partition");
-        if (!SFStart()) {
-            logerror_fmt("Failed to connect to drive %s partition %d", drive, partition);
+        if (SFDiskOpen(drive, password) != 0) {
+            logerror_fmt("Failed to open drive %s", drive);
             var dialog = new MessageDialog(this, DialogFlags.MODAL, MessageType.ERROR,
-                                         ButtonsType.OK, "Failed to connect to drive %s partition %d", drive, partition);
+                                         ButtonsType.OK, "Failed to connect to drive %s", drive);
             dialog.run();
             dialog.destroy();
             return;
@@ -364,10 +412,8 @@ public class SFStorageGUIModular : Gtk.Window {
         loginfo("Disconnect button clicked");
         if (connected) {
             loginfo("Closing drive connection");
-            SFStop();
+            SFDiskClose();
             connected = false;
-            current_drive = "";
-            current_partition = 0;
             device_bar.update_connection_state(false);
             status_label.set_text("Disconnected");
             loginfo("Drive disconnected successfully");
@@ -442,17 +488,31 @@ public class SFStorageGUIModular : Gtk.Window {
         }
         
         // Use the partition-aware file list function
-        string file_list = string.nfill(4096, '\0');
-        int result = SFGetFileListLocal(path, file_list, 4096);
+        int count = 0;
+        int error = 0;
+        string file_list = SFGetFileListLocal(path, out count, out error);
         
-        if (result > 0) {
-            file_list = file_list.substring(0, result);
-            loginfo_fmt("File list result: %s", file_list);
-            // TODO: Parse and display the file list
-            status_label.set_text("Browsing: " + path);
-        } else {
-            logerror_fmt("Failed to get file list for path %s: %d", path, result);
+        if (file_list == null) {
+            logerror_fmt("Failed to get file list for path %s: %d", path, error);
             status_label.set_text("Error getting file list");
+            return;
+        }
+    
+        loginfo_fmt("File list result: %s", file_list);
+        status_label.set_text("Browsing: " + path);
+
+        storage_file_list.clear();
+        var files = file_list.split("::");
+        foreach (var file in files) {
+            if (file.length > 2) {
+                var type = file.substring(0, 2);
+                var name = file.substring(2);
+                if (type == "/=") {
+                    storage_file_list.add_file(name, "dir", "", "", file);
+                } else if (type == ">=") {
+                    storage_file_list.add_file(name, "file", "", "", file);
+                }
+            }
         }
     }
     
@@ -516,6 +576,8 @@ public class SFStorageGUIModular : Gtk.Window {
         
         // Create and show the main window
         var app = new SFStorageGUIModular();
+        //  return 0;
+
         app.show_all();
         
         // Start the GTK main loop
