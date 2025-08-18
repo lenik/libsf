@@ -295,6 +295,10 @@ int SFGetFileListLocal(const char* path, char* buf, unsigned int buf_size) {
     char path_buf[PATH_MAX];
     // Use the correct local buffer size when building the full path
     char* full_path = toRealPath(path_buf, sizeof(path_buf), path);
+
+    loginfo_fmt("Set separators: dir=%s, file=%s, head=%s, item=%s", 
+        DIR_HEAD, FILE_HEAD, HEAD_SEPARATOR, ITEM_SEPARATOR);
+    SFSetFileListSeparators(DIR_HEAD, FILE_HEAD, HEAD_SEPARATOR, ITEM_SEPARATOR);
     
     SFSetFileListSeparators(DIR_HEAD, FILE_HEAD, HEAD_SEPARATOR, ITEM_SEPARATOR);
 
@@ -332,42 +336,6 @@ int64_t SFGetSizeLocal(const char* localPath) {
     size = SFGetSize(fd);
     SFClose(fd);
     return size;
-}
-
-int SFNewDirLocal(const char* path) {
-    char buf[PATH_MAX];
-    toRealPath(buf, sizeof(buf), path);
-    return SFNewDir(buf);
-}
-
-int SFRemoveDirLocal(const char* path) {
-    char buf[PATH_MAX];
-    toRealPath(buf, sizeof(buf), path);
-    return SFRemoveDir(buf);
-}
-
-int SFCreateLocal(const char* filename) {
-    char buf[PATH_MAX];
-    toRealPath(buf, sizeof(buf), filename);
-    return SFCreate(buf);
-}
-
-int SFOpenLocal(const char* filename) {
-    char buf[PATH_MAX];
-    toRealPath(buf, sizeof(buf), filename);
-    return SFOpen(buf);
-}
-
-int SFOpenReadOnlyLocal(const char* filename) {
-    char buf[PATH_MAX];
-    toRealPath(buf, sizeof(buf), filename);
-    return SFOpenReadOnly(buf);
-}
-
-int SFFormatLocal(const char* rootDir) {
-    char buf[PATH_MAX];
-    toRealPath(buf, sizeof(buf), rootDir);
-    return SFFormat(buf);
 }
 
 // Error handling
