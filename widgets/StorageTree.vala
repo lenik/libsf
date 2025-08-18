@@ -145,6 +145,16 @@ public class StorageTree : Gtk.Box {
         }
     }
     
+    public void navigate_to_directory(string path) {
+        TreeIter iter;
+        if (find_directory_iter(path, out iter)) {
+            var tree_path = store.get_path(iter);
+            tree_view.expand_to_path(tree_path);
+            tree_view.get_selection().select_iter(iter);
+            tree_view.scroll_to_cell(tree_path, null, false, 0.0f, 0.0f);
+        }
+    }
+    
     public Gtk.TreeStore get_model() {
         return store;
     }

@@ -95,7 +95,7 @@ bool loadDefaultDrive() {
     }
     
     // Get drive list
-    char drives[128]; // Assuming max 32 drives with max 4 chars each
+    char drives[256]; // Increased buffer size
     int result = SFDiskGetDrives(drives, sizeof(drives));
     
     // Check if drive list is empty
@@ -104,7 +104,10 @@ bool loadDefaultDrive() {
         return false;
     }
     
-    // Null terminate the drive list string
+    // Ensure null termination within bounds
+    if (result >= sizeof(drives)) {
+        result = sizeof(drives) - 1;
+    }
     drives[result] = '\0';
     
     // Copy the first drive
@@ -391,4 +394,34 @@ bool checkError(int error_code, const char* operation) {
         return false;
     }
     return true;
+}
+
+char *SFReadFileHeader(const char* localPath, int bytes) {
+    char buf[PATH_MAX];
+    char* full_path = toRealPath(buf, sizeof(buf), localPath);
+    
+    int fd = SFOpenReadOnly(full_path);
+    if (fd == -1) {
+        logwarn_fmt("Failed to open file for reading: %s", full_path);
+        return NULL;
+    }
+    
+    char* buffer = malloc(bytes + 1);
+    if (!buffer) {
+        SFClose(fd);
+        logerror("Failed to allocate memory for file header");
+        return NULL;
+    }
+    
+    int bytes_read = SFRead(fd, (uint8_t*)buffer, bytes);
+    SFClose(fd);
+    
+    if (bytes_read < 0) {
+        free(buffer);
+        logwarn_fmt("Failed to read file header: %s", full_path);
+        return NULL;
+    }
+    
+    buffer[bytes_read] = '\0'; // Null terminate
+    return buffer;
 }

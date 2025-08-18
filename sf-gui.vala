@@ -23,6 +23,9 @@ extern static void logerror(string message);
 [CCode (cname = "logerror_fmt", cheader_filename = "logging.h")]
 extern static void logerror_fmt(string format, ...);
 
+[CCode (cname = "logwarn_fmt", cheader_filename = "logging.h")]
+extern static void logwarn_fmt(string format, ...);
+
 [CCode (cname = "set_loglevel", cheader_filename = "logging.h")]
 extern static void set_loglevel(int value);
 
@@ -32,6 +35,9 @@ extern static int get_loglevel();
 // External C function declarations from sf-base.h
 [CCode (cname = "loadDefaultPassword", cheader_filename = "sf-base.h")]
 extern static bool loadDefaultPassword();
+
+[CCode (cname = "SFReadFileHeader", cheader_filename = "sf-base.h")]
+extern static string SFReadFileHeader(string path, int bytes);
 
 [CCode (cname = "loadDefaultDrive", cheader_filename = "sf-base.h")]
 extern static bool loadDefaultDrive();
@@ -470,14 +476,68 @@ public class SFStorageGUIModular : Gtk.Window {
     private void on_directory_activated_from_list(string path) {
         loginfo_fmt("Directory activated from list: %s", path);
         current_path = path;
+        // Auto-navigate the directory tree to this path
+        storage_tree.navigate_to_directory(path);
         refresh_file_list(path);
     }
     
     private void on_file_activated(string path) {
         loginfo_fmt("File activated: %s", path);
-        // For now, just display the file path in the preview area
-        var buffer = output_text.get_buffer();
-        buffer.set_text("Activated file: " + path, -1);
+        
+        // Check if it's a text file by reading header
+        if (is_text_file(path)) {
+            display_text_file_preview(path);
+        } else {
+            var buffer = output_text.get_buffer();
+            buffer.set_text("Binary file: " + path + "\n\nPreview not available for binary files.", -1);
+        }
+    }
+    
+    private bool is_text_file(string path) {
+        if (!connected) {
+            return false;
+        }
+        
+        try {
+            // Read first 100 bytes to detect if file is text
+            string header = SFReadFileHeader(path, 100);
+            if (header == null || header == "") {
+                return false;
+            }
+            
+            // Check for binary characters (null bytes, control chars except tab/newline)
+            for (int i = 0; i < header.length; i++) {
+                char c = header[i];
+                if (c == 0 || (c < 32 && c != 9 && c != 10 && c != 13)) {
+                    return false;
+                }
+            }
+            return true;
+        } catch (Error e) {
+            logwarn_fmt("Error reading file header for %s: %s", path, e.message);
+            return false;
+        }
+    }
+    
+    private void display_text_file_preview(string path) {
+        if (!connected) {
+            return;
+        }
+        
+        try {
+            // Read first 4KB for preview
+            string content = SFReadFileHeader(path, 4096);
+            if (content != null && content != "") {
+                var buffer = output_text.get_buffer();
+                buffer.set_text("File: " + path + "\n\n" + content, -1);
+            } else {
+                var buffer = output_text.get_buffer();
+                buffer.set_text("File: " + path + "\n\nEmpty file or read error.", -1);
+            }
+        } catch (Error e) {
+            var buffer = output_text.get_buffer();
+            buffer.set_text("File: " + path + "\n\nError reading file: " + e.message, -1);
+        }
     }
     
     private void on_log_toggle_clicked() {
@@ -518,11 +578,15 @@ public class SFStorageGUIModular : Gtk.Window {
                 if (type == "/=") {
                     storage_file_list.add_file(name, "dir", "", "", path + name + "/");
                     storage_tree.add_directory(name, path + name + "/"); // Add to directory tree
+                    directory_count++;
                 } else if (type == ">=") {
                     storage_file_list.add_file(name, "file", "", "", path + name);
                 }
             }
         }
+        
+        // Update directory count display
+        dir_count_label.set_markup("<b>" + directory_count.to_string() + "</b>");
     }
     
     private void print_usage(string program_name) {

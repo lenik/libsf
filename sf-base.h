@@ -70,6 +70,7 @@ extern "C"
     int SFRenameLocal(const char* szOldName, const char* szNewName);
     uint32_t SFGetAttrExLocal(const char* localPath);
     int64_t SFGetSizeLocal(const char* localPath);
+    char *SFReadFileHeader(const char* localPath, int bytes);
     int SFNewDirLocal(const char* path);
     int SFRemoveDirLocal(const char* path);
     int SFCreateLocal(const char* filename);

@@ -1,4 +1,5 @@
 using Gtk;
+using Gdk;
 
 public class StorageFileList : Gtk.Box {
     public signal void file_activated(string path);
@@ -13,9 +14,14 @@ public class StorageFileList : Gtk.Box {
     private CheckButton detail_view_check;
     private bool is_icon_view = false;
     
+    // Icon theme for file types
+    private IconTheme icon_theme;
+    
     public StorageFileList() {
         Object(orientation: Orientation.VERTICAL);
+        icon_theme = IconTheme.get_default();
         setup_ui();
+        setup_drag_drop();
     }
     
     private void setup_ui() {
@@ -38,8 +44,8 @@ public class StorageFileList : Gtk.Box {
         scrolled.set_hexpand(true);
         scrolled.set_vexpand(true);
         
-        // Create store with columns: name, type, size, date, path
-        store = new Gtk.ListStore(5, typeof(string), typeof(string), typeof(string), typeof(string), typeof(string));
+        // Create store with columns: name, type, size, date, path, icon
+        store = new Gtk.ListStore(6, typeof(string), typeof(string), typeof(string), typeof(string), typeof(string), typeof(Pixbuf));
         
         // Create tree view
         tree_view = new TreeView.with_model(store);
@@ -49,13 +55,22 @@ public class StorageFileList : Gtk.Box {
         // Create icon view
         icon_view = new IconView.with_model(store);
         icon_view.set_text_column(0);
+        icon_view.set_pixbuf_column(5);
         icon_view.set_hexpand(true);
         icon_view.set_vexpand(true);
         icon_view.set_selection_mode(SelectionMode.SINGLE);
         icon_view.item_activated.connect(on_icon_activated);
         
-        // File list columns
-        var name_column = new TreeViewColumn.with_attributes("Name", new CellRendererText(), "text", 0);
+        // File list columns with icons
+        var name_column = new TreeViewColumn();
+        name_column.set_title("Name");
+        var icon_renderer = new CellRendererPixbuf();
+        var text_renderer = new CellRendererText();
+        name_column.pack_start(icon_renderer, false);
+        name_column.pack_start(text_renderer, true);
+        name_column.add_attribute(icon_renderer, "pixbuf", 5);
+        name_column.add_attribute(text_renderer, "text", 0);
+        
         var type_column = new TreeViewColumn.with_attributes("Type", new CellRendererText(), "text", 1);
         var size_column = new TreeViewColumn.with_attributes("Size", new CellRendererText(), "text", 2);
         var date_column = new TreeViewColumn.with_attributes("Date", new CellRendererText(), "text", 3);
@@ -99,7 +114,8 @@ public class StorageFileList : Gtk.Box {
                 if (parts.length >= 5) {
                     TreeIter iter;
                     store.append(out iter);
-                    store.set(iter, 0, parts[0], 1, parts[1], 2, parts[2], 3, parts[3], 4, parts[4]);
+                    Pixbuf icon = get_file_icon(parts[0], parts[1]);
+                    store.set(iter, 0, parts[0], 1, parts[1], 2, parts[2], 3, parts[3], 4, parts[4], 5, icon);
                 }
             }
         }
@@ -108,7 +124,8 @@ public class StorageFileList : Gtk.Box {
     public void add_file(string name, string type, string size, string date, string path) {
         TreeIter iter;
         store.append(out iter);
-        store.set(iter, 0, name, 1, type, 2, size, 3, date, 4, path);
+        Pixbuf icon = get_file_icon(name, type);
+        store.set(iter, 0, name, 1, type, 2, size, 3, date, 4, path, 5, icon);
     }
     
     public void clear() {
@@ -213,6 +230,151 @@ public class StorageFileList : Gtk.Box {
         model.get_value(a, 3, out val_a);
         model.get_value(b, 3, out val_b);
         return val_a.get_string().ascii_casecmp(val_b.get_string());
+    }
+    
+    private Pixbuf get_file_icon(string name, string type) {
+        try {
+            if (type == "dir") {
+                return icon_theme.load_icon("folder", 16, IconLookupFlags.USE_BUILTIN);
+            }
+            
+            string extension = "";
+            int dot_pos = name.last_index_of(".");
+            if (dot_pos > 0) {
+                extension = name.substring(dot_pos + 1).down();
+            }
+            
+            string icon_name = "text-x-generic"; // Default text file icon
+            
+            switch (extension) {
+                case "txt":
+                case "md":
+                case "readme":
+                    icon_name = "text-x-generic";
+                    break;
+                case "jpg":
+                case "jpeg":
+                case "png":
+                case "gif":
+                case "bmp":
+                case "svg":
+                    icon_name = "image-x-generic";
+                    break;
+                case "mp3":
+                case "wav":
+                case "ogg":
+                case "flac":
+                    icon_name = "audio-x-generic";
+                    break;
+                case "mp4":
+                case "avi":
+                case "mkv":
+                case "mov":
+                    icon_name = "video-x-generic";
+                    break;
+                case "pdf":
+                    icon_name = "application-pdf";
+                    break;
+                case "zip":
+                case "tar":
+                case "gz":
+                case "rar":
+                    icon_name = "package-x-generic";
+                    break;
+                case "exe":
+                case "bin":
+                    icon_name = "application-x-executable";
+                    break;
+                default:
+                    icon_name = "text-x-generic";
+                    break;
+            }
+            
+            return icon_theme.load_icon(icon_name, 16, IconLookupFlags.USE_BUILTIN);
+        } catch (Error e) {
+            // Fallback to generic file icon
+            try {
+                return icon_theme.load_icon("text-x-generic", 16, IconLookupFlags.USE_BUILTIN);
+            } catch (Error e2) {
+                return new Pixbuf(Colorspace.RGB, true, 8, 16, 16);
+            }
+        }
+    }
+    
+    private void setup_drag_drop() {
+        // Set up drag source for files
+        Gtk.drag_source_set(tree_view, Gdk.ModifierType.BUTTON1_MASK, 
+                           new TargetEntry[] {
+                               {"text/uri-list", 0, 0}
+                           }, Gdk.DragAction.COPY);
+        
+        tree_view.drag_data_get.connect(on_drag_data_get);
+        
+        // Set up drop target for files
+        Gtk.drag_dest_set(tree_view, DestDefaults.ALL,
+                         new TargetEntry[] {
+                             {"text/uri-list", 0, 0}
+                         }, Gdk.DragAction.COPY);
+        
+        tree_view.drag_data_received.connect(on_drag_data_received);
+        
+        // Same for icon view
+        Gtk.drag_source_set(icon_view, Gdk.ModifierType.BUTTON1_MASK, 
+                           new TargetEntry[] {
+                               {"text/uri-list", 0, 0}
+                           }, Gdk.DragAction.COPY);
+        
+        icon_view.drag_data_get.connect(on_drag_data_get_icon);
+        
+        Gtk.drag_dest_set(icon_view, DestDefaults.ALL,
+                         new TargetEntry[] {
+                             {"text/uri-list", 0, 0}
+                         }, Gdk.DragAction.COPY);
+        
+        icon_view.drag_data_received.connect(on_drag_data_received_icon);
+    }
+    
+    private void on_drag_data_get(Widget widget, DragContext context, SelectionData selection_data, uint info, uint time) {
+        TreeIter iter;
+        TreeModel model;
+        
+        if (tree_view.get_selection().get_selected(out model, out iter)) {
+            Value path_value;
+            model.get_value(iter, 4, out path_value);
+            string file_path = path_value.get_string();
+            selection_data.set_uris(new string[] {"file://" + file_path});
+        }
+    }
+    
+    private void on_drag_data_get_icon(Widget widget, DragContext context, SelectionData selection_data, uint info, uint time) {
+        var selected_items = icon_view.get_selected_items();
+        if (selected_items.length() > 0) {
+            TreeIter iter;
+            if (store.get_iter(out iter, selected_items.nth_data(0))) {
+                Value path_value;
+                store.get_value(iter, 4, out path_value);
+                string file_path = path_value.get_string();
+                selection_data.set_uris(new string[] {"file://" + file_path});
+            }
+        }
+    }
+    
+    private void on_drag_data_received(Widget widget, DragContext context, int x, int y, SelectionData selection_data, uint info, uint time) {
+        string[] uris = selection_data.get_uris();
+        if (uris.length > 0) {
+            foreach (string uri in uris) {
+                if (uri.has_prefix("file://")) {
+                    string local_path = uri.substring(7);
+                    // Signal that a file was dropped for copying
+                    stdout.printf("File dropped for copy: %s\n", local_path);
+                }
+            }
+        }
+        Gtk.drag_finish(context, true, false, time);
+    }
+    
+    private void on_drag_data_received_icon(Widget widget, DragContext context, int x, int y, SelectionData selection_data, uint info, uint time) {
+        on_drag_data_received(widget, context, x, y, selection_data, info, time);
     }
     
     public Gtk.ListStore get_model() {
