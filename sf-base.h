@@ -61,7 +61,7 @@ extern "C"
     // Drive and partition management
     int getAvailablePartitions(const char* drive, int* partitions, int max_partitions);
     bool isValidPartition(const char* drive, int partition);
-    uint64_t getPartitionSize(const char* drive, int partition);
+    uint64_t getPartitionSize(const char* drive, int type, int partition);
     int getPartitionCount(const char* drive);
 
     // File operations with partition prefix
@@ -77,6 +77,14 @@ extern "C"
     int SFOpenLocal(const char* filename);
     int SFOpenReadOnlyLocal(const char* filename);
     int SFFormatLocal(const char* rootDir);
+    
+    int SFNewDirLocal(const char* localPath);
+    int SFRemoveDirLocal(const char* localPath);
+
+    int SFCreateLocal(const char* localPath);
+    int SFOpenLocal(const char* localPath);
+    int SFOpenReadOnlyLocal(const char* localPath);
+    int SFOpenWLocal(const uint16_t* localPath);
     
     // Error handling
     void printError(const char* operation, int error_code);

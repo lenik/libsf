@@ -28,6 +28,7 @@ struct sf_file_handle {
     char path[512];
     int flags;
     size_t offset;
+    int fd;  // SF file descriptor
 };
 
 // Directory handle structure
@@ -55,6 +56,10 @@ int sf_fs_mkdir(const char *path, mode_t mode);
 int sf_fs_rename(const char *from, const char *to);
 int sf_fs_truncate(const char *path, off_t size);
 int sf_fs_utimens(const char *path, const struct timespec ts[2]);
+int sf_fs_statfs(const char *path, struct statvfs *stbuf);
+int sf_fs_create(const char *path, mode_t mode, struct fuse_file_info *fi);
+int sf_fs_mknod(const char *path, mode_t mode, dev_t rdev);
+int sf_fs_flush(const char *path, struct fuse_file_info *fi);
 
 #ifdef __cplusplus
 }

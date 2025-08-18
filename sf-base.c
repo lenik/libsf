@@ -278,7 +278,7 @@ bool isValidPartition(const char* drive, int partition) {
     return list.m_List[partition].m_Size != 0;
 }
 
-uint64_t getPartitionSize(const char* drive, int partition) {
+uint64_t getPartitionSize(const char* drive, int type, int partition) {
     struct TFSLUNInfoList list;
     int err = SFDiskGetLUNInfoList(drive, &list);
     if (err != 0) {
@@ -290,7 +290,33 @@ uint64_t getPartitionSize(const char* drive, int partition) {
         return 0;
     }
 
-    return list.m_List[partition].m_Size;
+    int real_partition = -1;
+    int type_index = -1;
+    for (int i = 0; i < list_size; i++) {
+        if (list.m_List[i].m_Type == type)
+            type_index++;
+        if (type_index == partition) {
+            real_partition = i;
+            break;
+        }
+    }
+    if (real_partition == -1) {
+        return 0;
+    }
+    
+    struct TFSLUNInfo *info = & list.m_List[real_partition];
+    
+    // fprintf(stderr, "drive = %s\n", drive);
+    // fprintf(stderr, "partition = %d\n", partition);
+    // fprintf(stderr, "DevLUN = %d\n", info->m_DevLUN);
+    // fprintf(stderr, "SysLUN = %d\n", info->m_SysLUN);
+    // fprintf(stderr, "Type = %d\n", info->m_Type);
+    // fprintf(stderr, "Path = %s\n", info->m_Path);
+    // fprintf(stderr, "PermReadOnly = %d\n", info->m_PermReadOnly);
+    // fprintf(stderr, "TempReadOnly = %d\n", info->m_TempReadOnly);
+    // fprintf(stderr, "Size = %llu\n", info->m_Size);
+    // fprintf(stderr, "BuiltInSize = %llu\n", info->m_BuiltInSize);
+    return info->m_Size;
 }
 
 // File operations with partition prefix
@@ -424,4 +450,40 @@ char *SFReadFileHeader(const char* localPath, int bytes) {
     
     buffer[bytes_read] = '\0'; // Null terminate
     return buffer;
+}
+
+int SFNewDirLocal(const char* localPath) {
+    char buf[PATH_MAX];
+    char* full_path = toRealPath(buf, sizeof(buf), localPath);
+    return SFNewDir(full_path);
+}
+
+int SFRemoveDirLocal(const char* localPath) {
+    char buf[PATH_MAX];
+    char* full_path = toRealPath(buf, sizeof(buf), localPath);
+    return SFRemoveDir(full_path);
+}
+
+int SFCreateLocal(const char* localPath) {
+    char buf[PATH_MAX];
+    char* full_path = toRealPath(buf, sizeof(buf), localPath);
+    return SFCreate(full_path);
+}
+
+int SFOpenLocal(const char* localPath) {
+    char buf[PATH_MAX];
+    char* full_path = toRealPath(buf, sizeof(buf), localPath);
+    return SFOpen(full_path);
+}
+
+int SFOpenReadOnlyLocal(const char* localPath) {
+    char buf[PATH_MAX];
+    char* full_path = toRealPath(buf, sizeof(buf), localPath);
+    return SFOpenReadOnly(full_path);
+}
+
+int SFOpenWLocal(const uint16_t* localPath) {
+    // Note: This function would need proper wide char to real path conversion
+    // For now, we'll implement a basic version
+    return SFOpenW(localPath);
 }

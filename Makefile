@@ -36,7 +36,7 @@ lib%.a: %.o
 	ar rcs $@ $<
 
 # Filesystem driver
-sf-fs: sf-fs-main.c sf-fs.c logging.c sf-base.c sf-api.c
+sf-fs: sf-fs-main.c sf-fs.c logging.c sf-api.c sf-base.c
 	$(CC) $(CFLAGS) -o $@ $^ $(LIBS) $(FUSE_LIBS)
 
 # GUI application (Modular Vala with GTK)

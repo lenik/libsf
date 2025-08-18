@@ -57,6 +57,10 @@ static struct fuse_operations sf_fs_ops = {
     .rename = sf_fs_rename,
     .truncate = sf_fs_truncate,
     .utimens = sf_fs_utimens,
+    .statfs = sf_fs_statfs,
+    .create = sf_fs_create,
+    .mknod = sf_fs_mknod,
+    .flush = sf_fs_flush,
 };
 
 // Print usage information
@@ -64,9 +68,12 @@ void print_usage(const char *prog_name) {
     fprintf(stderr, "Usage: %s [options] <mountpoint>\n", prog_name);
     fprintf(stderr, "Options:\n");
     fprintf(stderr, "  -h, --help     Print this help message\n");
-    fprintf(stderr, "  -b <drive>     Specify drive to mount (default: 0)\n");
+    fprintf(stderr, "  -b <drive>     Specify drive to mount (default: A)\n");
     fprintf(stderr, "  -P <password>  Specify password for the drive\n");
     fprintf(stderr, "  -p <partition> Specify partition number (default: 0)\n");
+    fprintf(stderr, "  -f             Run in foreground (don't daemonize)\n");
+    fprintf(stderr, "  -d             Enable debug output\n");
+    fprintf(stderr, "  -o <options>   FUSE mount options (e.g., -o debug,allow_other)\n");
     fprintf(stderr, "\n");
     fprintf(stderr, "If -P is not specified, the program will try to read the password from $HOME/.sfpass\n");
 }
@@ -74,10 +81,13 @@ void print_usage(const char *prog_name) {
 int main(int argc, char *argv[]) {
     // Parse command line options
     int i;
-    char drive[256] = "0"; // Default drive
+    char drive[256] = "A"; // Default drive
     char password[256] = {0};
     int use_password = 0;
     int partition_number = 0; // Default partition
+    int foreground = 0; // Run in foreground
+    int debug = 0; // Enable debug output
+    char fuse_options[1024] = {0}; // FUSE mount options
     
     // Process command line arguments
     for (i = 1; i < argc; i++) {
@@ -93,6 +103,14 @@ int main(int argc, char *argv[]) {
             use_password = 1;
         } else if (strcmp(argv[i], "-p") == 0 && i + 1 < argc) {
             partition_number = atoi(argv[++i]);
+        } else if (strcmp(argv[i], "-f") == 0) {
+            foreground = 1;
+        } else if (strcmp(argv[i], "-d") == 0) {
+            debug = 1;
+            log_more(); // Increase logging level for debug
+        } else if (strcmp(argv[i], "-o") == 0 && i + 1 < argc) {
+            strncpy(fuse_options, argv[++i], sizeof(fuse_options) - 1);
+            fuse_options[sizeof(fuse_options) - 1] = '\0';
         } else if (strcmp(argv[i], "-q") == 0) {
             log_less();
         } else if (strncmp(argv[i], "-q", 2) == 0) {
@@ -136,6 +154,12 @@ int main(int argc, char *argv[]) {
     // Set partition number in fs_state
     fs_state.partition_number = partition_number;
     
+    int error = SFDiskSetDriverMode(DRIVER_USB_SCSI);
+    if (error != 0) {
+        fprintf(stderr, "Failed to set driver mode, error %d: %s\n", error, getErrorName(error));
+        return 1;
+    }
+
     // Check device availability
     int count = SFDiskGetCount();
     printf("Available drives: %d\n", count);
@@ -151,7 +175,7 @@ int main(int argc, char *argv[]) {
     
     // Prepare FUSE arguments
     // We need to rebuild argv to include only FUSE-related arguments
-    char **fuse_argv = malloc((argc - i + 2) * sizeof(char*));
+    char **fuse_argv = malloc((argc - i + 10) * sizeof(char*));
     if (!fuse_argv) {
         fprintf(stderr, "Memory allocation failed\n");
         return 1;
@@ -160,8 +184,21 @@ int main(int argc, char *argv[]) {
     int fuse_argc = 0;
     fuse_argv[fuse_argc++] = argv[0]; // Program name
     
-    // Add any FUSE-specific options we want to include
-    // For example, we might want to add -o allow_other or other FUSE options
+    // Add foreground option if specified
+    if (foreground) {
+        fuse_argv[fuse_argc++] = "-f";
+    }
+    
+    // Add debug option if specified
+    if (debug) {
+        fuse_argv[fuse_argc++] = "-d";
+    }
+    
+    // Add FUSE options if specified
+    if (strlen(fuse_options) > 0) {
+        fuse_argv[fuse_argc++] = "-o";
+        fuse_argv[fuse_argc++] = fuse_options;
+    }
     
     // Add remaining arguments (starting with mountpoint)
     for (; i < argc; i++) {
