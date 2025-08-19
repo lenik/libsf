@@ -70,22 +70,15 @@ extern "C"
     int SFRenameLocal(const char* szOldName, const char* szNewName);
     uint32_t SFGetAttrExLocal(const char* localPath);
     int64_t SFGetSizeLocal(const char* localPath);
-    char *SFReadFileHeader(const char* localPath, int bytes);
-    int SFNewDirLocal(const char* path);
-    int SFRemoveDirLocal(const char* path);
     int SFCreateLocal(const char* filename);
     int SFOpenLocal(const char* filename);
     int SFOpenReadOnlyLocal(const char* filename);
-    int SFFormatLocal(const char* rootDir);
-    
+    char *SFReadFileHeader(const char* localPath, int bytes);
+    int SFOpenWLocal(const uint16_t* localPath);
     int SFNewDirLocal(const char* localPath);
     int SFRemoveDirLocal(const char* localPath);
+    int SFFormatLocal(const char* rootDir);
 
-    int SFCreateLocal(const char* localPath);
-    int SFOpenLocal(const char* localPath);
-    int SFOpenReadOnlyLocal(const char* localPath);
-    int SFOpenWLocal(const uint16_t* localPath);
-    
     // Error handling
     void printError(const char* operation, int error_code);
     bool checkError(int error_code, const char* operation);

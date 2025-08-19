@@ -69,27 +69,17 @@ static void print_file_info(const char* filename, int is_dir) {
 
 // Function to list directory contents
 static void list_directory(const char* path) {
-    char* file_list = malloc(BUFFER_SIZE);
-    if (!file_list) {
-        fprintf(stderr, "Memory allocation failed\n");
-        return;
-    }
-    
-    logmesg_fmt("Getting file list for path: %s\n", path);
-    
     // Set separators for the file list format
     SFSetFileListSeparators(DIR_HEAD, FILE_HEAD, HEAD_SEPARATOR, ITEM_SEPARATOR);
     
     // Get the file list
-    int result = SFGetFileListLocal(path, file_list, BUFFER_SIZE - 1);
-    if (result <= 0) {
-        fprintf(stderr, "Failed to get file list (error code: %d, %s)\n", result, getErrorName(result));
-        free(file_list);
+    int count = 0, error = 0;
+    char *file_list = SFGetFileListLocal(path, &count, &error);
+    if (file_list == NULL) {
+        fprintf(stderr, "Failed to get file list (error code: %d, %s)\n", 
+            error, getErrorName(error));
         return;
     }
-    
-    // Make sure the string is null-terminated
-    file_list[result] = '\0';
     
     char* current_pos = file_list;
     

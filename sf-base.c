@@ -219,6 +219,23 @@ char* toRealPath(char *buf, int buf_size, const char* path) {
     snprintf(buf, buf_size, "%d:%s%s", partition_number, add_slash, path);
     return buf;
 }
+// int SFOpenWLocal(const uint16_t* localPath) {
+
+uint16_t* toRealPathW(uint16_t *buf, int buf_len, const uint16_t* path) {
+    uint16_t *ptr = buf;
+    *ptr++ = '0' + partition_number;
+    *ptr++ = ':';
+    *ptr++ = '/';
+    if (*path == '/')
+        path++;
+    int used = 4;
+    while (used < buf_len) {
+        if (*path == 0) break;
+        *ptr++ = *path++;
+    }
+    *ptr++ = 0;
+    return buf;
+}
 
 char* toQPath(char *buf, int buf_size, const char* drive, int partition, const char* path) {
     const char *add_slash = "";
@@ -422,6 +439,30 @@ bool checkError(int error_code, const char* operation) {
     return true;
 }
 
+int SFCreateLocal(const char* localPath) {
+    char buf[PATH_MAX];
+    char* full_path = toRealPath(buf, sizeof(buf), localPath);
+    return SFCreate(full_path);
+}
+
+int SFOpenLocal(const char* localPath) {
+    char buf[PATH_MAX];
+    char* full_path = toRealPath(buf, sizeof(buf), localPath);
+    return SFOpen(full_path);
+}
+
+int SFOpenReadOnlyLocal(const char* localPath) {
+    char buf[PATH_MAX];
+    char* full_path = toRealPath(buf, sizeof(buf), localPath);
+    return SFOpenReadOnly(full_path);
+}
+
+int SFOpenWLocal(const uint16_t* localPath) {
+    uint16_t buf[PATH_MAX];
+    uint16_t *full_path = toRealPathW(buf, sizeof(buf) / sizeof(uint16_t), localPath);
+    return SFOpenW(full_path);
+}
+
 char *SFReadFileHeader(const char* localPath, int bytes) {
     char buf[PATH_MAX];
     char* full_path = toRealPath(buf, sizeof(buf), localPath);
@@ -464,26 +505,8 @@ int SFRemoveDirLocal(const char* localPath) {
     return SFRemoveDir(full_path);
 }
 
-int SFCreateLocal(const char* localPath) {
+int SFFormatLocal(const char* localPath) {
     char buf[PATH_MAX];
     char* full_path = toRealPath(buf, sizeof(buf), localPath);
-    return SFCreate(full_path);
-}
-
-int SFOpenLocal(const char* localPath) {
-    char buf[PATH_MAX];
-    char* full_path = toRealPath(buf, sizeof(buf), localPath);
-    return SFOpen(full_path);
-}
-
-int SFOpenReadOnlyLocal(const char* localPath) {
-    char buf[PATH_MAX];
-    char* full_path = toRealPath(buf, sizeof(buf), localPath);
-    return SFOpenReadOnly(full_path);
-}
-
-int SFOpenWLocal(const uint16_t* localPath) {
-    // Note: This function would need proper wide char to real path conversion
-    // For now, we'll implement a basic version
-    return SFOpenW(localPath);
+    return SFFormat(full_path);
 }
