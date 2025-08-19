@@ -185,7 +185,7 @@
 #include <wchar.h>
 #endif
 
-#include "fsmoduleloader.h"
+//#include "fsmoduleloader.h"
 
 
 #ifdef _DO_NOT_HAVE_S    //如果没有_s版的函数，则启动如下的替换宏
