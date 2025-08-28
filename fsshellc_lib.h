@@ -333,12 +333,14 @@ typedef PWideChar PCWSTR;
 #define TRUE  1
 #endif
 
+#ifndef __cplusplus
 #ifndef false
 #define false 0
 #endif
 
 #ifndef true
 #define true  1
+#endif
 #endif
 
 #define S_OK  0
