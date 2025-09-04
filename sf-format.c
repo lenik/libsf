@@ -172,17 +172,14 @@ int main(int argc, char* argv[]) {
     setDrive(drive);
     if (!SFStart()) {
         fprintf(stderr, "Failed to open drive\n");
-        return 1;
+        // return 1;
     }
     
-    // Format the drive
-    char root_dir[MAX_PATH];
-    snprintf(root_dir, sizeof(root_dir), "%d:", partition_number);
-    
-    printf("Formatting %s...\n", root_dir);
-    int result = SFFormatLocal(root_dir);
+    int result = SFFormatLocal("");
     if (result != 0) {
-        fprintf(stderr, "Failed to format drive (error code: %d, %s)\n", result, getErrorName(result));
+        const char *name = getErrorName(result);
+        if (name == 0) name = "?";
+        fprintf(stderr, "Failed to format drive (error code: %d, %s)\n", result, name);
         SFDiskClose();
         return 1;
     }

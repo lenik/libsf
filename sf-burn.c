@@ -98,8 +98,10 @@ int open_drive(const char* drive) {
 }
 
 // Callback function for burning progress
-void burn_callback(int progress, size_t custom_data) {
-    printf("Burning progress: %d%%\n", progress);
+void burn_callback(size_t nCustomData, size_t nPos, size_t nMax) {
+    double percent = (double) nPos / (double) nMax * 100.0;
+    printf("Burning progress: %.1f (%ld / %ld)        \r", //
+        percent, nPos, nMax);
 }
 
 // Function to burn ISO to CDROM

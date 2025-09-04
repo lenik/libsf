@@ -93,7 +93,7 @@ int copy_file(const char* src_path, const char* dest_path) {
     }
     
     // Create destination file
-    dest_fd = SFCreate(dest_path);
+    dest_fd = SFCreateLocal(dest_path);
     if (dest_fd < 0) {
         printf("Error: Cannot create destination file %s (error code: %d, %s)\n", dest_path, dest_fd, getErrorName(dest_fd));
         fclose(src_file);
@@ -130,31 +130,26 @@ int copy_file(const char* src_path, const char* dest_path) {
 int sync_file(const char* local_path, const char* sf_path) {
     logmesg_fmt("Syncing %s to %s\n", local_path, sf_path);
     
-    // Create partitioned SF path
-    char partitioned_sf_path[MAX_PATH];
-    strncpy(partitioned_sf_path, sf_path, sizeof(partitioned_sf_path) - 1);
-    partitioned_sf_path[sizeof(partitioned_sf_path) - 1] = '\0';
-    
     // Check if file exists on SF storage and compare sizes
-    unsigned int attr = SFGetAttrEx(partitioned_sf_path);
+    unsigned int attr = SFGetAttrExLocal(sf_path);
     
     if (attr != (unsigned int)-1) {
         // File exists on SF storage, compare sizes
-        if (compare_file_sizes(local_path, partitioned_sf_path) == 0) {
+        if (compare_file_sizes(local_path, sf_path) == 0) {
             // Files are identical, skip
             logmesg_fmt("Skipping %s (identical)\n", local_path);
             return 0;
         } else {
             // Files are different, delete the old one
             logmesg_fmt("Updating %s (different)\n", local_path);
-            SFDelete(partitioned_sf_path);
+            SFDeleteLocal(sf_path);
         }
     } else {
         logmesg_fmt("Copying new file %s", local_path);
     }
     
     // Copy the file
-    return copy_file(local_path, partitioned_sf_path);
+    return copy_file(local_path, sf_path);
 }
 
 // Function to delete extra files in destination that don't exist in source
@@ -171,14 +166,10 @@ int delete_extra_files(const char* local_dir, const char* sf_dir) {
     // Set separators for the file list format
     SFSetFileListSeparators(DIR_HEAD, FILE_HEAD, HEAD_SEPARATOR, ITEM_SEPARATOR);
     
-    // Create partitioned SF directory path
-    char partitioned_sf_dir[MAX_PATH];
-    snprintf(partitioned_sf_dir, sizeof(partitioned_sf_dir), "%d:%s", partition_number, sf_dir);
-    
     // Get the file list from SF storage
-    int result = SFGetFileList(partitioned_sf_dir, file_list, BUFFER_SIZE - 1);
+    int result = SFGetFileList(sf_dir, file_list, BUFFER_SIZE - 1);
     if (result <= 0) {
-        printf("Error accessing directory: %s (error code: %d, %s)\n", partitioned_sf_dir, result, getErrorName(result));
+        printf("Error accessing directory: %s (error code: %d, %s)\n", sf_dir, result, getErrorName(result));
         free(file_list);
         return -1;
     }
@@ -228,19 +219,15 @@ int delete_extra_files(const char* local_dir, const char* sf_dir) {
             // Build full paths
             snprintf(local_path, sizeof(local_path), "%s/%s", local_dir, name);
             
-            // Build partitioned SF path
-            char partitioned_sf_path[MAX_PATH];
-            snprintf(partitioned_sf_path, sizeof(partitioned_sf_path), "%d:%s/%s", partition_number, sf_dir, name);
-            
             // Check if the file exists in the local directory
             struct stat local_stat;
             if (stat(local_path, &local_stat) != 0) {
                 // File doesn't exist in local directory, delete it from SF storage
-                logmesg_fmt("Deleting extra %s from destination\n", partitioned_sf_path);
-                SFDelete(partitioned_sf_path);
+                logmesg_fmt("Deleting extra %s from destination\n", sf_path);
+                SFDeleteLocal(sf_path);
             } else if (is_dir && S_ISDIR(local_stat.st_mode) && delete_extras) {
                 // If it's a directory and --delete is enabled, recursively check subdirectory
-                delete_extra_files(local_path, partitioned_sf_path);
+                delete_extra_files(local_path, sf_path);
             }
         } else {
             // Move to next item
@@ -264,17 +251,13 @@ int sync_directory_recursive(const char* local_dir, const char* sf_dir) {
     char local_path[MAX_PATH];
     char sf_path[MAX_PATH];
     
-    // Create partitioned destination path
-    char partitioned_sf_dir[MAX_PATH];
-    snprintf(partitioned_sf_dir, sizeof(partitioned_sf_dir), "%d:%s", partition_number, sf_dir);
-    
     // Create destination directory if it doesn't exist
-    unsigned int attr = SFGetAttrExLocal(partitioned_sf_dir);
+    unsigned int attr = SFGetAttrExLocal(sf_dir);
     if (attr == (unsigned int)-1) {
         // Directory doesn't exist, create it
-        create_directory(partitioned_sf_dir);
+        create_directory(sf_dir);
     } else if ((attr & FILE_ATTR_DIR) != FILE_ATTR_DIR) {
-        printf("Error: %s exists but is not a directory\n", partitioned_sf_dir);
+        printf("Error: %s exists but is not a directory\n", sf_dir);
         return -1;
     }
     
@@ -285,6 +268,11 @@ int sync_directory_recursive(const char* local_dir, const char* sf_dir) {
         return -1;
     }
     
+    while (*local_dir == '/')
+        local_dir++;
+    while (*sf_dir == '/')
+        sf_dir++;
+
     // Process each entry
     while ((entry = readdir(dir)) != NULL) {
         // Skip . and ..
@@ -295,9 +283,9 @@ int sync_directory_recursive(const char* local_dir, const char* sf_dir) {
         // Build full paths
         snprintf(local_path, sizeof(local_path), "%s/%s", local_dir, entry->d_name);
         
-        // Build partitioned SF path
-        char partitioned_sf_path[MAX_PATH];
-        snprintf(partitioned_sf_path, sizeof(partitioned_sf_path), "%d:%s/%s", partition_number, sf_dir, entry->d_name);
+        // Build SF path
+        char sf_path[MAX_PATH];
+        snprintf(sf_path, sizeof(sf_path), "%s/%s", sf_dir, entry->d_name);
         
         struct stat statbuf;
         if (stat(local_path, &statbuf) != 0) {
@@ -307,10 +295,10 @@ int sync_directory_recursive(const char* local_dir, const char* sf_dir) {
         
         if (S_ISDIR(statbuf.st_mode)) {
             // Recursive directory sync
-            sync_directory_recursive(local_path, partitioned_sf_path);
+            sync_directory_recursive(local_path, sf_path);
         } else if (S_ISREG(statbuf.st_mode)) {
             // Regular file sync
-            sync_file(local_path, partitioned_sf_path);
+            sync_file(local_path, sf_path);
         }
     }
     

@@ -168,7 +168,8 @@ bool SFStart() {
     
     error = SFDiskOpen(drive_name, password);
     if (error != 0) {
-        fprintf(stderr, "Failed to open drive, error %d: %s\n", error, getErrorName(error));
+        fprintf(stderr, "Failed to open drive \"%s\" with password \"%s\", error %d: %s\n",
+            drive_name, password, error, getErrorName(error));
         return false;
     }
     loginfo("Drive opened successfully");
@@ -508,5 +509,8 @@ int SFRemoveDirLocal(const char* localPath) {
 int SFFormatLocal(const char* localPath) {
     char buf[PATH_MAX];
     char* full_path = toRealPath(buf, sizeof(buf), localPath);
-    return SFFormat(full_path);
+    fprintf(stderr, "SFFormat [%s]\n", full_path);
+    int ret = SFFormat(full_path);
+    fprintf(stderr, "Result = %d\n", ret);
+    return ret;
 }
