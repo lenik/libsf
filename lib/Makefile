@@ -1,14 +1,15 @@
 
-#libdir=/usr/local/lib/
-libdir=/usr/local/lib/x86_64-linux-gnu/
+srcdir = ../lib/linux/$(shell arch)
+#libdir = /usr/local/lib/
+libdir = /usr/lib/x86_64-linux-gnu/
 
 install:
-	@for a in lib*; do \
+	@cd $(srcdir); for a in *.so; do \
 		test $(libdir)/$$a -nt $$a || sudo cp -av $$a $(libdir); \
 	done || true
 
 uninstall:
-	@for lib in lib*; do \
+	@cd $(srcdir); for lib in *; do \
 	    test -f $(libdir)/$$lib && sudo rm -v $(libdir)/$$lib; \
-    done || true
+	done || true
 
