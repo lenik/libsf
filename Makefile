@@ -35,7 +35,7 @@ debug:
 	@echo includedir = $(includedir)
 
 # Command line tools
-%: %.c logging.c sf-base.c sf-api.c
+%: %.c logging.c sf-base.c sf-api.c sf-fsshellc.c
 	$(CC) $(CFLAGS) -o $@ $^ $(LIBS)
 
 %.o: %.c
@@ -45,12 +45,28 @@ lib%.a: %.o
 	ar rcs $@ $<
 
 # Filesystem driver
-sf-fs: sf-fs-main.c sf-fs.c logging.c sf-api.c sf-base.c
+sf-fs: sf-fs-main.c sf-fs.c logging.c sf-api.c sf-base.c sf-fsshellc.c
 	$(CC) $(CFLAGS) -o $@ $^ $(LIBS) $(FUSE_LIBS)
 
 # GUI application (Modular Vala with GTK)
 sf-gui: sf-gui.vala $(WIDGETS)
-	valac -g --pkg gtk+-3.0 --pkg posix --vapidir=. -o $@ sf-gui.vala widgets/DeviceBar.vala widgets/StorageTree.vala widgets/StorageFileList.vala widgets/SimpleTextEditor.vala widgets/StorageInputStream.vala widgets/StorageOutputStream.vala logging.c sf-base.c sf-api.c $(addprefix -X ,$(LIBS)) -X -I$(includedir)
+	valac -g \
+            --pkg gtk+-3.0 \
+            --pkg posix \
+            --vapidir=. \
+            -o $@ \
+            sf-gui.vala \
+            widgets/DeviceBar.vala \
+            widgets/StorageTree.vala \
+            widgets/StorageFileList.vala \
+            widgets/SimpleTextEditor.vala \
+            widgets/StorageInputStream.vala \
+            widgets/StorageOutputStream.vala \
+            logging.c \
+            sf-base.c \
+            sf-api.c \
+            sf-fsshellc.c \
+            $(addprefix -X ,$(LIBS)) -X -I$(includedir)
 
 # Filesystem driver
 fsshelldemo: fsshelldemo.c fsshell_c.c

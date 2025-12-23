@@ -3,8 +3,7 @@
 
 #include <stdint.h>
 #include <sys/types.h>
-
-#include "fsshellc_lib.h"
+#include <sys/uio.h>
 
 // Driver mode constants
 #define DRIVER_USB_SCSI 1
@@ -111,55 +110,160 @@
 #define ERROR_CODE_FSSHELL_UPDATE_CDROM_ISO_ACCESS_DENY 1127
 #define ERROR_CODE_FSSHELL_UPDATE_CDROM_ERROR 1128
 
-// Function pointer types matching the exported functions
-typedef int (*SFDiskSetDriverModeFunc)(int nDriverMode);
-typedef int (*SFDiskGetCountFunc)();
-typedef int (*SFDiskOpenFunc)(const char * szDrive, const char * szPwd);
-typedef int (*SFDiskCloseFunc)();
-typedef int (*SFDiskSetPasswordFunc)(const char * szNewPwd);
-typedef int (*SFSetFileListSeparatorsFunc)(const char *szDirHead, const char *szFileHead, 
-                                          const char *szHeadNameSeparator, const char *szItemSeparator);
-typedef int (*SFGetFileListFunc)(const char *path, char *szList, unsigned int i_len);
-typedef unsigned int (*SFGetAttrExFunc)(const char * localPath);
-typedef int (*SFFormatFunc)(const char * szRootDir);
-typedef int (*SFDiskUpdateCDROMFunc)(const char * szDrive, const char * szISOFile, void * pCallBack, size_t pCustomData);
-typedef int (*SFDeleteFunc)(const char * localPath);
-typedef int (*SFRenameFunc)(const char * szOldName, const char * szNewName);
-typedef int (*SFDiskGetDrivesFunc)(char * szDrives, int nBufferLength);
+// Basic structs previously supplied via fsshellc_lib.h (duplicated here to
+// avoid exposing that header directly to the rest of the codebase).
+#ifndef FS_SHELLC_LIB_H
+#define MAX_PATH 1024
 
-// External function declarations for the actual exported functions
+#define FILE_POINTER_INVALID ((uint32_t)-1)
+//#define FILE_ATTR_INVALID 0xFFFFFFFF
+#define FILE_ATTR_INVALID ((uint32_t)-1)
+#define FILE_ATTR_DIR	0x00000010
+
+    struct TFSLUNInfo {
+        uint32_t m_DevLUN;
+        uint32_t m_SysLUN;
+        uint32_t m_Type;
+        uint8_t  m_Path[4];
+        uint32_t m_PermReadOnly;
+        uint32_t m_TempReadOnly;
+        uint64_t m_Size;
+        uint64_t m_BuiltInSize;
+    };
+
+    struct TFSLUNInfoList {
+        struct TFSLUNInfo m_List[8];
+    };
+
+    struct TFSLUNReadOnlyInfo {
+        uint32_t m_DevLUN;
+        int32_t  m_ReadOnly;
+    };
+
+    struct TFSLUNReadOnlyInfoList {
+        struct TFSLUNReadOnlyInfo m_List[8];
+    };
+#endif
+
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-extern int SFDiskSetDriverMode(int nDriverMode);
-extern int SFDiskGetCount();
-extern int SFDiskOpen(const char * szDrive, const char * szPwd);
-extern int SFDiskOpenAsUser(const char * szDrive, const char * szUser, const char * szPwd);
-extern int SFDiskClose();
-extern int SFDiskSetPassword(const char * szNewPwd);
-extern int SFSetFileListSeparators(const char *szDirHead, const char *szFileHead, 
-                                  const char *szHeadNameSeparator, const char *szItemSeparator);
+// Wrapper API – all fsshellc calls go through these functions so that
+// parameters and results are logged verbosely. To call the underlying
+// library directly, include this header with SF_NO_WRAP defined.
+int sf_diskSetDriverMode(int nDriverMode);
+int sf_diskGetCount(void);
+int sf_diskGetCountByID(uint16_t wVID, uint16_t wPID);
+int sf_diskSetUSBTransHelper(size_t helper_control_transfer, size_t helper_bulk_transfer);
+int sf_diskGetDrives(char *szDrives, int nBufferLength);
+int sf_diskGetConnectionAddress(const char *szDrive, uint32_t *nBusNum, uint32_t *nDevAddr);
+int sf_diskGetSN(const char *szDrive, char *szSerial, int32_t nBufferLength);
+int sf_diskGetCapacity(const char *szDrive, int64_t *nSize);
+int sf_diskGetLUNInfoList(const char *szDrive, struct TFSLUNInfoList *aLUNInfoList);
+int sf_diskSetLUNReadOnly(const char *szDrive, struct TFSLUNReadOnlyInfoList *aLUNReadOnlyInfoList, int32_t bTemp);
+int sf_diskOpen(const char *szDrive, const char *szPwd);
+int sf_diskOpenAsUser(const char *szDrive, const char *szUser, const char *szPwd);
+int sf_diskClose(void);
+int sf_diskSetPassword(const char *szNewPwd);
+int sf_diskUpdateCDROM(const char *szDrive, const char *szISOFile, void *pCallBack, size_t pCustomData);
+int sf_diskUpdateCDROMWithFileHandle(const char *szDrive, size_t hISOFile, void *pCallBack, size_t pCustomData);
 
-/**
- * return char count
- */
-extern int SFGetFileList(const char *path, char *szList, unsigned int i_len);
+int sf_commonAreaReadBuffer(const char *szDrive, int64_t nOffset, uint8_t *p_buffer, uint32_t i_len, uint32_t* i_retlen);
+int sf_commonAreaWriteBuffer(const char *szDrive, int64_t nOffset, uint8_t *p_buffer, uint32_t i_len, uint32_t* i_retlen);
 
-extern unsigned int SFGetAttrEx(const char * localPath);
-extern int SFFormat(const char * szRootDir);
-extern int SFDiskUpdateCDROM(const char * szDrive, const char * szISOFile, void * pCallBack, size_t pCustomData);
-extern int SFDiskUpdateCDROMWithFileHandle(const char * szDrive, size_t hISOFile, void * pCallBack, size_t pCustomData);
-extern int SFDelete(const char * localPath);
-extern int SFRename(const char * szOldName, const char * szNewName);
+int sf_getCapacity(const char *szRootDir, int64_t *nTotalSize, int64_t *nFreeSize);
+int sf_format(const char *szRootDir);
 
-/**
- * return char count
- */
-extern int SFDiskGetDrives(char * szDrives, int nBufferLength);
+int sf_newDir(const char *szDir, ...);
+int sf_removeDir(const char *szDir, ...);
+
+int sf_create(const char *szFileName, ...);
+int sf_openReadOnly(const char *szFileName, ...);
+int sf_open(const char *szFileName, ...);
+int sf_openW(const uint16_t *szFileName, ...);
+int sf_openAsDir(const char *szDirName, ...);
+int sf_close(int fd);
+int sf_delete(const char *szFileName);
+int sf_rename(const char *szOldName, const char *szNewName);
+uint32_t sf_getAttr(int fd);
+uint32_t sf_getAttrEx(const char *szFileName);
+size_t sf_seek(int fd, ssize_t i_pos, int nMode);
+uint32_t sf_seek32(int fd, int32_t i_pos, int nMode);
+int64_t sf_seek64(int fd, int64_t i_pos, int nMode);
+uint32_t sf_read(int fd, uint8_t *p_buffer, uint32_t i_len);
+int sf_readv(int fd, const struct iovec *p_iovec, int i_blocks);
+uint32_t sf_write(int fd, uint8_t *p_buffer, uint32_t i_len);
+int64_t sf_getSize(int fd);
+int sf_setSize(int fd, int64_t nSize);
+int sf_getTime(int fd, int64_t *nCreateTime, int64_t *nModifyTime, int64_t *nAccessTime);
+int sf_setTime(int fd, int64_t *nCreateTime, int64_t *nModifyTime, int64_t *nAccessTime);
+int sf_findDirFile(const char *path, const char *file, char *filename);
+int sf_setFileListSeparators(const char *szDirHead, const char *szFileHead, const char *szHeadNameSeparator, const char *szItemSeparator);
+int32_t sf_getFileList(const char *path, char *szFileList, uint32_t i_len);
+int32_t sf_getFileListW(const uint16_t *path, uint16_t *szFileList, uint32_t i_len);
+int32_t sf_getFileListEx(const char *path, char **szFileList, int32_t *nCount);
+int32_t sf_getFileListExW(const uint16_t *path, uint16_t **szFileList, int32_t *nCount);
+int sf_logToTemp(const char *szLog);
+int32_t sf_setLogFunc(void *pFunc);
+uint32_t sf_getLastError(void);
 
 // Utility functions
-extern const char* getErrorName(int code);
+const char* getErrorName(int code);
+
+#ifndef SF_NO_WRAP
+#define SFDiskSetDriverMode            sf_diskSetDriverMode
+#define SFDiskGetCount                 sf_diskGetCount
+#define SFDiskGetCountByID             sf_diskGetCountByID
+#define SFDiskSetUSBTransHelper        sf_diskSetUSBTransHelper
+#define SFDiskGetDrives                sf_diskGetDrives
+#define SFDiskGetConnectionAddress     sf_diskGetConnectionAddress
+#define SFDiskGetSN                    sf_diskGetSN
+#define SFDiskGetCapacity              sf_diskGetCapacity
+#define SFDiskGetLUNInfoList           sf_diskGetLUNInfoList
+#define SFDiskSetLUNReadOnly           sf_diskSetLUNReadOnly
+#define SFDiskOpen                     sf_diskOpen
+#define SFDiskOpenAsUser               sf_diskOpenAsUser
+#define SFDiskClose                    sf_diskClose
+#define SFDiskSetPassword              sf_diskSetPassword
+#define SFDiskUpdateCDROM              sf_diskUpdateCDROM
+#define SFDiskUpdateCDROMWithFileHandle sf_diskUpdateCDROMWithFileHandle
+#define SFCommonAreaReadBuffer         sf_commonAreaReadBuffer
+#define SFCommonAreaWriteBuffer        sf_commonAreaWriteBuffer
+#define SFGetCapacity                  sf_getCapacity
+#define SFFormat                       sf_format
+#define SFNewDir                       sf_newDir
+#define SFRemoveDir                    sf_removeDir
+#define SFCreate                       sf_create
+#define SFOpenReadOnly                 sf_openReadOnly
+#define SFOpen                         sf_open
+#define SFOpenW                        sf_openW
+#define SFOpenAsDir                    sf_openAsDir
+#define SFClose                        sf_close
+#define SFDelete                       sf_delete
+#define SFRename                       sf_rename
+#define SFGetAttr                      sf_getAttr
+#define SFGetAttrEx                    sf_getAttrEx
+#define SFSeek                         sf_seek
+#define SFSeek32                       sf_seek32
+#define SFSeek64                       sf_seek64
+#define SFRead                         sf_read
+#define SFReadv                        sf_readv
+#define SFWrite                        sf_write
+#define SFGetSize                      sf_getSize
+#define SFSetSize                      sf_setSize
+#define SFGetTime                      sf_getTime
+#define SFSetTime                      sf_setTime
+#define SFFindDirFile                  sf_findDirFile
+#define SFSetFileListSeparators        sf_setFileListSeparators
+#define SFGetFileList                  sf_getFileList
+#define SFGetFileListW                 sf_getFileListW
+#define SFGetFileListEx                sf_getFileListEx
+#define SFGetFileListExW               sf_getFileListExW
+#define SFLogToTemp                    sf_logToTemp
+#define SFSetLogFunc                   sf_setLogFunc
+#define SFGetLastError                 sf_getLastError
+#endif
 
 #ifdef __cplusplus
 }
