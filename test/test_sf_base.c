@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 #include "sf-base.h"
 
 int main() {
@@ -59,7 +60,8 @@ int main() {
     bool valid = isValidPartition("TEST", 0);
     printf("   Partition 0 valid: %s\n", valid ? "true" : "false");
     
-    uint64_t size = getPartitionSize("TEST", 0);
+    // getPartitionSize takes: drive, type, partition
+    uint64_t size = getPartitionSize("TEST", 2, 0);  // type 2 = Public partition
     printf("   Partition 0 size: %lu\n", size);
     
     int pcount = getPartitionCount("TEST");
@@ -67,19 +69,24 @@ int main() {
 
     // Test file operations (will return errors without actual hardware)
     printf("\n5. Testing file operations...\n");
-    char file_list[4096];
-    int result = SFGetFileListLocal("/", file_list, sizeof(file_list));
-    printf("   SFGetFileListLocal result: %d\n", result);
+    int file_count = 0;
+    int error_code = 0;
+    char *file_list = SFGetFileListLocal("/", &file_count, &error_code);
+    if (file_list) {
+        printf("   SFGetFileListLocal result: %d files\n", file_count);
+        free(file_list);
+    } else {
+        printf("   SFGetFileListLocal result: NULL (error: %d)\n", error_code);
+    }
     
-    result = SFDeleteLocal("/nonexistent.txt");
+    int result = SFDeleteLocal("/nonexistent.txt");
     printf("   SFDeleteLocal result: %d\n", result);
     
     uint32_t attr = SFGetAttrExLocal("/nonexistent.txt");
     printf("   SFGetAttrExLocal result: %u\n", attr);
     
-    uint64_t fsize;
-    result = SFGetSizeLocal("/nonexistent.txt", &fsize);
-    printf("   SFGetSizeLocal result: %d\n", result);
+    int64_t fsize = SFGetSizeLocal("/nonexistent.txt");
+    printf("   SFGetSizeLocal result: %ld\n", fsize);
 
     printf("\nAll tests completed.\n");
     return 0;

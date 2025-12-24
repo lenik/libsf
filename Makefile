@@ -1,79 +1,43 @@
-libsdir = $(shell for d in lib ../lib ../../lib .; do if test -d $$d; then echo $$d; break; fi; done)
-libdir = $(libsdir)/linux/x86_64
+# Root Makefile - builds all components
+include Makefile.inc
 
-includedir = $(shell for d in include ../include ../../include .; do if test -d $$d; then echo $$d; break; fi; done)
+.PHONY: all clean install
 
-CC = gcc
-CFLAGS = -Wall -g -L$(libdir) -D_FILE_OFFSET_BITS=64 -DFUSE_USE_VERSION=30 -I$(includedir)
-VALAC = valac
+# Default target - build everything
+all:
+	@echo "Building command line tools..."
+	$(MAKE) -C src all
+	@echo "Building FUSE filesystem..."
+	$(MAKE) -C app/fuse all
+	@echo "Building GUI application..."
+	$(MAKE) -C app/gui all
+	@echo "Building tests..."
+	$(MAKE) -C test all
 
-# Common libraries for all targets
-LIBS = -lfsshellc -ldl -lpthread
+# Clean all build artifacts
+clean:
+	$(MAKE) -C src clean
+	$(MAKE) -C app/fuse clean
+	$(MAKE) -C app/gui clean
+	$(MAKE) -C test clean
 
-# GTK libraries
-GTK_LIBS = $(shell pkg-config --cflags --libs gtk+-3.0)
-
-# FUSE libraries
-FUSE_LIBS = -lfuse
-
-# Widget files
-WIDGETS_VALA = widgets/DeviceBar.vala widgets/StorageTree.vala widgets/StorageFileList.vala \
-               widgets/SimpleTextEditor.vala widgets/StorageInputStream.vala widgets/StorageOutputStream.vala
-
-WIDGETS_C = widgets/DeviceBar.vala.c widgets/StorageTree.vala.c widgets/StorageFileList.vala.c \
-            widgets/SimpleTextEditor.vala.c widgets/StorageInputStream.vala.c widgets/StorageOutputStream.vala.c
-
-# All targets
-TARGETS = sf-ls sf-tree sf-push sf-pull sf-format sf-burn sf-cmd sf-rsync \
-	sf-fs sf-gui
-
-# Default target
-all: $(TARGETS)
-
+# Debug - show all variables
 debug:
+	@echo "=== Root Makefile Debug ==="
+	@echo PROJECT_ROOT = $(PROJECT_ROOT)
 	@echo libdir = $(libdir)
 	@echo includedir = $(includedir)
+	@echo srcdir = $(srcdir)
+	@echo ""
+	@echo "=== src/Makefile ==="
+	$(MAKE) -C src debug
+	@echo ""
+	@echo "=== app/fuse/Makefile ==="
+	$(MAKE) -C app/fuse debug
+	@echo ""
+	@echo "=== app/gui/Makefile ==="
+	$(MAKE) -C app/gui debug
+	@echo ""
+	@echo "=== test/Makefile ==="
+	$(MAKE) -C test debug
 
-# Command line tools
-%: %.c logging.c sf-base.c sf-api.c sf-fsshellc.c
-	$(CC) $(CFLAGS) -o $@ $^ $(LIBS)
-
-%.o: %.c
-	$(CC) -fPIC -I$(includedir) $(CFLAGS) -c -o $@ $<
-
-lib%.a: %.o
-	ar rcs $@ $<
-
-# Filesystem driver
-sf-fs: sf-fs-main.c sf-fs.c logging.c sf-api.c sf-base.c sf-fsshellc.c
-	$(CC) $(CFLAGS) -o $@ $^ $(LIBS) $(FUSE_LIBS)
-
-# GUI application (Modular Vala with GTK)
-sf-gui: sf-gui.vala $(WIDGETS)
-	valac -g \
-            --pkg gtk+-3.0 \
-            --pkg posix \
-            --vapidir=. \
-            -o $@ \
-            sf-gui.vala \
-            widgets/DeviceBar.vala \
-            widgets/StorageTree.vala \
-            widgets/StorageFileList.vala \
-            widgets/SimpleTextEditor.vala \
-            widgets/StorageInputStream.vala \
-            widgets/StorageOutputStream.vala \
-            logging.c \
-            sf-base.c \
-            sf-api.c \
-            sf-fsshellc.c \
-            $(addprefix -X ,$(LIBS)) -X -I$(includedir)
-
-# Filesystem driver
-fsshelldemo: fsshelldemo.c fsshell_c.c
-	$(CC) $(CFLAGS) -o $@ $^ $(LIBS)
-
-# Clean target
-clean:
-	rm -f $(TARGETS) logging.o liblogging.a
-
-.PHONY: all clean

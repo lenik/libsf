@@ -374,7 +374,7 @@ char *SFGetFileListLocal(const char* path, int *count, int *errorCode) {
     if (count) {
         // file_list content: <item> <sepStr> <item> ...
         // sepStr is not delimit char set, but a char-sequence used as item separator
-        char *pos = file_list;
+        const char *pos = file_list;
         int n = 0;
         while (*pos) {
             n++;
