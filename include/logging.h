@@ -4,6 +4,10 @@
 #include <stdio.h>
 #include <stdarg.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 // Function to increase logging level
 void set_loglevel(int value);
 int get_loglevel();
@@ -27,5 +31,9 @@ void logmesg_fmt(const char* format, ...);
 void loginfo_fmt(const char* format, ...);
 void loglog_fmt(const char* format, ...);
 void logdebug_fmt(const char* format, ...);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif // LOGGING_H
