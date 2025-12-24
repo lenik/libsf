@@ -109,7 +109,7 @@ int main(int argc, char *argv[]) {
 
 static int list_directory(const char* path) {
     int error = 0, count = 0;
-    char *file_list = SFGetFileListLocal(path, &count, &error);
+    char *file_list = SFGetFileList_rp(path, &count, &error);
     
     if (file_list == 0) {
         fprintf(stderr, "Failed to get file list for %s (error code: %d, %s)\n", 
@@ -143,7 +143,7 @@ static void print_file_long(const char *dir, const char* filename, int is_dir) {
     snprintf(path, sizeof(path), "%s/%s", dir, filename);
 
     if (! is_dir) {
-        size = SFGetSizeLocal(path);
+        size = SFGetSize_rp(path);
     }
 
     printf(" %8ld", size);

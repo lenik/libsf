@@ -113,7 +113,7 @@ static int tree_directory(const char* path, const char* prefix, int depth, int i
     }
     
     int error = 0, count = 0;
-    char *file_list = SFGetFileListLocal(path, &count, &error);
+    char *file_list = SFGetFileList_rp(path, &count, &error);
     
     if (file_list == NULL) {
         fprintf(stderr, "Failed to get file list for %s (error code: %d, %s)\n", 

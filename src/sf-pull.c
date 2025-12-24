@@ -68,7 +68,7 @@ int copy_file_from_sf(const char* src_path, const char* dest_path) {
     printf("Copying %s to %s...\n", src_path, dest_path);
     
     // Open source file on SF storage
-    src_fd = SFOpenReadOnlyLocal(src_path);
+    src_fd = SFOpenReadOnly_rp(src_path);
     if (src_fd < 0) {
         printf("Error: Cannot open source file %s on SF storage (error code: %d, %s)\n", src_path, src_fd, getErrorName(src_fd));
         return -1;
@@ -139,7 +139,7 @@ int copy_directory_recursive(const char* src_dir, const char* dest_dir) {
     // Get the file list
     logmesg_fmt("Getting file list for directory: %s\n", path_start);
     int count = 0, error = 0;
-    char *file_list = SFGetFileListLocal(src_dir, &count, &error);
+    char *file_list = SFGetFileList_rp(src_dir, &count, &error);
     if (file_list == NULL) {
         printf("Error accessing directory: %s (error code: %d, %s)\n", 
             src_dir, error, getErrorName(error));
@@ -252,7 +252,7 @@ int export_files(char* source_files[], int source_count, const char* local_dir) 
         partitioned_src_path[sizeof(partitioned_src_path) - 1] = '\0';
         
         // Get file attributes
-        attr = SFGetAttrExLocal(partitioned_src_path);
+        attr = SFGetAttrEx_rp(partitioned_src_path);
         
         // Check if file exists
         if (attr == (unsigned int)-1) {

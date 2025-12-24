@@ -65,19 +65,19 @@ extern "C"
     int getPartitionCount(const char* drive);
 
     // File operations with partition prefix
-    char *SFGetFileListLocal(const char* path, int *count, int *errorCode);
-    int SFDeleteLocal(const char* localPath);
-    int SFRenameLocal(const char* szOldName, const char* szNewName);
-    uint32_t SFGetAttrExLocal(const char* localPath);
-    int64_t SFGetSizeLocal(const char* localPath);
-    int SFCreateLocal(const char* filename);
-    int SFOpenLocal(const char* filename);
-    int SFOpenReadOnlyLocal(const char* filename);
+    char *SFGetFileList_rp(const char* path, int *count, int *errorCode);
+    int SFDelete_rp(const char* localPath);
+    int SFRename_rp(const char* szOldName, const char* szNewName);
+    uint32_t SFGetAttrEx_rp(const char* localPath);
+    int64_t SFGetSize_rp(const char* localPath);
+    int SFCreate_rp(const char* filename);
+    int SFOpen_rp(const char* filename);
+    int SFOpenReadOnly_rp(const char* filename);
     char *SFReadFileHeader(const char* localPath, int bytes);
-    int SFOpenWLocal(const uint16_t* localPath);
-    int SFNewDirLocal(const char* localPath);
-    int SFRemoveDirLocal(const char* localPath);
-    int SFFormatLocal(const char* rootDir);
+    int SFOpenW_rp(const uint16_t* localPath);
+    int SFNewDir_rp(const char* localPath);
+    int SFRemoveDir_rp(const char* localPath);
+    int SFFormat_rp(const char* rootDir);
 
     // Error handling
     void printError(const char* operation, int error_code);

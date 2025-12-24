@@ -37,7 +37,7 @@ int copy_file(const char* src_path, const char* dest_path) {
     }
     
     // Create destination file on SF (partition-prefixed internally)
-    dest_fd = SFCreateLocal(dest_path);
+    dest_fd = SFCreate_rp(dest_path);
     if (dest_fd < 0) {
         printf("Error: Cannot create destination file %s (error code: %d, %s)\n", dest_path, dest_fd, getErrorName(dest_fd));
         fclose(src_file);
@@ -77,7 +77,7 @@ int copy_file(const char* src_path, const char* dest_path) {
 // Function to create directory on SF storage
 int create_directory(const char* dir_path) {
     logmesg_fmt("Creating directory: %s", dir_path);
-    int result = SFNewDirLocal(dir_path);
+    int result = SFNewDir_rp(dir_path);
     if (result != 0) {
         printf("Warning: Failed to create directory %s (error code: %d, %s)\n", dir_path, result, getErrorName(result));
         return -1;

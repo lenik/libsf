@@ -175,7 +175,7 @@ int main(int argc, char* argv[]) {
         // return 1;
     }
     
-    int result = SFFormatLocal("");
+    int result = SFFormat_rp("");
     if (result != 0) {
         const char *name = getErrorName(result);
         if (name == 0) name = "?";

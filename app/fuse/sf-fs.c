@@ -67,13 +67,13 @@ int sf_fs_getattr(const char *path, struct stat *stbuf) {
     }
     
     // Get file attributes
-    unsigned int attr = SFGetAttrExLocal(path);
+    unsigned int attr = SFGetAttrEx_rp(path);
     if (attr == (unsigned int)-1) {
         return -ENOENT;
     }
     
     // Get file size
-    int64_t file_size = SFGetSizeLocal(path);
+    int64_t file_size = SFGetSize_rp(path);
     if (file_size < 0) {
         file_size = 0;
     }
@@ -115,7 +115,7 @@ int sf_fs_readdir(const char *path, void *buf, fuse_fill_dir_t filler, off_t off
     int count = 0;
     int error = 0;
     logmesg_fmt("Requesting file list for SF path: %s", path);
-    char *file_list = SFGetFileListLocal(path, &count, &error);
+    char *file_list = SFGetFileList_rp(path, &count, &error);
     
     if (file_list == NULL) {
         logmesg_fmt("Failed to get file list for path: %s (error code: %d, %s)",
@@ -210,7 +210,7 @@ int sf_fs_open(const char *path, struct fuse_file_info *fi) {
 }
 
 // Release file
-int sf_fs_release(const char *path, struct fuse_file_info *fi) {
+int sf_fs_rpease(const char *path, struct fuse_file_info *fi) {
     logmesg_fmt("Releasing file: %s\n", path);
     
     // Clean up file handle if allocated
@@ -233,7 +233,7 @@ int sf_fs_read(const char *path, char *buf, size_t size, off_t offset,
     logmesg_fmt("Reading file: %s, size: %zu, offset: %ld\n", path, size, offset);
     
     // Open file for reading
-    int fd = SFOpenReadOnlyLocal(path);
+    int fd = SFOpenReadOnly_rp(path);
     if (fd == -1) {
         logmesg_fmt("Failed to open file for reading: %s\n", path);
         return -ENOENT;
@@ -262,10 +262,10 @@ int sf_fs_write(const char *path, const char *buf, size_t size, off_t offset,
     logmesg_fmt("Writing file: %s, size: %zu, offset: %ld\n", path, size, offset);
     
     // Open file for writing (try to open existing file first, create if needed)
-    int fd = SFOpenLocal(path);
+    int fd = SFOpen_rp(path);
     if (fd == -1) {
         // File doesn't exist, try to create it
-        fd = SFCreateLocal(path);
+        fd = SFCreate_rp(path);
         if (fd == -1) {
             logmesg_fmt("Failed to create/open file for writing: %s\n", path);
             return -EACCES;
@@ -292,7 +292,7 @@ int sf_fs_write(const char *path, const char *buf, size_t size, off_t offset,
 // Create directory
 int sf_fs_mkdir(const char *path, mode_t mode) {
     // Create directory
-    int result = SFNewDirLocal(path);
+    int result = SFNewDir_rp(path);
     if (result != 0) {
         return -ENOENT;
     }
@@ -303,7 +303,7 @@ int sf_fs_mkdir(const char *path, mode_t mode) {
 // Remove file
 int sf_fs_unlink(const char *path) {
     // Delete file
-    int result = SFDeleteLocal(path);
+    int result = SFDelete_rp(path);
     if (result != 0) {
         return -ENOENT;
     }
@@ -314,7 +314,7 @@ int sf_fs_unlink(const char *path) {
 // Remove directory
 int sf_fs_rmdir(const char *path) {
     // Delete directory
-    int result = SFRemoveDirLocal(path);
+    int result = SFRemoveDir_rp(path);
     if (result != 0) {
         return -ENOENT;
     }
@@ -325,7 +325,7 @@ int sf_fs_rmdir(const char *path) {
 // Rename file or directory
 int sf_fs_rename(const char *old_path, const char *new_path) {
     // Rename file or directory
-    int result = SFRenameLocal(old_path, new_path);
+    int result = SFRename_rp(old_path, new_path);
     if (result != 0) {
         return -ENOENT;
     }
@@ -338,7 +338,7 @@ int sf_fs_truncate(const char *path, off_t size) {
     logmesg_fmt("Truncating file: %s to size: %ld\n", path, size);
     
     // Open file for writing
-    int fd = SFOpenLocal(path);
+    int fd = SFOpen_rp(path);
     if (fd == -1) {
         logmesg_fmt("Failed to open file for truncation: %s\n", path);
         return -ENOENT;
@@ -361,7 +361,7 @@ int sf_fs_utimens(const char *path, const struct timespec ts[2]) {
     logmesg_fmt("Updating timestamps for: %s\n", path);
     
     // Open file for timestamp modification
-    int fd = SFOpenLocal(path);
+    int fd = SFOpen_rp(path);
     if (fd == -1) {
         logmesg_fmt("Failed to open file for timestamp update: %s\n", path);
         return -ENOENT;
@@ -439,7 +439,7 @@ int sf_fs_create(const char *path, mode_t mode, struct fuse_file_info *fi) {
     logmesg_fmt("Creating file: %s with mode: %o", path, mode);
     
     // Create the file
-    int fd = SFCreateLocal(path);
+    int fd = SFCreate_rp(path);
     if (fd == -1) {
         logmesg_fmt("Failed to create file: %s", path);
         return -EACCES;
@@ -475,7 +475,7 @@ int sf_fs_mknod(const char *path, mode_t mode, dev_t rdev) {
     }
     
     // Create the file
-    int fd = SFCreateLocal(path);
+    int fd = SFCreate_rp(path);
     if (fd == -1) {
         logmesg_fmt("Failed to create node: %s", path);
         return -EACCES;

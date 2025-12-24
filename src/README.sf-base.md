@@ -47,11 +47,11 @@ int getPartitionCount(const char* drive);
 
 ```c
 // All file operations automatically use partition-prefixed paths
-int result = SFGetFileListLocal("/", file_list, 4096);
-int result = SFDeleteLocal("/oldfile.txt");
-int result = SFRenameLocal("/oldfile.txt", "/newfile.txt");
-int result = SFGetSizeLocal("/file.txt", &size);
-uint32_t attr = SFGetAttrExLocal("/file.txt");
+int result = SFGetFileList_rp("/", file_list, 4096);
+int result = SFDelete_rp("/oldfile.txt");
+int result = SFRename_rp("/oldfile.txt", "/newfile.txt");
+int result = SFGetSize_rp("/file.txt", &size);
+uint32_t attr = SFGetAttrEx_rp("/file.txt");
 
 ## List Formatting
 
@@ -122,9 +122,9 @@ bool loadDefaults();            // Load all defaults
 
 ```c
 // All file operations automatically use partition prefix
-int result = SFGetFileListLocal("/", file_list, 4096);
-int result = SFDeleteLocal("/oldfile.txt");
-int result = SFRenameLocal("/oldfile.txt", "/newfile.txt");
+int result = SFGetFileList_rp("/", file_list, 4096);
+int result = SFDelete_rp("/oldfile.txt");
+int result = SFRename_rp("/oldfile.txt", "/newfile.txt");
 ```
 
 ## GUI Integration

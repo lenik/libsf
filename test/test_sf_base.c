@@ -71,22 +71,22 @@ int main() {
     printf("\n5. Testing file operations...\n");
     int file_count = 0;
     int error_code = 0;
-    char *file_list = SFGetFileListLocal("/", &file_count, &error_code);
+    char *file_list = SFGetFileList_rp("/", &file_count, &error_code);
     if (file_list) {
-        printf("   SFGetFileListLocal result: %d files\n", file_count);
+        printf("   SFGetFileList_rp result: %d files\n", file_count);
         free(file_list);
     } else {
-        printf("   SFGetFileListLocal result: NULL (error: %d)\n", error_code);
+        printf("   SFGetFileList_rp result: NULL (error: %d)\n", error_code);
     }
     
-    int result = SFDeleteLocal("/nonexistent.txt");
-    printf("   SFDeleteLocal result: %d\n", result);
+    int result = SFDelete_rp("/nonexistent.txt");
+    printf("   SFDelete_rp result: %d\n", result);
     
-    uint32_t attr = SFGetAttrExLocal("/nonexistent.txt");
-    printf("   SFGetAttrExLocal result: %u\n", attr);
+    uint32_t attr = SFGetAttrEx_rp("/nonexistent.txt");
+    printf("   SFGetAttrEx_rp result: %u\n", attr);
     
-    int64_t fsize = SFGetSizeLocal("/nonexistent.txt");
-    printf("   SFGetSizeLocal result: %ld\n", fsize);
+    int64_t fsize = SFGetSize_rp("/nonexistent.txt");
+    printf("   SFGetSize_rp result: %ld\n", fsize);
 
     printf("\nAll tests completed.\n");
     return 0;

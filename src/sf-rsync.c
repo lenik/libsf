@@ -42,7 +42,7 @@ int check_device_availability() {
 
 // Function to create directory on SF storage
 int create_directory(const char* dir_path) {
-    int result = SFNewDirLocal(dir_path);
+    int result = SFNewDir_rp(dir_path);
     if (result != 0) {
         printf("Warning: Failed to create directory %s (error code: %d, %s)\n", dir_path, result, getErrorName(result));
         return -1;
@@ -62,7 +62,7 @@ int compare_file_sizes(const char* local_path, const char* sf_path) {
     }
     
     // Get SF file size
-    sf_fd = SFOpenLocal(sf_path);
+    sf_fd = SFOpen_rp(sf_path);
     if (sf_fd < 0) {
         return -1; // SF file doesn't exist or can't be opened
     }
@@ -93,7 +93,7 @@ int copy_file(const char* src_path, const char* dest_path) {
     }
     
     // Create destination file
-    dest_fd = SFCreateLocal(dest_path);
+    dest_fd = SFCreate_rp(dest_path);
     if (dest_fd < 0) {
         printf("Error: Cannot create destination file %s (error code: %d, %s)\n", dest_path, dest_fd, getErrorName(dest_fd));
         fclose(src_file);
@@ -131,7 +131,7 @@ int sync_file(const char* local_path, const char* sf_path) {
     logmesg_fmt("Syncing %s to %s\n", local_path, sf_path);
     
     // Check if file exists on SF storage and compare sizes
-    unsigned int attr = SFGetAttrExLocal(sf_path);
+    unsigned int attr = SFGetAttrEx_rp(sf_path);
     
     if (attr != (unsigned int)-1) {
         // File exists on SF storage, compare sizes
@@ -142,7 +142,7 @@ int sync_file(const char* local_path, const char* sf_path) {
         } else {
             // Files are different, delete the old one
             logmesg_fmt("Updating %s (different)\n", local_path);
-            SFDeleteLocal(sf_path);
+            SFDelete_rp(sf_path);
         }
     } else {
         logmesg_fmt("Copying new file %s", local_path);
@@ -224,7 +224,7 @@ int delete_extra_files(const char* local_dir, const char* sf_dir) {
             if (stat(local_path, &local_stat) != 0) {
                 // File doesn't exist in local directory, delete it from SF storage
                 logmesg_fmt("Deleting extra %s from destination\n", sf_path);
-                SFDeleteLocal(sf_path);
+                SFDelete_rp(sf_path);
             } else if (is_dir && S_ISDIR(local_stat.st_mode) && delete_extras) {
                 // If it's a directory and --delete is enabled, recursively check subdirectory
                 delete_extra_files(local_path, sf_path);
@@ -252,7 +252,7 @@ int sync_directory_recursive(const char* local_dir, const char* sf_dir) {
     char sf_path[MAX_PATH];
     
     // Create destination directory if it doesn't exist
-    unsigned int attr = SFGetAttrExLocal(sf_dir);
+    unsigned int attr = SFGetAttrEx_rp(sf_dir);
     if (attr == (unsigned int)-1) {
         // Directory doesn't exist, create it
         create_directory(sf_dir);

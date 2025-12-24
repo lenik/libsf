@@ -79,17 +79,17 @@ extern static int getCurrentPartition();
 [CCode (cname = "getCurrentPassword", cheader_filename = "sf-base.h")]
 extern static unowned string getCurrentPassword();
 
-[CCode (cname = "SFGetFileListLocal", cheader_filename = "sf-base.h")]
-extern static string SFGetFileListLocal(string path, out int count, out int error);
+[CCode (cname = "SFGetFileList_rp", cheader_filename = "sf-base.h")]
+extern static string SFGetFileList_rp(string path, out int count, out int error);
 
-[CCode (cname = "SFDeleteLocal", cheader_filename = "sf-base.h")]
-extern static int SFDeleteLocal(string localPath);
+[CCode (cname = "SFDelete_rp", cheader_filename = "sf-base.h")]
+extern static int SFDelete_rp(string localPath);
 
-[CCode (cname = "SFRenameLocal", cheader_filename = "sf-base.h")]
-extern static int SFRenameLocal(string szOldName, string szNewName);
+[CCode (cname = "SFRename_rp", cheader_filename = "sf-base.h")]
+extern static int SFRename_rp(string szOldName, string szNewName);
 
-[CCode (cname = "SFGetAttrExLocal", cheader_filename = "sf-base.h")]
-extern static uint SFGetAttrExLocal(string localPath);
+[CCode (cname = "SFGetAttrEx_rp", cheader_filename = "sf-base.h")]
+extern static uint SFGetAttrEx_rp(string localPath);
 
 [CCode (cname = "printError", cheader_filename = "sf-base.h")]
 extern static void printError(string operation, int error_code);
@@ -557,7 +557,7 @@ public class SFStorageGUIModular : Gtk.Window {
         // Use the partition-aware file list function
         int count = 0;
         int error = 0;
-        string file_list = SFGetFileListLocal(path, out count, out error);
+        string file_list = SFGetFileList_rp(path, out count, out error);
         
         if (file_list == null) {
             logerror_fmt("Failed to get file list for path %s: %d", path, error);

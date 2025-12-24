@@ -34,7 +34,7 @@ int open_drive(const char* drive) { setDrive(drive); return SFStart() ? 0 : -1; 
 
 // Function to print file attributes in long format
 static void print_file_info(const char* filename, int is_dir) {
-    unsigned int attr = SFGetAttrExLocal(filename);
+    unsigned int attr = SFGetAttrEx_rp(filename);
     
     // Print file type
     if (is_dir) {
@@ -74,7 +74,7 @@ static void list_directory(const char* path) {
     
     // Get the file list
     int count = 0, error = 0;
-    char *file_list = SFGetFileListLocal(path, &count, &error);
+    char *file_list = SFGetFileList_rp(path, &count, &error);
     if (file_list == NULL) {
         fprintf(stderr, "Failed to get file list (error code: %d, %s)\n", 
             error, getErrorName(error));
@@ -147,7 +147,7 @@ static void list_directory(const char* path) {
 static void delete_file(const char* path) {
     logmesg_fmt("Deleting file: %s\n", path);
     printf("Deleting: %s\n", path);
-    int result = SFDeleteLocal(path);
+    int result = SFDelete_rp(path);
     if (result != 0) {
         fprintf(stderr, "Failed to delete file: %s (error code: %d, %s)\n", path, result, getErrorName(result));
     } else {
@@ -160,7 +160,7 @@ static void delete_file(const char* path) {
 static void rename_file(const char* old_path, const char* new_path) {
     logmesg_fmt("Renaming file: %s to %s\n", old_path, new_path);
     printf("Renaming: %s -> %s\n", old_path, new_path);
-    int result = SFRenameLocal(old_path, new_path);
+    int result = SFRename_rp(old_path, new_path);
     if (result != 0) {
         fprintf(stderr, "Failed to rename file: %s -> %s (error code: %d, %s)\n", old_path, new_path, result, getErrorName(result));
     } else {
@@ -173,7 +173,7 @@ static void rename_file(const char* old_path, const char* new_path) {
 static void format_drive(const char* path) {
     logmesg_fmt("Formatting drive: %s\n", path);
     printf("Formatting drive %s...\n", path);
-    int result = SFFormatLocal(path);
+    int result = SFFormat_rp(path);
     if (result != 0) {
         fprintf(stderr, "Failed to format drive: %s (error code: %d, %s)\n", path, result, getErrorName(result));
     } else {
