@@ -524,18 +524,29 @@ public class SFBurnerWindow : Window {
         // Try genisoimage first, then mkisofs
         // Use ISO 9660 level 3 with Rock Ridge, Joliet, and relaxed filename restrictions
         // These options ensure compatibility with seczure device CDROM format requirements
-        string[] cmd = {"genisoimage", "-o", iso_path, "-iso-level", "3", "-R", "-J", "-U", "-l", "-L", "-d", "-N", dir_path};
+        // For single directory: change to parent directory and specify only dirname
+        // This makes ISO contain only the directory contents, not the directory itself
+        string parent_dir = Path.get_dirname(dir_path);
+        string dir_name = Path.get_basename(dir_path);
+        if (dir_name == "" || dir_name == "." || dir_name == "..") {
+            var dir_file_obj = File.new_for_path(dir_path);
+            dir_name = dir_file_obj.get_basename() ?? "dir";
+            parent_dir = dir_path;
+        }
+        
+        string[] cmd = {"genisoimage", "-o", iso_path, "-iso-level", "3", "-R", "-J", "-U", "-l", "-L", "-d", "-N", dir_name};
+        
         int exit_status = 0;
         string? stderr = null;
         
         try {
-            Process.spawn_sync(null, cmd, null, SpawnFlags.SEARCH_PATH, null, 
+            Process.spawn_sync(parent_dir, cmd, null, SpawnFlags.SEARCH_PATH, null, 
                 null, out stderr, out exit_status);
         } catch (SpawnError e) {
             // Try mkisofs instead
             cmd[0] = "mkisofs";
             try {
-                Process.spawn_sync(null, cmd, null, SpawnFlags.SEARCH_PATH, null, 
+                Process.spawn_sync(parent_dir, cmd, null, SpawnFlags.SEARCH_PATH, null, 
                     null, out stderr, out exit_status);
             } catch (SpawnError e2) {
                 throw new IOError.FAILED("Failed to create ISO: neither genisoimage nor mkisofs found");
@@ -1051,6 +1062,11 @@ static int list_partitions(string? drive_arg) {
 
 // Helper function to create ISO from file list
 static string? create_iso_from_files(string[] file_paths, string output_iso) {
+    if (file_paths.length == 0) {
+        GLib.stderr.printf("Error: No files specified for ISO creation\n");
+        return null;
+    }
+    
     GLib.stdout.printf("Creating ISO from %d file(s)...\n", file_paths.length);
     GLib.stdout.printf("Output ISO: %s\n", output_iso);
     
@@ -1058,21 +1074,46 @@ static string? create_iso_from_files(string[] file_paths, string output_iso) {
     // Use ISO 9660 level 3 with Rock Ridge, Joliet, and relaxed filename restrictions
     // These options ensure compatibility with seczure device CDROM format requirements
     string[] cmd = {"genisoimage", "-o", output_iso, "-iso-level", "3", "-R", "-J", "-U", "-l", "-L", "-d", "-N"};
-    foreach (string file_path in file_paths) {
-        cmd += file_path;
+    
+    // Handle different cases
+    string? working_dir = null;
+    if (file_paths.length == 1) {
+        string single_path = file_paths[0];
+        if (FileUtils.test(single_path, FileTest.IS_DIR)) {
+            // Single directory: change to parent directory and specify only dirname
+            // This makes ISO contain only the directory contents, not the directory itself
+            string parent_dir = Path.get_dirname(single_path);
+            string dir_name = Path.get_basename(single_path);
+            if (dir_name == "" || dir_name == "." || dir_name == "..") {
+                var dir_file = File.new_for_path(single_path);
+                dir_name = dir_file.get_basename() ?? "dir";
+                parent_dir = single_path;
+            }
+            working_dir = parent_dir;
+            cmd += dir_name;
+        } else {
+            // Single file: include just the file
+            cmd += single_path;
+        }
+    } else {
+        // Multiple files: include all files recursively
+        foreach (string file_path in file_paths) {
+            cmd += file_path;
+        }
     }
     
     int exit_status = 0;
     string? stderr = null;
+    string[]? env = null;
     
     try {
-        Process.spawn_sync(null, cmd, null, SpawnFlags.SEARCH_PATH, null, 
+        Process.spawn_sync(working_dir, cmd, env, SpawnFlags.SEARCH_PATH, null, 
             null, out stderr, out exit_status);
     } catch (SpawnError e) {
         // Try mkisofs instead
         cmd[0] = "mkisofs";
         try {
-            Process.spawn_sync(null, cmd, null, SpawnFlags.SEARCH_PATH, null, 
+            Process.spawn_sync(working_dir, cmd, env, SpawnFlags.SEARCH_PATH, null, 
                 null, out stderr, out exit_status);
         } catch (SpawnError e2) {
             GLib.stderr.printf("Error: Failed to create ISO: neither genisoimage nor mkisofs found\n");
@@ -1183,25 +1224,38 @@ public static int main(string[] args) {
                 file_args[index++] = file_path;
             }
             
-            // Generate output ISO name from first file
+            // Generate output ISO name based on the case
             string first_file = file_args[0];
             string output_iso;
-            if (FileUtils.test(first_file, FileTest.IS_DIR)) {
-                // If first is directory, use directory name
-                string dir_path = first_file;
-                if (dir_path.has_suffix("/")) {
-                    dir_path = dir_path.substring(0, dir_path.length - 1);
+            
+            if (file_args.length == 1) {
+                // Single file or directory
+                if (FileUtils.test(first_file, FileTest.IS_DIR)) {
+                    // Single directory: output is <dirname>.iso beside the directory
+                    string dir_path = first_file;
+                    if (dir_path.has_suffix("/")) {
+                        dir_path = dir_path.substring(0, dir_path.length - 1);
+                    }
+                    output_iso = dir_path + ".iso";
+                } else {
+                    // Single file: output is <filename>.iso beside the file
+                    string file_name = Path.get_basename(first_file);
+                    int dot_pos = file_name.last_index_of(".");
+                    if (dot_pos > 0) {
+                        file_name = file_name.substring(0, dot_pos);
+                    }
+                    string dir_name = Path.get_dirname(first_file);
+                    output_iso = Path.build_filename(dir_name, file_name + ".iso");
                 }
-                output_iso = dir_path + ".iso";
             } else {
-                // Use first file's base name
-                string base_name = Path.get_basename(first_file);
-                int dot_pos = base_name.last_index_of(".");
-                if (dot_pos > 0) {
-                    base_name = base_name.substring(0, dot_pos);
+                // Multiple files: output is <parent dirname>.iso beside parent directory of first file
+                string parent_dir = Path.get_dirname(first_file);
+                string parent_dir_name = Path.get_basename(parent_dir);
+                if (parent_dir_name == "" || parent_dir_name == "." || parent_dir_name == "..") {
+                    // If parent is root or current dir, use a default name
+                    parent_dir_name = "files";
                 }
-                string dir_name = Path.get_dirname(first_file);
-                output_iso = Path.build_filename(dir_name, base_name + ".iso");
+                output_iso = Path.build_filename(parent_dir, parent_dir_name + ".iso");
             }
             
             // Create ISO from file list
@@ -1276,18 +1330,29 @@ public static int main(string[] args) {
                 // Try genisoimage first, then mkisofs
                 // Use ISO 9660 level 3 with Rock Ridge, Joliet, and relaxed filename restrictions
                 // These options ensure compatibility with seczure device CDROM format requirements
-                string[] cmd = {"genisoimage", "-o", iso_path, "-iso-level", "3", "-R", "-J", "-U", "-l", "-L", "-d", "-N", dir_arg};
+                // For single directory: change to parent directory and specify only dirname
+                // This makes ISO contain only the directory contents, not the directory itself
+                string parent_dir = Path.get_dirname(dir_arg);
+                string dir_name = Path.get_basename(dir_arg);
+                if (dir_name == "" || dir_name == "." || dir_name == "..") {
+                    var dir_file_obj = File.new_for_path(dir_arg);
+                    dir_name = dir_file_obj.get_basename() ?? "dir";
+                    parent_dir = dir_arg;
+                }
+                
+                string[] cmd = {"genisoimage", "-o", iso_path, "-iso-level", "3", "-R", "-J", "-U", "-l", "-L", "-d", "-N", dir_name};
+                
                 int exit_status = 0;
                 string? stderr = null;
                 
                 try {
-                    Process.spawn_sync(null, cmd, null, SpawnFlags.SEARCH_PATH, null, 
+                    Process.spawn_sync(parent_dir, cmd, null, SpawnFlags.SEARCH_PATH, null, 
                         null, out stderr, out exit_status);
                 } catch (SpawnError e) {
                     // Try mkisofs instead
                     cmd[0] = "mkisofs";
                     try {
-                        Process.spawn_sync(null, cmd, null, SpawnFlags.SEARCH_PATH, null, 
+                        Process.spawn_sync(parent_dir, cmd, null, SpawnFlags.SEARCH_PATH, null, 
                             null, out stderr, out exit_status);
                     } catch (SpawnError e2) {
                         GLib.stderr.printf("Error: Failed to create ISO: neither genisoimage nor mkisofs found\n");
