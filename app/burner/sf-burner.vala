@@ -534,7 +534,7 @@ public class SFBurnerWindow : Window {
             parent_dir = dir_path;
         }
         
-        string[] cmd = {"genisoimage", "-o", iso_path, "-iso-level", "3", "-R", "-J", "-U", "-l", "-L", "-d", "-N", dir_name};
+        string[] cmd = {"genisoimage", "-o", iso_path, "-iso-level", "3", "-r", "-J", "-U", "-l", "-L", "-d", "-N", dir_name};
         
         int exit_status = 0;
         string? stderr = null;
@@ -1060,6 +1060,72 @@ static int list_partitions(string? drive_arg) {
     return 0;
 }
 
+// Helper function to find common parent directory of multiple file paths
+static string find_common_parent_directory(string[] file_paths) {
+    if (file_paths.length == 0) {
+        return Environment.get_current_dir();
+    }
+    
+    // Start with the directory of the first file
+    string common_parent = Path.get_dirname(file_paths[0]);
+    if (common_parent == "" || common_parent == ".") {
+        common_parent = Environment.get_current_dir();
+    } else if (!Path.is_absolute(common_parent)) {
+        // Make it absolute
+        common_parent = Path.build_filename(Environment.get_current_dir(), common_parent);
+    }
+    
+    // For each subsequent file, find the common prefix
+    for (int i = 1; i < file_paths.length; i++) {
+        string file_dir = Path.get_dirname(file_paths[i]);
+        if (file_dir == "" || file_dir == ".") {
+            file_dir = Environment.get_current_dir();
+        } else if (!Path.is_absolute(file_dir)) {
+            // Make it absolute
+            file_dir = Path.build_filename(Environment.get_current_dir(), file_dir);
+        }
+        
+        // Find common prefix
+        string[] common_parts = common_parent.split(Path.DIR_SEPARATOR_S);
+        string[] file_parts = file_dir.split(Path.DIR_SEPARATOR_S);
+        
+        int min_len = int.min(common_parts.length, file_parts.length);
+        int common_len = 0;
+        for (int j = 0; j < min_len; j++) {
+            if (common_parts[j] == file_parts[j]) {
+                common_len++;
+            } else {
+                break;
+            }
+        }
+        
+        // Rebuild common parent from common parts
+        if (common_len > 0) {
+            string[] new_common = new string[common_len];
+            for (int j = 0; j < common_len; j++) {
+                new_common[j] = common_parts[j];
+            }
+            common_parent = string.joinv(Path.DIR_SEPARATOR_S, new_common);
+            if (Path.is_absolute(file_dir)) {
+                // Ensure absolute path
+                if (!Path.is_absolute(common_parent)) {
+                    common_parent = Path.DIR_SEPARATOR_S + common_parent;
+                }
+            }
+        } else {
+            // No common path, use current directory
+            common_parent = Environment.get_current_dir();
+        }
+    }
+    
+    // Normalize the path
+    if (common_parent == "" || common_parent == ".") {
+        common_parent = Environment.get_current_dir();
+    }
+    
+    return common_parent;
+}
+
 // Helper function to create ISO from file list
 static string? create_iso_from_files(string[] file_paths, string output_iso) {
     if (file_paths.length == 0) {
@@ -1071,9 +1137,10 @@ static string? create_iso_from_files(string[] file_paths, string output_iso) {
     GLib.stdout.printf("Output ISO: %s\n", output_iso);
     
     // Try genisoimage first, then mkisofs
-    // Use ISO 9660 level 3 with Rock Ridge, Joliet, and relaxed filename restrictions
+    // Use ISO 9660 level 3 with Rock Ridge (relaxed -r), Joliet, and relaxed filename restrictions
+    // Use -r instead of -r to handle duplicate filenames in different directories
     // These options ensure compatibility with seczure device CDROM format requirements
-    string[] cmd = {"genisoimage", "-o", output_iso, "-iso-level", "3", "-R", "-J", "-U", "-l", "-L", "-d", "-N"};
+    string[] cmd = {"genisoimage", "-o", output_iso, "-iso-level", "3", "-r", "-J", "-U", "-l", "-L", "-d", "-N"};
     
     // Handle different cases
     string? working_dir = null;
@@ -1097,9 +1164,16 @@ static string? create_iso_from_files(string[] file_paths, string output_iso) {
         }
     } else {
         // Multiple files: include all files recursively
+        // Use -graft-points to preserve directory structure and avoid duplicate filename conflicts
+        cmd += "-graft-points";
+        // Use relative paths - genisoimage will resolve them from current working directory
         foreach (string file_path in file_paths) {
-            cmd += file_path;
+            // For graft-points, format is "dest=source"
+            // Use the original path as both source and destination to preserve structure
+            cmd += file_path + "=" + file_path;
         }
+        // Set working directory to current directory for multiple files
+        working_dir = Environment.get_current_dir();
     }
     
     int exit_status = 0;
@@ -1122,7 +1196,12 @@ static string? create_iso_from_files(string[] file_paths, string output_iso) {
     }
     
     if (exit_status != 0) {
-        GLib.stderr.printf("Error: ISO creation failed: %s\n", stderr ?? "unknown error");
+        GLib.stderr.printf("Error: ISO creation failed (exit status %d)\n", exit_status);
+        if (stderr != null && stderr.length > 0) {
+            GLib.stderr.printf("Error details: %s\n", stderr);
+        } else {
+            GLib.stderr.printf("No error details available. Check if genisoimage/mkisofs is installed and paths are correct.\n");
+        }
         return null;
     }
     
@@ -1248,14 +1327,34 @@ public static int main(string[] args) {
                     output_iso = Path.build_filename(dir_name, file_name + ".iso");
                 }
             } else {
-                // Multiple files: output is <parent dirname>.iso beside parent directory of first file
-                string parent_dir = Path.get_dirname(first_file);
-                string parent_dir_name = Path.get_basename(parent_dir);
+                // Multiple files: find common parent directory
+                // Output is <parent_dirname>.iso beside the common parent directory
+                string common_parent = find_common_parent_directory(file_args);
+                string parent_dir_name = Path.get_basename(common_parent);
                 if (parent_dir_name == "" || parent_dir_name == "." || parent_dir_name == "..") {
-                    // If parent is root or current dir, use a default name
-                    parent_dir_name = "files";
+                    // If common parent is root or current dir, use current working directory name
+                    string cwd = Environment.get_current_dir();
+                    parent_dir_name = Path.get_basename(cwd);
+                    if (parent_dir_name == "" || parent_dir_name == "." || parent_dir_name == "..") {
+                        parent_dir_name = "files";
+                    }
+                    // Output beside cwd (in parent of cwd)
+                    string cwd_parent = Path.get_dirname(cwd);
+                    if (cwd_parent == "" || cwd_parent == "." || cwd_parent == "..") {
+                        output_iso = parent_dir_name + ".iso";
+                    } else {
+                        output_iso = Path.build_filename(cwd_parent, parent_dir_name + ".iso");
+                    }
+                } else {
+                    // Output beside common parent (in its parent directory)
+                    string common_parent_parent = Path.get_dirname(common_parent);
+                    if (common_parent_parent == "" || common_parent_parent == "." || common_parent_parent == "..") {
+                        // Common parent is at root, output in current directory
+                        output_iso = parent_dir_name + ".iso";
+                    } else {
+                        output_iso = Path.build_filename(common_parent_parent, parent_dir_name + ".iso");
+                    }
                 }
-                output_iso = Path.build_filename(parent_dir, parent_dir_name + ".iso");
             }
             
             // Create ISO from file list
@@ -1340,7 +1439,7 @@ public static int main(string[] args) {
                     parent_dir = dir_arg;
                 }
                 
-                string[] cmd = {"genisoimage", "-o", iso_path, "-iso-level", "3", "-R", "-J", "-U", "-l", "-L", "-d", "-N", dir_name};
+                string[] cmd = {"genisoimage", "-o", iso_path, "-iso-level", "3", "-r", "-J", "-U", "-l", "-L", "-d", "-N", dir_name};
                 
                 int exit_status = 0;
                 string? stderr = null;
