@@ -9,7 +9,8 @@ GTK_LIBS = $(shell pkg-config --cflags --libs gtk+-3.0)
 
 # Widget files (for GUI)
 WIDGETS_VALA = $(PROJECT_ROOT)/widgets/DeviceBar.vala $(PROJECT_ROOT)/widgets/StorageTree.vala $(PROJECT_ROOT)/widgets/StorageFileList.vala \
-               $(PROJECT_ROOT)/widgets/SimpleTextEditor.vala $(PROJECT_ROOT)/widgets/StorageInputStream.vala $(PROJECT_ROOT)/widgets/StorageOutputStream.vala
+               $(PROJECT_ROOT)/widgets/SimpleTextEditor.vala $(PROJECT_ROOT)/widgets/StorageInputStream.vala $(PROJECT_ROOT)/widgets/StorageOutputStream.vala \
+               $(PROJECT_ROOT)/widgets/RandomPlayer.vala
 
 # GUI application target
 TARGET = sf-gui
@@ -40,7 +41,7 @@ $(TARGET): sf-gui.vala $(WIDGETS_VALA)
 
 # Clean target
 clean:
-	rm -f $(TARGET) *.c
+	rm -f $(TARGET) sf-gui.c *.o
 
 .PHONY: all clean debug
 

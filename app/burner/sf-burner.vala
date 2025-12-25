@@ -1,0 +1,996 @@
+using GLib;
+using Gtk;
+using Posix;
+
+// External C function declarations
+[CCode (cname = "SFDiskSetDriverMode", cheader_filename = "sf-api.h")]
+extern static int SFDiskSetDriverMode(int nDriverMode);
+
+[CCode (cname = "SFDiskGetCount", cheader_filename = "sf-api.h")]
+extern static int SFDiskGetCount();
+
+[CCode (cname = "SFDiskGetDrives", cheader_filename = "sf-api.h")]
+extern static int SFDiskGetDrives([CCode (array_length = false)] char[] szDrives, int nBufferLength);
+
+[CCode (cname = "SFDiskOpen", cheader_filename = "sf-api.h")]
+extern static int SFDiskOpen(string szDrive, string? szPwd);
+
+[CCode (cname = "SFDiskClose", cheader_filename = "sf-api.h")]
+extern static int SFDiskClose();
+
+[CCode (cname = "SFDiskUpdateCDROM", cheader_filename = "sf-api.h")]
+extern static int SFDiskUpdateCDROM(string szDrive, string szISOFile, void* pCallBack, size_t pCustomData);
+
+// C callback functions - declared in sf-burner-callback.c
+[CCode (cname = "burn_progress_callback")]
+extern static void burn_progress_callback(size_t nCustomData, size_t nPos, size_t nMax);
+
+[CCode (cname = "get_console_burn_callback")]
+extern static void* get_console_burn_callback();
+
+[CCode (cname = "sf_burner_set_progress_ui")]
+extern static void sf_burner_set_progress_ui(void* progress_bar, void* status_label);
+
+[CCode (cname = "sf_burner_clear_progress_ui")]
+extern static void sf_burner_clear_progress_ui();
+
+[CCode (cname = "getErrorName", cheader_filename = "sf-api.h")]
+extern static unowned string getErrorName(int code);
+
+[CCode (cname = "setDrive", cheader_filename = "sf-base.h")]
+extern static void setDrive(string drive);
+
+[CCode (cname = "setPassword", cheader_filename = "sf-base.h")]
+extern static void setPassword(string password);
+
+[CCode (cname = "loadDefaultDrive", cheader_filename = "sf-base.h")]
+extern static bool loadDefaultDrive();
+
+[CCode (cname = "loadDefaultPassword", cheader_filename = "sf-base.h")]
+extern static bool loadDefaultPassword();
+
+[CCode (cname = "getCurrentDrive", cheader_filename = "sf-base.h")]
+extern static unowned string getCurrentDrive();
+
+[CCode (cname = "getCurrentPassword", cheader_filename = "sf-base.h")]
+extern static unowned string getCurrentPassword();
+
+[CCode (cname = "SFDiskGetLUNInfoList", cheader_filename = "sf-api.h")]
+extern static int SFDiskGetLUNInfoList(string szDrive, [CCode (type = "struct TFSLUNInfoList*")] void* aLUNInfoList);
+
+
+public class SFBurnerWindow : Window {
+    private Box main_box;
+    private Button select_button;
+    private Button create_iso_button;
+    private Button burn_button;
+    private Label file_label;
+    private Label iso_info_label;
+    private Label drive_label;
+    private ComboBoxText drive_combo;
+    private ComboBoxText partition_combo;
+    private Entry password_entry;
+    private ProgressBar progress_bar;
+    private Label status_label;
+    private string? selected_path = null;
+    private string? iso_path = null;
+    private bool is_burning = false;
+    private string? selected_drive = null;
+    private int selected_partition = -1;
+    
+    public SFBurnerWindow() {
+        title = "SF Burner - ISO Burn Utility";
+        set_default_size(600, 400);
+        set_position(WindowPosition.CENTER);
+        
+        // Main container
+        main_box = new Box(Orientation.VERTICAL, 10);
+        main_box.margin = 20;
+        add(main_box);
+        
+        // File selection area
+        var file_frame = new Frame("Source File or Directory");
+        var file_box = new Box(Orientation.VERTICAL, 10);
+        file_box.margin = 10;
+        file_frame.add(file_box);
+        
+        select_button = new Button.with_label("Select File or Directory...");
+        select_button.clicked.connect(on_select_clicked);
+        file_box.pack_start(select_button, false, false, 0);
+        
+        file_label = new Label("No file selected");
+        file_label.selectable = true;
+        file_label.wrap = true;
+        file_box.pack_start(file_label, false, false, 0);
+        
+        iso_info_label = new Label("");
+        iso_info_label.selectable = true;
+        iso_info_label.wrap = true;
+        file_box.pack_start(iso_info_label, false, false, 0);
+        
+        main_box.pack_start(file_frame, false, false, 0);
+        
+        // Convert to ISO button (only shown for directories)
+        create_iso_button = new Button.with_label("Convert to ISO");
+        create_iso_button.sensitive = false;
+        create_iso_button.clicked.connect(on_create_iso_clicked);
+        create_iso_button.no_show_all = true;
+        create_iso_button.hide();
+        main_box.pack_start(create_iso_button, false, false, 0);
+        
+        // Drive selection
+        var drive_frame = new Frame("Target Drive");
+        var drive_box = new Box(Orientation.VERTICAL, 10);
+        drive_box.margin = 10;
+        drive_frame.add(drive_box);
+        
+        drive_combo = new ComboBoxText();
+        drive_combo.changed.connect(on_drive_changed);
+        drive_box.pack_start(drive_combo, false, false, 0);
+        
+        drive_label = new Label("No drives available");
+        drive_box.pack_start(drive_label, false, false, 0);
+        
+        // Partition selection
+        var partition_label = new Label("Partition:");
+        drive_box.pack_start(partition_label, false, false, 0);
+        
+        partition_combo = new ComboBoxText();
+        partition_combo.sensitive = false;
+        partition_combo.changed.connect(on_partition_changed);
+        drive_box.pack_start(partition_combo, false, false, 0);
+        
+        var refresh_button = new Button.with_label("Refresh Drives");
+        refresh_button.clicked.connect(refresh_drives);
+        drive_box.pack_start(refresh_button, false, false, 0);
+        
+        main_box.pack_start(drive_frame, false, false, 0);
+        
+        // Password entry
+        var pass_frame = new Frame("Password (optional)");
+        var pass_box = new Box(Orientation.VERTICAL, 10);
+        pass_box.margin = 10;
+        pass_frame.add(pass_box);
+        
+        password_entry = new Entry();
+        password_entry.visibility = false; // Hide password
+        password_entry.placeholder_text = "Leave empty to use default from ~/.sfpass";
+        pass_box.pack_start(password_entry, false, false, 0);
+        
+        main_box.pack_start(pass_frame, false, false, 0);
+        
+        // Progress area
+        var progress_frame = new Frame("Progress");
+        var progress_box = new Box(Orientation.VERTICAL, 10);
+        progress_box.margin = 10;
+        progress_frame.add(progress_box);
+        
+        progress_bar = new ProgressBar();
+        progress_box.pack_start(progress_bar, false, false, 0);
+        
+        status_label = new Label("Ready");
+        status_label.selectable = true;
+        progress_box.pack_start(status_label, false, false, 0);
+        
+        main_box.pack_start(progress_frame, false, false, 0);
+        
+        // Burn button
+        burn_button = new Button.with_label("Burn to CDROM");
+        burn_button.sensitive = false;
+        burn_button.clicked.connect(on_burn_clicked);
+        main_box.pack_start(burn_button, false, false, 0);
+        
+        // Enable drag and drop
+        Gtk.drag_dest_set(this, DestDefaults.ALL, {}, Gdk.DragAction.COPY);
+        drag_data_received.connect(on_drag_data_received);
+        
+        // Initialize
+        refresh_drives();
+        load_default_password();
+        
+        delete_event.connect(() => {
+            if (is_burning) {
+                var dialog = new MessageDialog(this, DialogFlags.MODAL, MessageType.WARNING, 
+                    ButtonsType.YES_NO, "Burn operation in progress. Are you sure you want to exit?");
+                dialog.response.connect((id) => {
+                    if (id == ResponseType.YES) {
+                        dialog.destroy();
+                        Gtk.main_quit();
+                    } else {
+                        dialog.destroy();
+                    }
+                });
+                dialog.show();
+                return true;
+            }
+            return false;
+        });
+    }
+    
+    private void load_default_password() {
+        if (loadDefaultPassword()) {
+            password_entry.text = getCurrentPassword();
+        }
+    }
+    
+    private void refresh_drives() {
+        drive_combo.remove_all();
+        drive_label.label = "Scanning for drives...";
+        
+        SFDiskSetDriverMode(1); // DRIVER_USB_SCSI
+        int count = SFDiskGetCount();
+        
+        if (count <= 0) {
+            drive_label.label = "No drives available";
+            burn_button.sensitive = false;
+            return;
+        }
+        
+        // Allocate C string buffer
+        char[] drives_buf = new char[256];
+        int result = SFDiskGetDrives(drives_buf, 256);
+        
+        if (result > 0) {
+            // Convert to Vala string and split
+            drives_buf.length = result; // Set actual length
+            string drives_str = (string)drives_buf;
+            string[] drives = drives_str.split("\0");
+            
+            foreach (string drive in drives) {
+                if (drive.length > 0) {
+                    drive_combo.append_text(drive);
+                }
+            }
+            
+            if (drive_combo.get_active() < 0 && drives.length > 0) {
+                drive_combo.set_active(0);
+            }
+            
+            drive_label.label = "%d drive(s) found".printf(count);
+        } else {
+            drive_label.label = "Failed to get drive list";
+        }
+        
+        update_burn_button_state();
+    }
+    
+    private void on_select_clicked() {
+        var dialog = new FileChooserDialog("Select File or Directory", this, 
+            FileChooserAction.OPEN, "_Cancel", ResponseType.CANCEL, "_Open", ResponseType.ACCEPT);
+        
+        var filter_iso = new FileFilter();
+        filter_iso.set_name("ISO Files");
+        filter_iso.add_pattern("*.iso");
+        dialog.add_filter(filter_iso);
+        
+        var filter_all = new FileFilter();
+        filter_all.set_name("All Files");
+        filter_all.add_pattern("*");
+        dialog.add_filter(filter_all);
+        
+        if (dialog.run() == ResponseType.ACCEPT) {
+            selected_path = dialog.get_filename();
+            update_file_label();
+            check_and_prepare_iso();
+        }
+        
+        dialog.destroy();
+    }
+    
+    private void on_drag_data_received(Gdk.DragContext context, int x, int y, 
+                                       SelectionData selection_data, uint info, uint time) {
+        if (selection_data.get_length() >= 0) {
+            string[] uris = selection_data.get_uris();
+            if (uris.length > 0) {
+                string uri = uris[0];
+                if (uri.has_prefix("file://")) {
+                    selected_path = uri.substring(7); // Remove "file://" prefix
+                    // Handle URL encoding
+                    selected_path = Uri.unescape_string(selected_path, null);
+                    update_file_label();
+                    check_and_prepare_iso();
+                }
+            }
+        }
+        Gtk.drag_finish(context, true, false, time);
+    }
+    
+    public void set_selected_path(string path) {
+        selected_path = path;
+        update_file_label();
+        check_and_prepare_iso();
+    }
+    
+    private void update_file_label() {
+        if (selected_path != null) {
+            file_label.label = "Selected: " + selected_path;
+            update_iso_info();
+            update_burn_button_state();
+        } else {
+            file_label.label = "No file selected";
+            iso_info_label.label = "";
+        }
+    }
+    
+    private void update_iso_info() {
+        if (iso_path != null && FileUtils.test(iso_path, FileTest.EXISTS)) {
+            var file = File.new_for_path(iso_path);
+            try {
+                var file_info = file.query_info("standard::size,standard::name", FileQueryInfoFlags.NONE);
+                int64 size = file_info.get_size();
+                string filename = file_info.get_name();
+                string size_str = format_size(size);
+                iso_info_label.label = "ISO: %s (%s)".printf(filename, size_str);
+            } catch (Error e) {
+                iso_info_label.label = "ISO: " + iso_path;
+            }
+        } else {
+            iso_info_label.label = "";
+        }
+    }
+    
+    private void check_and_prepare_iso() {
+        if (selected_path == null) return;
+        
+        var file = File.new_for_path(selected_path);
+        
+        try {
+            var file_info = file.query_info("standard::type", FileQueryInfoFlags.NONE);
+            
+            if (file_info.get_file_type() == FileType.DIRECTORY) {
+                // It's a directory, need to create ISO
+                status_label.label = "Checking directory...";
+                iso_path = get_iso_path_for_directory(selected_path);
+                
+                if (FileUtils.test(iso_path, FileTest.EXISTS)) {
+                    // ISO exists, check if it's up to date
+                    status_label.label = "Checking ISO timestamp...";
+                    if (is_iso_up_to_date(selected_path, iso_path)) {
+                        status_label.label = "ISO is up to date: " + iso_path;
+                        // Auto-select the ISO
+                        selected_path = iso_path;
+                        update_file_label();
+                    } else {
+                        status_label.label = "ISO is outdated, will regenerate...";
+                        iso_path = null; // Force regeneration
+                    }
+                } else {
+                    status_label.label = "ISO will be created: " + iso_path;
+                    iso_path = null; // No ISO yet
+                }
+                // Show convert button for directories
+                create_iso_button.show();
+            } else {
+                // It's a file, assume it's an ISO
+                iso_path = selected_path;
+                status_label.label = "ISO file ready: " + iso_path;
+                // Hide convert button for ISO files
+                create_iso_button.hide();
+            }
+        } catch (Error e) {
+            status_label.label = "Error: " + e.message;
+            iso_path = null;
+        }
+        
+        update_iso_info();
+        update_burn_button_state();
+    }
+    
+    private string get_iso_path_for_directory(string dir_path) {
+        // Remove trailing slash
+        string path = dir_path;
+        if (path.has_suffix("/")) {
+            path = path.substring(0, path.length - 1);
+        }
+        return path + ".iso";
+    }
+    
+    private bool is_iso_up_to_date(string dir_path, string iso_path) {
+        try {
+            var iso_file = File.new_for_path(iso_path);
+            var iso_info = iso_file.query_info("time::modified", FileQueryInfoFlags.NONE);
+            var iso_dt = iso_info.get_modification_date_time();
+            var iso_mtime = iso_dt.to_unix();
+            
+            // Check all files in directory
+            return check_directory_newer_than(dir_path, iso_mtime);
+        } catch (Error e) {
+            return false; // If we can't check, assume outdated
+        }
+    }
+    
+    private bool check_directory_newer_than(string dir_path, int64 iso_mtime) {
+        try {
+            var dir = File.new_for_path(dir_path);
+            var enumerator = dir.enumerate_children("standard::name,time::modified", 
+                FileQueryInfoFlags.NONE);
+            
+            FileInfo? file_info = null;
+            while ((file_info = enumerator.next_file()) != null) {
+                string child_path = Path.build_filename(dir_path, file_info.get_name());
+                
+                if (file_info.get_file_type() == FileType.DIRECTORY) {
+                    if (!check_directory_newer_than(child_path, iso_mtime)) {
+                        return false;
+                    }
+                } else {
+                    var child_file = File.new_for_path(child_path);
+                    var child_info = child_file.query_info("time::modified", 
+                        FileQueryInfoFlags.NONE);
+                    var child_dt = child_info.get_modification_date_time();
+                    var child_mtime = child_dt.to_unix();
+                    
+                    if (child_mtime > iso_mtime) {
+                        return false;
+                    }
+                }
+            }
+            
+            return true;
+        } catch (Error e) {
+            return false;
+        }
+    }
+    
+    private void create_iso_from_directory(string dir_path, string iso_path) throws IOError {
+        status_label.label = "Creating ISO from directory...";
+        progress_bar.pulse();
+        
+        // Try genisoimage first, then mkisofs
+        string[] cmd = {"genisoimage", "-o", iso_path, "-R", "-J", dir_path};
+        int exit_status = 0;
+        string? stderr = null;
+        
+        try {
+            Process.spawn_sync(null, cmd, null, SpawnFlags.SEARCH_PATH, null, 
+                null, out stderr, out exit_status);
+        } catch (SpawnError e) {
+            // Try mkisofs instead
+            cmd[0] = "mkisofs";
+            try {
+                Process.spawn_sync(null, cmd, null, SpawnFlags.SEARCH_PATH, null, 
+                    null, out stderr, out exit_status);
+            } catch (SpawnError e2) {
+                throw new IOError.FAILED("Failed to create ISO: neither genisoimage nor mkisofs found");
+            }
+        }
+        
+        if (exit_status != 0) {
+            throw new IOError.FAILED("ISO creation failed: " + (stderr ?? "unknown error"));
+        }
+        
+        status_label.label = "ISO created successfully: " + iso_path;
+        progress_bar.fraction = 0.0;
+    }
+    
+    private async void burn_iso_async() {
+        if (iso_path == null || is_burning) return;
+        
+        is_burning = true;
+        burn_button.sensitive = false;
+        progress_bar.fraction = 0.0;
+        status_label.label = "Preparing to burn...";
+        
+        try {
+            // Ensure ISO exists
+            if (!FileUtils.test(iso_path, FileTest.EXISTS)) {
+                if (selected_path != null) {
+                    var file = File.new_for_path(selected_path);
+                    var file_info = file.query_info("standard::type", FileQueryInfoFlags.NONE);
+                    
+                    if (file_info.get_file_type() == FileType.DIRECTORY) {
+                        create_iso_from_directory(selected_path, iso_path);
+                    } else {
+                        throw new IOError.FAILED("ISO file does not exist: " + iso_path);
+                    }
+                } else {
+                    throw new IOError.FAILED("No ISO file to burn");
+                }
+            }
+            
+            // Get selected drive
+            string? drive = null;
+            if (drive_combo.get_active() >= 0) {
+                drive = drive_combo.get_active_text();
+            }
+            
+            if (drive == null || drive.length == 0) {
+                throw new IOError.FAILED("No drive selected");
+            }
+            
+            // Set drive and password
+            setDrive(drive);
+            string? password = password_entry.text.length > 0 ? password_entry.text : null;
+            if (password != null) {
+                setPassword(password);
+            } else {
+                loadDefaultPassword();
+                password = getCurrentPassword();
+            }
+            
+            // Open drive
+            status_label.label = "Opening drive...";
+            int result = SFDiskOpen(drive, password);
+            if (result != 0) {
+                throw new IOError.FAILED("Failed to open drive: %s (%d)".printf(getErrorName(result), result));
+            }
+            
+            // Set progress UI for C callback
+            sf_burner_set_progress_ui(progress_bar, status_label);
+            
+            // Burn ISO
+            status_label.label = "Burning ISO to CDROM...";
+            // Cast function pointer to void*
+            void* callback_ptr = (void*)burn_progress_callback;
+            result = SFDiskUpdateCDROM(drive, iso_path, callback_ptr, 0);
+            
+            if (result != 0) {
+                SFDiskClose();
+                throw new IOError.FAILED("Failed to burn ISO: %s (%d)".printf(getErrorName(result), result));
+            }
+            
+            // Success
+            progress_bar.fraction = 1.0;
+            status_label.label = "Burn completed successfully!";
+            
+            var dialog = new MessageDialog(this, DialogFlags.MODAL, MessageType.INFO, 
+                ButtonsType.OK, "ISO burned successfully to drive %s".printf(drive));
+            dialog.run();
+            dialog.destroy();
+            
+            SFDiskClose();
+            
+        } catch (Error e) {
+            status_label.label = "Error: " + e.message;
+            progress_bar.fraction = 0.0;
+            
+            var dialog = new MessageDialog(this, DialogFlags.MODAL, MessageType.ERROR, 
+                ButtonsType.OK, "Burn failed: %s".printf(e.message));
+            dialog.run();
+            dialog.destroy();
+        } finally {
+            // Clear progress UI references
+            sf_burner_clear_progress_ui();
+            
+            is_burning = false;
+            burn_button.sensitive = true;
+            update_burn_button_state();
+        }
+    }
+    
+    private void on_burn_clicked() {
+        burn_iso_async.begin();
+    }
+    
+    private void update_burn_button_state() {
+        bool can_burn = !is_burning && 
+                        iso_path != null && 
+                        FileUtils.test(iso_path, FileTest.EXISTS) &&
+                        selected_drive != null &&
+                        selected_partition >= 0;
+        burn_button.sensitive = can_burn;
+        
+        // Enable Convert to ISO button if directory is selected
+        bool can_create_iso = !is_burning && selected_path != null && iso_path == null;
+        if (can_create_iso) {
+            var file = File.new_for_path(selected_path);
+            try {
+                var file_info = file.query_info("standard::type", FileQueryInfoFlags.NONE);
+                can_create_iso = file_info.get_file_type() == FileType.DIRECTORY;
+            } catch (Error e) {
+                can_create_iso = false;
+            }
+        }
+        create_iso_button.sensitive = can_create_iso;
+    }
+    
+    private void on_drive_changed() {
+        partition_combo.remove_all();
+        selected_drive = null;
+        selected_partition = -1;
+        
+        if (drive_combo.get_active() >= 0) {
+            selected_drive = drive_combo.get_active_text();
+            load_partitions(selected_drive);
+        }
+        
+        update_burn_button_state();
+    }
+    
+    private void on_partition_changed() {
+        selected_partition = -1;
+        
+        if (partition_combo.get_active() >= 0) {
+            string? partition_text = partition_combo.get_active_text();
+            if (partition_text != null) {
+                // Extract partition index from text like "Partition 0 (1.5 GB)"
+                string[] parts = partition_text.split(" ");
+                if (parts.length >= 2) {
+                    selected_partition = int.parse(parts[1]);
+                }
+            }
+        }
+        
+        update_burn_button_state();
+    }
+    
+    private void load_partitions(string drive) {
+        partition_combo.sensitive = false;
+        
+        // Get LUN info list
+        uint8[] lun_info_buf = new uint8[1024];
+        Memory.set(lun_info_buf, 0, 1024);
+        int result = SFDiskGetLUNInfoList(drive, lun_info_buf);
+        
+        if (result == 0) {
+            // Parse LUN info list structure
+            // TFSLUNInfoList contains array of TFSLUNInfo (8 items)
+            // Each TFSLUNInfo: m_DevLUN, m_SysLUN, m_Type, m_Path[4], m_PermReadOnly, m_TempReadOnly, m_Size, m_BuiltInSize
+            uint8[] buf = (uint8[])lun_info_buf;
+            
+            // Structure: 8 * TFSLUNInfo
+            // TFSLUNInfo: uint32 DevLUN, uint32 SysLUN, uint32 Type, uint8[4] Path, uint32 PermReadOnly, uint32 TempReadOnly, uint64 Size, uint64 BuiltInSize
+            // Total: 8 * (4 + 4 + 4 + 4 + 4 + 4 + 8 + 8) = 8 * 40 = 320 bytes
+            
+            for (int i = 0; i < 8; i++) {
+                int offset = i * 40;
+                if (offset + 40 > buf.length) break;
+                
+                // Read size (uint64 at offset 24)
+                uint64 size = 0;
+                for (int j = 0; j < 8; j++) {
+                    size |= ((uint64)buf[offset + 24 + j]) << (j * 8);
+                }
+                
+                if (size > 0) {
+                    // Read type (uint32 at offset 8)
+                    uint32 type = 0;
+                    for (int j = 0; j < 4; j++) {
+                        type |= ((uint32)buf[offset + 8 + j]) << (j * 8);
+                    }
+                    
+                    string type_str = "Unknown";
+                    if (type == 1) type_str = "CDROM";
+                    else if (type == 2) type_str = "Public";
+                    else if (type == 3) type_str = "Secure";
+                    else if (type == 4) type_str = "Hidden";
+                    
+                    string size_str = format_size((int64)size);
+                    partition_combo.append_text("Partition %d (%s) - %s".printf(i, size_str, type_str));
+                }
+            }
+            
+            if (partition_combo.get_model().iter_n_children(null) > 0) {
+                partition_combo.set_active(0);
+                partition_combo.sensitive = true;
+            }
+        }
+        
+        update_burn_button_state();
+    }
+    
+    private async void create_iso_async() {
+        if (selected_path == null || is_burning) return;
+        
+        var file = File.new_for_path(selected_path);
+        try {
+            var file_info = file.query_info("standard::type", FileQueryInfoFlags.NONE);
+            
+            if (file_info.get_file_type() != FileType.DIRECTORY) {
+                var dialog = new MessageDialog(this, DialogFlags.MODAL, MessageType.ERROR, 
+                    ButtonsType.OK, "Selected path is not a directory");
+                dialog.run();
+                dialog.destroy();
+                return;
+            }
+            
+            string target_iso = get_iso_path_for_directory(selected_path);
+            
+            is_burning = true;
+            create_iso_button.sensitive = false;
+            burn_button.sensitive = false;
+            progress_bar.fraction = 0.0;
+            status_label.label = "Creating ISO from directory...";
+            
+            create_iso_from_directory(selected_path, target_iso);
+            
+            iso_path = target_iso;
+            // Auto-select the created ISO
+            selected_path = target_iso;
+            status_label.label = "ISO created successfully: " + target_iso;
+            progress_bar.fraction = 1.0;
+            
+            // Hide convert button and update UI
+            create_iso_button.hide();
+            update_file_label();
+            
+            var dialog = new MessageDialog(this, DialogFlags.MODAL, MessageType.INFO, 
+                ButtonsType.OK, "ISO created successfully:\n%s".printf(target_iso));
+            dialog.run();
+            dialog.destroy();
+            
+            update_burn_button_state();
+            
+        } catch (Error e) {
+            status_label.label = "Error: " + e.message;
+            progress_bar.fraction = 0.0;
+            
+            var dialog = new MessageDialog(this, DialogFlags.MODAL, MessageType.ERROR, 
+                ButtonsType.OK, "Failed to create ISO: %s".printf(e.message));
+            dialog.run();
+            dialog.destroy();
+        } finally {
+            is_burning = false;
+            update_burn_button_state();
+        }
+    }
+    
+    private void on_create_iso_clicked() {
+        create_iso_async.begin();
+    }
+}
+
+// Console mode burn function
+static int burn_console_mode(string iso_path, string? drive_arg, string? password_arg) {
+    GLib.stdout.printf("SF Burner - Console Mode\n");
+    GLib.stdout.printf("========================\n\n");
+    
+    // Check ISO exists
+    if (!FileUtils.test(iso_path, FileTest.EXISTS)) {
+        GLib.stderr.printf("Error: ISO file does not exist: %s\n", iso_path);
+        return 1;
+    }
+    
+    // Get ISO file info
+    var iso_file = File.new_for_path(iso_path);
+    try {
+        var iso_info = iso_file.query_info("standard::size,standard::name", FileQueryInfoFlags.NONE);
+        int64 size = iso_info.get_size();
+        string filename = iso_info.get_name();
+        string size_str = format_size(size);
+        GLib.stdout.printf("ISO File: %s\n", filename);
+        GLib.stdout.printf("ISO Size: %s\n\n", size_str);
+    } catch (Error e) {
+        GLib.stdout.printf("ISO File: %s\n\n", iso_path);
+    }
+    
+    // Initialize driver
+    SFDiskSetDriverMode(1); // DRIVER_USB_SCSI
+    int count = SFDiskGetCount();
+    
+    if (count <= 0) {
+        GLib.stderr.printf("Error: No drives available\n");
+        return 1;
+    }
+    
+    GLib.stdout.printf("Available drives: %d\n", count);
+    
+    // Get drive
+    string? drive = null;
+    if (drive_arg != null && drive_arg.length > 0) {
+        drive = drive_arg;
+        GLib.stdout.printf("Using specified drive: %s\n", drive);
+    } else {
+        // Get first available drive
+        if (!loadDefaultDrive()) {
+            GLib.stderr.printf("Error: Failed to find available drive\n");
+            return 1;
+        }
+        drive = getCurrentDrive();
+        GLib.stdout.printf("Using first available drive: %s\n", drive);
+    }
+    
+    // Get password
+    string? password = null;
+    if (password_arg != null && password_arg.length > 0) {
+        password = password_arg;
+        setPassword(password);
+    } else {
+        if (loadDefaultPassword()) {
+            password = getCurrentPassword();
+        }
+    }
+    
+    // Open drive
+    GLib.stdout.printf("Opening drive...\n");
+    int result = SFDiskOpen(drive, password);
+    if (result != 0) {
+        GLib.stderr.printf("Error: Failed to open drive: %s (%d)\n", getErrorName(result), result);
+        return 1;
+    }
+    
+    GLib.stdout.printf("Drive opened successfully\n");
+    GLib.stdout.printf("Starting burn operation...\n\n");
+    
+    // Burn ISO
+    void* callback_ptr = get_console_burn_callback();
+    result = SFDiskUpdateCDROM(drive, iso_path, callback_ptr, 0);
+    
+    GLib.stdout.printf("\n"); // New line after progress
+    
+    if (result != 0) {
+        SFDiskClose();
+        GLib.stderr.printf("Error: Failed to burn ISO: %s (%d)\n", getErrorName(result), result);
+        return 1;
+    }
+    
+    GLib.stdout.printf("Burn completed successfully!\n");
+    
+    SFDiskClose();
+    return 0;
+}
+
+public static int main(string[] args) {
+    // Parse command line arguments
+    string? dir_arg = null;
+    string? iso_arg = null;
+    string? drive_arg = null;
+    string? password_arg = null;
+    bool console_mode = false;
+    
+    for (int i = 1; i < args.length; i++) {
+        if (args[i] == "-d" || args[i] == "--dir") {
+            if (i + 1 < args.length) {
+                dir_arg = args[++i];
+                console_mode = true;
+            } else {
+                GLib.stderr.printf("Error: %s requires a directory path\n", args[i]);
+                return 1;
+            }
+        } else if (args[i] == "-i" || args[i] == "--iso") {
+            if (i + 1 < args.length) {
+                iso_arg = args[++i];
+                console_mode = true;
+            } else {
+                GLib.stderr.printf("Error: %s requires an ISO file path\n", args[i]);
+                return 1;
+            }
+        } else if (args[i] == "-b" || args[i] == "--drive") {
+            if (i + 1 < args.length) {
+                drive_arg = args[++i];
+            } else {
+                GLib.stderr.printf("Error: %s requires a drive path\n", args[i]);
+                return 1;
+            }
+        } else if (args[i] == "-p" || args[i] == "--password") {
+            if (i + 1 < args.length) {
+                password_arg = args[++i];
+            } else {
+                GLib.stderr.printf("Error: %s requires a password\n", args[i]);
+                return 1;
+            }
+        } else if (args[i] == "-h" || args[i] == "--help") {
+            GLib.stdout.printf("Usage: %s [OPTIONS]\n", args[0]);
+            GLib.stdout.printf("Options:\n");
+            GLib.stdout.printf("  -d, --dir DIR      Convert directory to ISO and burn (console mode)\n");
+            GLib.stdout.printf("  -i, --iso ISO      Burn ISO file (console mode)\n");
+            GLib.stdout.printf("  -b, --drive DRIVE  Specify target drive (optional)\n");
+            GLib.stdout.printf("  -p, --password PWD Specify password (optional)\n");
+            GLib.stdout.printf("  -h, --help         Show this help message\n");
+            GLib.stdout.printf("\n");
+            GLib.stdout.printf("If -d or -i is specified, runs in console mode without GUI.\n");
+            GLib.stdout.printf("Otherwise, opens GUI interface.\n");
+            return 0;
+        } else {
+            GLib.stderr.printf("Unknown option: %s\n", args[i]);
+            GLib.stderr.printf("Use -h or --help for usage information\n");
+            return 1;
+        }
+    }
+    
+    // Console mode: burn immediately
+    if (console_mode) {
+        string? target_iso = null;
+        
+        if (dir_arg != null) {
+            // Convert directory to ISO first
+            var dir_file = File.new_for_path(dir_arg);
+            try {
+                var dir_info = dir_file.query_info("standard::type", FileQueryInfoFlags.NONE);
+                if (dir_info.get_file_type() != FileType.DIRECTORY) {
+                    GLib.stderr.printf("Error: %s is not a directory\n", dir_arg);
+                    return 1;
+                }
+            } catch (Error e) {
+                GLib.stderr.printf("Error: Cannot access directory: %s\n", e.message);
+                return 1;
+            }
+            
+            // Get ISO path
+            string iso_path = dir_arg;
+            if (iso_path.has_suffix("/")) {
+                iso_path = iso_path.substring(0, iso_path.length - 1);
+            }
+            iso_path = iso_path + ".iso";
+            
+            // Check if ISO exists and is up to date
+            bool need_create = true;
+            if (FileUtils.test(iso_path, FileTest.EXISTS)) {
+                // Check if directory is newer than ISO
+                var iso_file = File.new_for_path(iso_path);
+                try {
+                    var iso_info = iso_file.query_info("time::modified", FileQueryInfoFlags.NONE);
+                    var iso_dt = iso_info.get_modification_date_time();
+                    var iso_mtime = iso_dt.to_unix();
+                    
+                    // Simple check: if directory mtime > iso mtime, need to recreate
+                    var dir_info = dir_file.query_info("time::modified", FileQueryInfoFlags.NONE);
+                    var dir_dt = dir_info.get_modification_date_time();
+                    var dir_mtime = dir_dt.to_unix();
+                    
+                    if (dir_mtime <= iso_mtime) {
+                        need_create = false;
+                        GLib.stdout.printf("Existing ISO is up to date: %s\n", iso_path);
+                    } else {
+                        GLib.stdout.printf("ISO is outdated, will recreate...\n");
+                    }
+                } catch (Error e) {
+                    // If we can't check, recreate
+                }
+            }
+            
+            // Create ISO if needed
+            if (need_create) {
+                GLib.stdout.printf("Creating ISO from directory: %s\n", dir_arg);
+                GLib.stdout.printf("Output ISO: %s\n", iso_path);
+                
+                // Try genisoimage first, then mkisofs
+                string[] cmd = {"genisoimage", "-o", iso_path, "-R", "-J", dir_arg};
+                int exit_status = 0;
+                string? stderr = null;
+                
+                try {
+                    Process.spawn_sync(null, cmd, null, SpawnFlags.SEARCH_PATH, null, 
+                        null, out stderr, out exit_status);
+                } catch (SpawnError e) {
+                    // Try mkisofs instead
+                    cmd[0] = "mkisofs";
+                    try {
+                        Process.spawn_sync(null, cmd, null, SpawnFlags.SEARCH_PATH, null, 
+                            null, out stderr, out exit_status);
+                    } catch (SpawnError e2) {
+                        GLib.stderr.printf("Error: Failed to create ISO: neither genisoimage nor mkisofs found\n");
+                        return 1;
+                    }
+                }
+                
+                if (exit_status != 0) {
+                    GLib.stderr.printf("Error: ISO creation failed: %s\n", stderr ?? "unknown error");
+                    return 1;
+                }
+                
+                GLib.stdout.printf("ISO created successfully\n\n");
+            }
+            
+            target_iso = iso_path;
+        } else if (iso_arg != null) {
+            target_iso = iso_arg;
+        }
+        
+        if (target_iso == null) {
+            GLib.stderr.printf("Error: No ISO file to burn\n");
+            return 1;
+        }
+        
+        // Burn in console mode
+        return burn_console_mode(target_iso, drive_arg, password_arg);
+    }
+    
+    // GUI mode: no command line arguments or only non-burn arguments
+    Gtk.init(ref args);
+    
+    var window = new SFBurnerWindow();
+    
+    // Set initial path from command line arguments (if any, for GUI preview)
+    if (dir_arg != null) {
+        window.set_selected_path(dir_arg);
+    } else if (iso_arg != null) {
+        window.set_selected_path(iso_arg);
+    }
+    
+    window.show_all();
+    
+    Gtk.main();
+    return 0;
+}
+

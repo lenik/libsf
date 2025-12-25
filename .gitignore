@@ -1,5 +1,6 @@
 /lib
 /testdrive
+/mount
 
 demo
 sf-cmd
@@ -11,11 +12,9 @@ sf-tree
 sf-burn
 sf-format
 sf-fs
-sf-gui
-sf-gui.c
-sf-gui.h
 
 fsshelldemo
 
 *.o
-/mount
+*.iso
+

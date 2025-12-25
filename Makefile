@@ -11,6 +11,8 @@ all:
 	$(MAKE) -C app/fuse all
 	@echo "Building GUI application..."
 	$(MAKE) -C app/gui all
+	@echo "Building burner application..."
+	$(MAKE) -C app/burner all
 	@echo "Building tests..."
 	$(MAKE) -C test all
 
@@ -19,6 +21,7 @@ clean:
 	$(MAKE) -C src clean
 	$(MAKE) -C app/fuse clean
 	$(MAKE) -C app/gui clean
+	$(MAKE) -C app/burner clean
 	$(MAKE) -C test clean
 
 # Debug - show all variables
@@ -37,6 +40,9 @@ debug:
 	@echo ""
 	@echo "=== app/gui/Makefile ==="
 	$(MAKE) -C app/gui debug
+	@echo ""
+	@echo "=== app/burner/Makefile ==="
+	$(MAKE) -C app/burner debug
 	@echo ""
 	@echo "=== test/Makefile ==="
 	$(MAKE) -C test debug
