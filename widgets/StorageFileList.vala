@@ -5,6 +5,7 @@ public class StorageFileList : Gtk.Box {
     public signal void file_activated(string path);
     public signal void directory_activated(string path);
     public signal void file_context_menu(Gdk.EventButton event, string path);
+    public signal void file_selected(string path);
     
     private TreeView tree_view;
     private IconView icon_view;
@@ -95,6 +96,10 @@ public class StorageFileList : Gtk.Box {
         tree_view.headers_clickable = true;
         tree_view.row_activated.connect(on_row_activated);
         tree_view.button_press_event.connect(on_button_press);
+        tree_view.get_selection().changed.connect(on_selection_changed);
+        
+        // Connect icon view selection
+        icon_view.selection_changed.connect(on_icon_selection_changed);
         
         scrolled.add(tree_view);
         
@@ -199,6 +204,44 @@ public class StorageFileList : Gtk.Box {
                 directory_activated(file_path);
             } else {
                 file_activated(file_path);
+            }
+        }
+    }
+    
+    private void on_selection_changed() {
+        TreeIter iter;
+        TreeModel model;
+        if (tree_view.get_selection().get_selected(out model, out iter)) {
+            Value path_value;
+            Value type_value;
+            store.get_value(iter, 4, out path_value); // path is column 4
+            store.get_value(iter, 1, out type_value); // type is column 1
+            string file_path = path_value.get_string();
+            string item_type = type_value.get_string();
+            
+            // Only emit file_selected for files, not directories
+            if (item_type == "file") {
+                file_selected(file_path);
+            }
+        }
+    }
+    
+    private void on_icon_selection_changed() {
+        var selected_items = icon_view.get_selected_items();
+        if (selected_items.length() > 0) {
+            TreeIter iter;
+            if (store.get_iter(out iter, selected_items.nth_data(0))) {
+                Value path_value;
+                Value type_value;
+                store.get_value(iter, 4, out path_value); // path is column 4
+                store.get_value(iter, 1, out type_value); // type is column 1
+                string file_path = path_value.get_string();
+                string item_type = type_value.get_string();
+                
+                // Only emit file_selected for files, not directories
+                if (item_type == "file") {
+                    file_selected(file_path);
+                }
             }
         }
     }

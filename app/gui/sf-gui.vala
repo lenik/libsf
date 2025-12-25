@@ -39,6 +39,9 @@ extern static bool loadDefaultPassword();
 [CCode (cname = "SFReadFileHeader", cheader_filename = "sf-base.h")]
 extern static string SFReadFileHeader(string path, int bytes);
 
+[CCode (cname = "detect_file_type", cheader_filename = "file_type.h")]
+extern static unowned string detect_file_type(string path, [CCode (array_length = false)] uint8[] header, size_t header_len);
+
 [CCode (cname = "loadDefaultDrive", cheader_filename = "sf-base.h")]
 extern static bool loadDefaultDrive();
 
@@ -82,6 +85,9 @@ extern static unowned string getCurrentPassword();
 [CCode (cname = "SFGetFileList_rp", cheader_filename = "sf-base.h")]
 extern static string SFGetFileList_rp(string path, out int count, out int error);
 
+[CCode (cname = "SFOpenReadOnly_rp", cheader_filename = "sf-base.h")]
+extern static int SFOpenReadOnly_rp(string filename);
+
 [CCode (cname = "SFDelete_rp", cheader_filename = "sf-base.h")]
 extern static int SFDelete_rp(string localPath);
 
@@ -112,6 +118,12 @@ extern static int SFDiskOpen(string szDrive, string? szPwd);
 
 [CCode (cname = "SFDiskClose", cheader_filename = "sf-api.h")]
 extern static int SFDiskClose();
+
+[CCode (cname = "sf_read", cheader_filename = "sf-api.h")]
+extern static uint32 SFRead(int fd, [CCode (array_length = false)] uint8[] buffer, uint32 len);
+
+[CCode (cname = "SFClose", cheader_filename = "sf-api.h")]
+extern static int SFClose(int fd);
 
 [CCode (cname = "SFSetFileListSeparators", cheader_filename = "sf-api.h")]
 extern static int SFSetFileListSeparators(string szDirHead, string szFileHead, 
@@ -167,6 +179,14 @@ public class SFStorageGUIModular : Gtk.Window {
     private int directory_count = 0;
     private bool log_expanded = true;
     private bool log_hidden = false;
+    
+    // File info timeout
+    private uint info_timeout_ms = 1000;
+    private uint file_info_timeout_id = 0;
+    private string pending_file_path = "";
+    
+    // Random player mode
+    private RandomPlayer? random_player = null;
     
     public SFStorageGUIModular() {
         loginfo("Creating SF Storage GUI window");
@@ -278,6 +298,7 @@ public class SFStorageGUIModular : Gtk.Window {
         storage_file_list = new StorageFileList();
         storage_file_list.file_activated.connect(on_file_activated);
         storage_file_list.directory_activated.connect(on_directory_activated_from_list);
+        storage_file_list.file_selected.connect(on_file_selected);
         storage_file_list.set_hexpand(true);
         storage_file_list.set_vexpand(true);
         
@@ -462,10 +483,60 @@ public class SFStorageGUIModular : Gtk.Window {
     
     private void on_file_selected(string path) {
         loginfo_fmt("File selected: %s", path);
-        // For now, just display the file path in the preview area
-        var buffer = output_text.get_buffer();
-        buffer.set_text("Selected file: " + path, -1);
+        
+        // Cancel any pending timeout
+        if (file_info_timeout_id != 0) {
+            Source.remove(file_info_timeout_id);
+            file_info_timeout_id = 0;
+        }
+        
+        pending_file_path = path;
+        
+        // If timeout is 0, show info immediately
+        if (info_timeout_ms == 0) {
+            show_file_info(path);
+        } else {
+            // Set timeout to show file info
+            file_info_timeout_id = Timeout.add(info_timeout_ms, () => {
+                show_file_info(pending_file_path);
+                file_info_timeout_id = 0;
+                return false; // Remove timeout
+            });
+        }
     }
+    
+    private bool show_file_info(string path) {
+        if (!connected || path == null || path == "") {
+            return false;
+        }
+        
+        try {
+            // Read first 512 bytes for file type detection
+            string header = SFReadFileHeader(path, 512);
+            if (header == null || header == "") {
+                status_label.set_text("File: " + path + " (empty or unreadable)");
+                return false;
+            }
+            
+            // Detect file type using C function
+            // Convert string to uint8 array for C function
+            uint8[] header_bytes = new uint8[header.length];
+            for (int i = 0; i < header.length; i++) {
+                header_bytes[i] = (uint8)header[i];
+            }
+            unowned string? file_type_cstr = detect_file_type(path, header_bytes, (size_t)header_bytes.length);
+            string file_type = file_type_cstr ?? "unknown";
+            status_label.set_text("File: " + path + " - " + file_type);
+            loginfo_fmt("File info: %s - %s", path, file_type);
+            
+        } catch (Error e) {
+            status_label.set_text("File: " + path + " (error: " + e.message + ")");
+            logwarn_fmt("Error reading file info for %s: %s", path, e.message);
+        }
+        
+        return false;
+    }
+    
     
     private void on_directory_activated(string path) {
         loginfo_fmt("Directory activated: %s", path);
@@ -592,10 +663,116 @@ public class SFStorageGUIModular : Gtk.Window {
     private void print_usage(string program_name) {
         GLib.stdout.printf("Usage: %s [options]\n", program_name);
         GLib.stdout.printf("\nOptions:\n");
-        GLib.stdout.printf("  -v, --verbose    Increase verbosity (can be used multiple times)\n");
-        GLib.stdout.printf("  -q, --quiet      Decrease verbosity (can be used multiple times)\n");
-        GLib.stdout.printf("  -h, --help       Show this help message\n");
+        GLib.stdout.printf("  -v, --verbose         Increase verbosity (can be used multiple times)\n");
+        GLib.stdout.printf("  -q, --quiet           Decrease verbosity (can be used multiple times)\n");
+        GLib.stdout.printf("  --info-timeout=NUM    File info display timeout in milliseconds (default: 1000, 0 = immediate)\n");
+        GLib.stdout.printf("  --random-player       Enable random player mode for auto GUI testing\n");
+        GLib.stdout.printf("  -h, --help            Show this help message\n");
         GLib.stdout.printf("\nThis will start the SF Storage GUI application.\n");
+    }
+    
+    public void set_info_timeout(uint timeout_ms) {
+        info_timeout_ms = timeout_ms;
+        if (random_player != null && random_player.running) {
+            info_timeout_ms = 0; // Remove timeout in random player mode
+        }
+    }
+    
+    public void set_random_player_mode(bool enable) {
+        if (enable) {
+            if (random_player == null) {
+                random_player = new RandomPlayer(storage_tree, storage_file_list, this);
+                // Set up silent callbacks
+                random_player.on_silent_copy = silent_copy_file;
+                random_player.on_silent_export = silent_export_file;
+                random_player.on_silent_read = silent_read_file;
+                random_player.on_silent_navigate = silent_navigate_directory;
+                random_player.on_silent_select = silent_select_file;
+            }
+            info_timeout_ms = 0; // Remove timeout in random player mode
+            random_player.start();
+            loginfo("Random player mode enabled");
+        } else {
+            if (random_player != null) {
+                random_player.stop();
+            }
+            loginfo("Random player mode disabled");
+        }
+    }
+    
+    // Silent file operations (no dialogs)
+    private void silent_copy_file(string source, string dest) {
+        if (!connected) {
+            return;
+        }
+        
+        try {
+            // Open source file
+            int src_fd = SFOpenReadOnly_rp(source);
+            if (src_fd < 0) {
+                logwarn_fmt("Failed to open source file for copy: %s", source);
+                return;
+            }
+            
+            // Create destination file
+            var dest_file = File.new_for_path(dest);
+            var parent = dest_file.get_parent();
+            if (parent != null && !parent.query_exists()) {
+                parent.make_directory_with_parents();
+            }
+            
+            var dest_stream = dest_file.create(FileCreateFlags.NONE);
+            var dest_ostream = new DataOutputStream(dest_stream);
+            
+            // Copy data
+            uint8[] buffer = new uint8[4096];
+            int bytes_read;
+            while ((bytes_read = (int)SFRead(src_fd, buffer, 4096)) > 0) {
+                dest_ostream.write(buffer[0:bytes_read]);
+            }
+            
+            dest_ostream.close();
+            SFClose(src_fd);
+            loginfo_fmt("Silent copy: %s -> %s", source, dest);
+        } catch (Error e) {
+            logwarn_fmt("Error in silent copy: %s", e.message);
+        }
+    }
+    
+    private void silent_export_file(string source, string dest) {
+        // Export is same as copy for now
+        silent_copy_file(source, dest);
+    }
+    
+    private void silent_read_file(string path) {
+        if (!connected) {
+            return;
+        }
+        
+        // Just trigger file selection (which will show file info)
+        on_file_selected(path);
+    }
+    
+    private void silent_navigate_directory(string path) {
+        if (!connected) {
+            return;
+        }
+        
+        // Navigate without showing dialogs
+        current_path = path;
+        refresh_file_list(path);
+        if (storage_tree != null) {
+            storage_tree.navigate_to_directory(path);
+        }
+    }
+    
+    private void silent_select_file(string path) {
+        if (!connected) {
+            return;
+        }
+        
+        // Select file silently (triggers file info display)
+        on_file_selected(path);
     }
 
     public static int main(string[] args) {
@@ -603,13 +780,17 @@ public class SFStorageGUIModular : Gtk.Window {
         bool verbose = false;
         bool quiet = false;
         bool help = false;
+        bool random_player = false;
+        string? info_timeout_str = null;
         
         try {
-            var options = new OptionEntry[4];
+            var options = new OptionEntry[6];
             options[0] = { "verbose", 'v', 0, OptionArg.NONE, ref verbose, "Increase verbosity", null };
             options[1] = { "quiet", 'q', 0, OptionArg.NONE, ref quiet, "Decrease verbosity", null };
-            options[2] = { "help", 'h', 0, OptionArg.NONE, ref help, "Show help", null };
-            options[3] = { null };
+            options[2] = { "info-timeout", 0, 0, OptionArg.STRING, ref info_timeout_str, "File info timeout in ms (0 = immediate)", "NUM" };
+            options[3] = { "random-player", 0, 0, OptionArg.NONE, ref random_player, "Enable random player mode", null };
+            options[4] = { "help", 'h', 0, OptionArg.NONE, ref help, "Show help", null };
+            options[5] = { null };
             
             var opt_context = new OptionContext("- SF Storage GUI");
             opt_context.set_help_enabled(true);
@@ -649,7 +830,23 @@ public class SFStorageGUIModular : Gtk.Window {
         
         // Create and show the main window
         var app = new SFStorageGUIModular();
-        //  return 0;
+        
+        // Set info timeout if specified
+        if (info_timeout_str != null) {
+            uint timeout_ms = 0;
+            if (uint.try_parse(info_timeout_str, out timeout_ms)) {
+                app.set_info_timeout(timeout_ms);
+                GLib.stdout.printf("File info timeout set to %u ms\n", timeout_ms);
+            } else {
+                GLib.stderr.printf("Warning: Invalid info-timeout value: %s\n", info_timeout_str);
+            }
+        }
+        
+        // Enable random player mode if requested
+        if (random_player) {
+            app.set_random_player_mode(true);
+            GLib.stdout.printf("Random player mode enabled\n");
+        }
 
         app.show_all();
         

@@ -215,6 +215,7 @@ public class SFBurnerWindow : Window {
     
     private void refresh_drives() {
         drive_combo.remove_all();
+        partition_combo.remove_all();
         drive_label.label = "Scanning for drives...";
         
         SFDiskSetDriverMode(1); // DRIVER_USB_SCSI
@@ -223,6 +224,7 @@ public class SFBurnerWindow : Window {
         if (count <= 0) {
             drive_label.label = "No drives available";
             burn_button.sensitive = false;
+            GLib.stdout.printf("No drives available\n");
             return;
         }
         
@@ -231,14 +233,20 @@ public class SFBurnerWindow : Window {
         int result = SFDiskGetDrives(drives_buf, 256);
         
         if (result > 0) {
-            // Convert to Vala string and split
+            // Convert to Vala string and split by colon (drives are separated by ":")
             drives_buf.length = result; // Set actual length
             string drives_str = (string)drives_buf;
-            string[] drives = drives_str.split("\0");
+            string[] drives = drives_str.split(":");
             
+            GLib.stdout.printf("Found %d drive(s):\n", count);
             foreach (string drive in drives) {
-                if (drive.length > 0) {
-                    drive_combo.append_text(drive);
+                string trimmed_drive = drive.strip();
+                if (trimmed_drive.length > 0) {
+                    drive_combo.append_text(trimmed_drive);
+                    GLib.stdout.printf("  Drive: %s\n", trimmed_drive);
+                    
+                    // Print partitions for this drive
+                    print_partitions_for_drive(trimmed_drive);
                 }
             }
             
@@ -249,9 +257,86 @@ public class SFBurnerWindow : Window {
             drive_label.label = "%d drive(s) found".printf(count);
         } else {
             drive_label.label = "Failed to get drive list";
+            GLib.stdout.printf("Failed to get drive list (result: %d)\n", result);
         }
         
         update_burn_button_state();
+    }
+    
+    private void print_partitions_for_drive(string drive) {
+        // Get LUN info list
+        uint8[] lun_info_buf = new uint8[1024];
+        Memory.set(lun_info_buf, 0, 1024);
+        int result = SFDiskGetLUNInfoList(drive, lun_info_buf);
+        
+        if (result != 0) {
+            GLib.stdout.printf("    Error getting partitions: %s (%d)\n", getErrorName(result), result);
+            return;
+        }
+        
+        // Parse LUN info list structure
+        uint8[] buf = (uint8[])lun_info_buf;
+        int partition_count = 0;
+        
+        for (int i = 0; i < 8; i++) {
+            int offset = i * 40;
+            if (offset + 40 > buf.length) break;
+            
+            // Read size (uint64 at offset 24, little-endian)
+            uint64 size = 0;
+            for (int j = 0; j < 8; j++) {
+                size |= ((uint64)buf[offset + 24 + j]) << (j * 8);
+            }
+            
+            if (size > 0) {
+                partition_count++;
+                
+                // Read type (uint32 at offset 8, little-endian)
+                uint32 type = 0;
+                for (int j = 0; j < 4; j++) {
+                    type |= ((uint32)buf[offset + 8 + j]) << (j * 8);
+                }
+                
+                // Read DevLUN (uint32 at offset 0)
+                uint32 dev_lun = 0;
+                for (int j = 0; j < 4; j++) {
+                    dev_lun |= ((uint32)buf[offset + 0 + j]) << (j * 8);
+                }
+                
+                // Read SysLUN (uint32 at offset 4)
+                uint32 sys_lun = 0;
+                for (int j = 0; j < 4; j++) {
+                    sys_lun |= ((uint32)buf[offset + 4 + j]) << (j * 8);
+                }
+                
+                string type_str = "Unknown";
+                if (type == 1) type_str = "CDROM";
+                else if (type == 2) type_str = "Public";
+                else if (type == 3) type_str = "Secure";
+                else if (type == 4) type_str = "Hidden";
+                
+                // Format size manually for console output
+                string size_str;
+                if (size < 1024) {
+                    size_str = "%llu B".printf(size);
+                } else if (size < 1024 * 1024) {
+                    size_str = "%.1f KB".printf((double)size / 1024.0);
+                } else if (size < 1024 * 1024 * 1024) {
+                    size_str = "%.1f MB".printf((double)size / (1024.0 * 1024.0));
+                } else {
+                    size_str = "%.1f GB".printf((double)size / (1024.0 * 1024.0 * 1024.0));
+                }
+                
+                GLib.stdout.printf("      Partition %d: %s - %s (DevLUN: %u, SysLUN: %u)\n", 
+                    i, size_str, type_str, dev_lun, sys_lun);
+            }
+        }
+        
+        if (partition_count == 0) {
+            GLib.stdout.printf("    No partitions found\n");
+        } else {
+            GLib.stdout.printf("    Total: %d partition(s)\n", partition_count);
+        }
     }
     
     private void on_select_clicked() {
@@ -437,7 +522,9 @@ public class SFBurnerWindow : Window {
         progress_bar.pulse();
         
         // Try genisoimage first, then mkisofs
-        string[] cmd = {"genisoimage", "-o", iso_path, "-R", "-J", dir_path};
+        // Use ISO 9660 level 3 with Rock Ridge, Joliet, and relaxed filename restrictions
+        // These options ensure compatibility with seczure device CDROM format requirements
+        string[] cmd = {"genisoimage", "-o", iso_path, "-iso-level", "3", "-R", "-J", "-U", "-l", "-L", "-d", "-N", dir_path};
         int exit_status = 0;
         string? stderr = null;
         
@@ -590,8 +677,11 @@ public class SFBurnerWindow : Window {
         selected_partition = -1;
         
         if (drive_combo.get_active() >= 0) {
-            selected_drive = drive_combo.get_active_text();
-            load_partitions(selected_drive);
+            string? drive_text = drive_combo.get_active_text();
+            if (drive_text != null && drive_text.length > 0) {
+                selected_drive = drive_text;
+                load_partitions(selected_drive);
+            }
         }
         
         update_burn_button_state();
@@ -616,54 +706,83 @@ public class SFBurnerWindow : Window {
     
     private void load_partitions(string drive) {
         partition_combo.sensitive = false;
+        partition_combo.remove_all();
+        
+        if (drive == null || drive.length == 0) {
+            update_burn_button_state();
+            return;
+        }
         
         // Get LUN info list
         uint8[] lun_info_buf = new uint8[1024];
         Memory.set(lun_info_buf, 0, 1024);
         int result = SFDiskGetLUNInfoList(drive, lun_info_buf);
         
-        if (result == 0) {
-            // Parse LUN info list structure
-            // TFSLUNInfoList contains array of TFSLUNInfo (8 items)
-            // Each TFSLUNInfo: m_DevLUN, m_SysLUN, m_Type, m_Path[4], m_PermReadOnly, m_TempReadOnly, m_Size, m_BuiltInSize
-            uint8[] buf = (uint8[])lun_info_buf;
+        if (result != 0) {
+            status_label.label = "Error getting partitions: %s (%d)".printf(getErrorName(result), result);
+            update_burn_button_state();
+            return;
+        }
+        
+        // Parse LUN info list structure
+        // TFSLUNInfoList contains array of TFSLUNInfo (8 items)
+        // Each TFSLUNInfo: m_DevLUN, m_SysLUN, m_Type, m_Path[4], m_PermReadOnly, m_TempReadOnly, m_Size, m_BuiltInSize
+        uint8[] buf = (uint8[])lun_info_buf;
+        
+        // Structure: 8 * TFSLUNInfo
+        // TFSLUNInfo: uint32 DevLUN, uint32 SysLUN, uint32 Type, uint8[4] Path, uint32 PermReadOnly, uint32 TempReadOnly, uint64 Size, uint64 BuiltInSize
+        // Total: 8 * (4 + 4 + 4 + 4 + 4 + 4 + 8 + 8) = 8 * 40 = 320 bytes
+        
+        int first_cdrom_index = -1; // Index in combo box (not partition number)
+        int combo_index = 0;
+        
+        for (int i = 0; i < 8; i++) {
+            int offset = i * 40;
+            if (offset + 40 > buf.length) break;
             
-            // Structure: 8 * TFSLUNInfo
-            // TFSLUNInfo: uint32 DevLUN, uint32 SysLUN, uint32 Type, uint8[4] Path, uint32 PermReadOnly, uint32 TempReadOnly, uint64 Size, uint64 BuiltInSize
-            // Total: 8 * (4 + 4 + 4 + 4 + 4 + 4 + 8 + 8) = 8 * 40 = 320 bytes
-            
-            for (int i = 0; i < 8; i++) {
-                int offset = i * 40;
-                if (offset + 40 > buf.length) break;
-                
-                // Read size (uint64 at offset 24)
-                uint64 size = 0;
-                for (int j = 0; j < 8; j++) {
-                    size |= ((uint64)buf[offset + 24 + j]) << (j * 8);
-                }
-                
-                if (size > 0) {
-                    // Read type (uint32 at offset 8)
-                    uint32 type = 0;
-                    for (int j = 0; j < 4; j++) {
-                        type |= ((uint32)buf[offset + 8 + j]) << (j * 8);
-                    }
-                    
-                    string type_str = "Unknown";
-                    if (type == 1) type_str = "CDROM";
-                    else if (type == 2) type_str = "Public";
-                    else if (type == 3) type_str = "Secure";
-                    else if (type == 4) type_str = "Hidden";
-                    
-                    string size_str = format_size((int64)size);
-                    partition_combo.append_text("Partition %d (%s) - %s".printf(i, size_str, type_str));
-                }
+            // Read size (uint64 at offset 24, little-endian)
+            uint64 size = 0;
+            for (int j = 0; j < 8; j++) {
+                size |= ((uint64)buf[offset + 24 + j]) << (j * 8);
             }
             
-            if (partition_combo.get_model().iter_n_children(null) > 0) {
-                partition_combo.set_active(0);
-                partition_combo.sensitive = true;
+            if (size > 0) {
+                // Read type (uint32 at offset 8, little-endian)
+                uint32 type = 0;
+                for (int j = 0; j < 4; j++) {
+                    type |= ((uint32)buf[offset + 8 + j]) << (j * 8);
+                }
+                
+                string type_str = "Unknown";
+                if (type == 1) type_str = "CDROM";
+                else if (type == 2) type_str = "Public";
+                else if (type == 3) type_str = "Secure";
+                else if (type == 4) type_str = "Hidden";
+                
+                string size_str = format_size((int64)size);
+                partition_combo.append_text("Partition %d (%s) - %s".printf(i, size_str, type_str));
+                
+                // Track first CDROM partition (type == 1)
+                if (first_cdrom_index < 0 && type == 1) {
+                    first_cdrom_index = combo_index;
+                }
+                
+                combo_index++;
             }
+        }
+        
+        if (partition_combo.get_model().iter_n_children(null) > 0) {
+            // Select first CDROM partition if available, otherwise select first partition
+            int select_index = (first_cdrom_index >= 0) ? first_cdrom_index : 0;
+            partition_combo.set_active(select_index);
+            partition_combo.sensitive = true;
+            if (first_cdrom_index >= 0) {
+                status_label.label = "Partitions loaded (CDROM selected)";
+            } else {
+                status_label.label = "Partitions loaded";
+            }
+        } else {
+            status_label.label = "No partitions found";
         }
         
         update_burn_button_state();
@@ -820,6 +939,156 @@ static int burn_console_mode(string iso_path, string? drive_arg, string? passwor
     return 0;
 }
 
+// Helper function to check if a file is an ISO by extension
+static bool is_iso_file(string path) {
+    string lower_path = path.down();
+    return lower_path.has_suffix(".iso");
+}
+
+// Helper function to list partitions for a drive
+static int list_partitions(string? drive_arg) {
+    // Initialize driver
+    SFDiskSetDriverMode(1); // DRIVER_USB_SCSI
+    int count = SFDiskGetCount();
+    
+    if (count <= 0) {
+        GLib.stderr.printf("Error: No drives available\n");
+        return 1;
+    }
+    
+    // Get drive
+    string? drive = null;
+    if (drive_arg != null && drive_arg.length > 0) {
+        drive = drive_arg;
+    } else {
+        // Get first available drive
+        if (!loadDefaultDrive()) {
+            GLib.stderr.printf("Error: Failed to find available drive\n");
+            return 1;
+        }
+        drive = getCurrentDrive();
+    }
+    
+    GLib.stdout.printf("Drive: %s\n", drive);
+    GLib.stdout.printf("Partitions:\n");
+    
+    // Get LUN info list - need to allocate proper struct size
+    uint8[] lun_info_buf = new uint8[1024];
+    Memory.set(lun_info_buf, 0, 1024);
+    int result = SFDiskGetLUNInfoList(drive, lun_info_buf);
+    
+    if (result != 0) {
+        GLib.stderr.printf("Error: Failed to get partition list: %s (%d)\n", getErrorName(result), result);
+        return 1;
+    }
+    
+    // Parse LUN info list structure
+    uint8[] buf = (uint8[])lun_info_buf;
+    int partition_count = 0;
+    
+    for (int i = 0; i < 8; i++) {
+        int offset = i * 40;
+        if (offset + 40 > buf.length) break;
+        
+        // Read size (uint64 at offset 24, little-endian)
+        uint64 size = 0;
+        for (int j = 0; j < 8; j++) {
+            size |= ((uint64)buf[offset + 24 + j]) << (j * 8);
+        }
+        
+        if (size > 0) {
+            partition_count++;
+            
+            // Read type (uint32 at offset 8, little-endian)
+            uint32 type = 0;
+            for (int j = 0; j < 4; j++) {
+                type |= ((uint32)buf[offset + 8 + j]) << (j * 8);
+            }
+            
+            // Read DevLUN (uint32 at offset 0)
+            uint32 dev_lun = 0;
+            for (int j = 0; j < 4; j++) {
+                dev_lun |= ((uint32)buf[offset + 0 + j]) << (j * 8);
+            }
+            
+            // Read SysLUN (uint32 at offset 4)
+            uint32 sys_lun = 0;
+            for (int j = 0; j < 4; j++) {
+                sys_lun |= ((uint32)buf[offset + 4 + j]) << (j * 8);
+            }
+            
+            string type_str = "Unknown";
+            if (type == 1) type_str = "CDROM";
+            else if (type == 2) type_str = "Public";
+            else if (type == 3) type_str = "Secure";
+            else if (type == 4) type_str = "Hidden";
+            
+            // Format size manually for console output
+            string size_str;
+            if (size < 1024) {
+                size_str = "%llu B".printf(size);
+            } else if (size < 1024 * 1024) {
+                size_str = "%.1f KB".printf((double)size / 1024.0);
+            } else if (size < 1024 * 1024 * 1024) {
+                size_str = "%.1f MB".printf((double)size / (1024.0 * 1024.0));
+            } else {
+                size_str = "%.1f GB".printf((double)size / (1024.0 * 1024.0 * 1024.0));
+            }
+            
+            GLib.stdout.printf("  Partition %d: %s - %s (DevLUN: %u, SysLUN: %u)\n", 
+                i, size_str, type_str, dev_lun, sys_lun);
+        }
+    }
+    
+    if (partition_count == 0) {
+        GLib.stdout.printf("  No partitions found\n");
+    } else {
+        GLib.stdout.printf("\nTotal: %d partition(s)\n", partition_count);
+    }
+    
+    return 0;
+}
+
+// Helper function to create ISO from file list
+static string? create_iso_from_files(string[] file_paths, string output_iso) {
+    GLib.stdout.printf("Creating ISO from %d file(s)...\n", file_paths.length);
+    GLib.stdout.printf("Output ISO: %s\n", output_iso);
+    
+    // Try genisoimage first, then mkisofs
+    // Use ISO 9660 level 3 with Rock Ridge, Joliet, and relaxed filename restrictions
+    // These options ensure compatibility with seczure device CDROM format requirements
+    string[] cmd = {"genisoimage", "-o", output_iso, "-iso-level", "3", "-R", "-J", "-U", "-l", "-L", "-d", "-N"};
+    foreach (string file_path in file_paths) {
+        cmd += file_path;
+    }
+    
+    int exit_status = 0;
+    string? stderr = null;
+    
+    try {
+        Process.spawn_sync(null, cmd, null, SpawnFlags.SEARCH_PATH, null, 
+            null, out stderr, out exit_status);
+    } catch (SpawnError e) {
+        // Try mkisofs instead
+        cmd[0] = "mkisofs";
+        try {
+            Process.spawn_sync(null, cmd, null, SpawnFlags.SEARCH_PATH, null, 
+                null, out stderr, out exit_status);
+        } catch (SpawnError e2) {
+            GLib.stderr.printf("Error: Failed to create ISO: neither genisoimage nor mkisofs found\n");
+            return null;
+        }
+    }
+    
+    if (exit_status != 0) {
+        GLib.stderr.printf("Error: ISO creation failed: %s\n", stderr ?? "unknown error");
+        return null;
+    }
+    
+    GLib.stdout.printf("ISO created successfully: %s\n", output_iso);
+    return output_iso;
+}
+
 public static int main(string[] args) {
     // Parse command line arguments
     string? dir_arg = null;
@@ -827,12 +1096,16 @@ public static int main(string[] args) {
     string? drive_arg = null;
     string? password_arg = null;
     bool console_mode = false;
+    bool force_gui = false;
+    var file_args_list = new GLib.List<string>(); // Non-option arguments (files/directories)
     
     for (int i = 1; i < args.length; i++) {
         if (args[i] == "-d" || args[i] == "--dir") {
             if (i + 1 < args.length) {
                 dir_arg = args[++i];
-                console_mode = true;
+                if (!force_gui) {
+                    console_mode = true;
+                }
             } else {
                 GLib.stderr.printf("Error: %s requires a directory path\n", args[i]);
                 return 1;
@@ -840,7 +1113,9 @@ public static int main(string[] args) {
         } else if (args[i] == "-i" || args[i] == "--iso") {
             if (i + 1 < args.length) {
                 iso_arg = args[++i];
-                console_mode = true;
+                if (!force_gui) {
+                    console_mode = true;
+                }
             } else {
                 GLib.stderr.printf("Error: %s requires an ISO file path\n", args[i]);
                 return 1;
@@ -859,22 +1134,86 @@ public static int main(string[] args) {
                 GLib.stderr.printf("Error: %s requires a password\n", args[i]);
                 return 1;
             }
+        } else if (args[i] == "-g" || args[i] == "--gui") {
+            force_gui = true;
+            console_mode = false; // Force GUI mode
+        } else if (args[i] == "-l" || args[i] == "--list-partitions") {
+            // List partitions and quit immediately
+            return list_partitions(drive_arg);
         } else if (args[i] == "-h" || args[i] == "--help") {
-            GLib.stdout.printf("Usage: %s [OPTIONS]\n", args[0]);
+            GLib.stdout.printf("Usage: %s [OPTIONS] [FILES...]\n", args[0]);
             GLib.stdout.printf("Options:\n");
             GLib.stdout.printf("  -d, --dir DIR      Convert directory to ISO and burn (console mode)\n");
             GLib.stdout.printf("  -i, --iso ISO      Burn ISO file (console mode)\n");
             GLib.stdout.printf("  -b, --drive DRIVE  Specify target drive (optional)\n");
             GLib.stdout.printf("  -p, --password PWD Specify password (optional)\n");
+            GLib.stdout.printf("  -l, --list-partitions List partitions and quit\n");
+            GLib.stdout.printf("  -g, --gui          Always show GUI, don't burn immediately\n");
             GLib.stdout.printf("  -h, --help         Show this help message\n");
             GLib.stdout.printf("\n");
-            GLib.stdout.printf("If -d or -i is specified, runs in console mode without GUI.\n");
+            GLib.stdout.printf("If only one argument is given and it's an ISO file, select it as image.\n");
+            GLib.stdout.printf("If 1+ arguments are given (not a single ISO), create ISO from file list.\n");
+            GLib.stdout.printf("If -d or -i is specified without --gui, runs in console mode.\n");
             GLib.stdout.printf("Otherwise, opens GUI interface.\n");
             return 0;
-        } else {
+        } else if (args[i].has_prefix("-")) {
             GLib.stderr.printf("Unknown option: %s\n", args[i]);
             GLib.stderr.printf("Use -h or --help for usage information\n");
             return 1;
+        } else {
+            // Non-option argument - treat as file/directory
+            file_args_list.append(args[i]);
+        }
+    }
+    
+    // Handle file arguments (non-option arguments)
+    if (file_args_list.length() > 0) {
+        if (file_args_list.length() == 1 && is_iso_file(file_args_list.nth_data(0))) {
+            // Single ISO file argument
+            iso_arg = file_args_list.nth_data(0);
+            if (!force_gui) {
+                console_mode = true;
+            }
+        } else {
+            // Multiple files or non-ISO - create ISO from file list
+            // Convert list to array
+            string[] file_args = new string[file_args_list.length()];
+            uint index = 0;
+            foreach (string file_path in file_args_list) {
+                file_args[index++] = file_path;
+            }
+            
+            // Generate output ISO name from first file
+            string first_file = file_args[0];
+            string output_iso;
+            if (FileUtils.test(first_file, FileTest.IS_DIR)) {
+                // If first is directory, use directory name
+                string dir_path = first_file;
+                if (dir_path.has_suffix("/")) {
+                    dir_path = dir_path.substring(0, dir_path.length - 1);
+                }
+                output_iso = dir_path + ".iso";
+            } else {
+                // Use first file's base name
+                string base_name = Path.get_basename(first_file);
+                int dot_pos = base_name.last_index_of(".");
+                if (dot_pos > 0) {
+                    base_name = base_name.substring(0, dot_pos);
+                }
+                string dir_name = Path.get_dirname(first_file);
+                output_iso = Path.build_filename(dir_name, base_name + ".iso");
+            }
+            
+            // Create ISO from file list
+            string? created_iso = create_iso_from_files(file_args, output_iso);
+            if (created_iso == null) {
+                return 1;
+            }
+            
+            iso_arg = created_iso;
+            if (!force_gui) {
+                console_mode = true;
+            }
         }
     }
     
@@ -935,7 +1274,9 @@ public static int main(string[] args) {
                 GLib.stdout.printf("Output ISO: %s\n", iso_path);
                 
                 // Try genisoimage first, then mkisofs
-                string[] cmd = {"genisoimage", "-o", iso_path, "-R", "-J", dir_arg};
+                // Use ISO 9660 level 3 with Rock Ridge, Joliet, and relaxed filename restrictions
+                // These options ensure compatibility with seczure device CDROM format requirements
+                string[] cmd = {"genisoimage", "-o", iso_path, "-iso-level", "3", "-R", "-J", "-U", "-l", "-L", "-d", "-N", dir_arg};
                 int exit_status = 0;
                 string? stderr = null;
                 
@@ -976,12 +1317,13 @@ public static int main(string[] args) {
         return burn_console_mode(target_iso, drive_arg, password_arg);
     }
     
-    // GUI mode: no command line arguments or only non-burn arguments
+    // GUI mode: no console mode or -g/--gui was specified
     Gtk.init(ref args);
     
     var window = new SFBurnerWindow();
     
     // Set initial path from command line arguments (if any, for GUI preview)
+    // If --gui was specified, don't burn immediately, just show the GUI
     if (dir_arg != null) {
         window.set_selected_path(dir_arg);
     } else if (iso_arg != null) {
