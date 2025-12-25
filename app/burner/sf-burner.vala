@@ -517,45 +517,13 @@ public class SFBurnerWindow : Window {
         }
     }
     
-    private void create_iso_from_directory(string dir_path, string iso_path) throws IOError {
+    private void create_iso_from_directory(string dir_path, string iso_path, bool follow_symlinks = false, bool include_all = false) throws IOError {
         status_label.label = "Creating ISO from directory...";
         progress_bar.pulse();
         
-        // Try genisoimage first, then mkisofs
-        // Use ISO 9660 level 3 with Rock Ridge, Joliet, and relaxed filename restrictions
-        // These options ensure compatibility with seczure device CDROM format requirements
-        // For single directory: change to parent directory and specify only dirname
-        // This makes ISO contain only the directory contents, not the directory itself
-        string parent_dir = Path.get_dirname(dir_path);
-        string dir_name = Path.get_basename(dir_path);
-        if (dir_name == "" || dir_name == "." || dir_name == "..") {
-            var dir_file_obj = File.new_for_path(dir_path);
-            dir_name = dir_file_obj.get_basename() ?? "dir";
-            parent_dir = dir_path;
-        }
-        
-        string[] cmd = {"genisoimage", "-o", iso_path, "-iso-level", "3", "-r", "-J", "-U", "-l", "-L", "-d", "-N", dir_name};
-        
-        int exit_status = 0;
-        string? stderr = null;
-        
-        try {
-            Process.spawn_sync(parent_dir, cmd, null, SpawnFlags.SEARCH_PATH, null, 
-                null, out stderr, out exit_status);
-        } catch (SpawnError e) {
-            // Try mkisofs instead
-            cmd[0] = "mkisofs";
-            try {
-                Process.spawn_sync(parent_dir, cmd, null, SpawnFlags.SEARCH_PATH, null, 
-                    null, out stderr, out exit_status);
-            } catch (SpawnError e2) {
-                throw new IOError.FAILED("Failed to create ISO: neither genisoimage nor mkisofs found");
-            }
-        }
-        
-        if (exit_status != 0) {
-            throw new IOError.FAILED("ISO creation failed: " + (stderr ?? "unknown error"));
-        }
+        // make_iso will handle recursive enumeration internally
+        string[] file_paths = {dir_path};
+        make_iso(iso_path, file_paths, follow_symlinks, include_all, true);
         
         status_label.label = "ISO created successfully: " + iso_path;
         progress_bar.fraction = 0.0;
@@ -577,7 +545,7 @@ public class SFBurnerWindow : Window {
                     var file_info = file.query_info("standard::type", FileQueryInfoFlags.NONE);
                     
                     if (file_info.get_file_type() == FileType.DIRECTORY) {
-                        create_iso_from_directory(selected_path, iso_path);
+                        create_iso_from_directory(selected_path, iso_path, false);
                     } else {
                         throw new IOError.FAILED("ISO file does not exist: " + iso_path);
                     }
@@ -616,11 +584,22 @@ public class SFBurnerWindow : Window {
             // Set progress UI for C callback
             sf_burner_set_progress_ui(progress_bar, status_label);
             
-            // Burn ISO
+            // Burn ISO (normalize to absolute path for C function compatibility)
             status_label.label = "Burning ISO to CDROM...";
+            string abs_iso_path = iso_path;
+            if (!Path.is_absolute(iso_path)) {
+                abs_iso_path = Path.build_filename(Environment.get_current_dir(), iso_path);
+            }
+            // Resolve any symlinks or relative components
+            try {
+                var iso_file = File.new_for_path(abs_iso_path);
+                abs_iso_path = iso_file.resolve_relative_path(".").get_path();
+            } catch (Error e) {
+                // If resolution fails, use the absolute path we built
+            }
             // Cast function pointer to void*
             void* callback_ptr = (void*)burn_progress_callback;
-            result = SFDiskUpdateCDROM(drive, iso_path, callback_ptr, 0);
+            result = SFDiskUpdateCDROM(drive, abs_iso_path, callback_ptr, 0);
             
             if (result != 0) {
                 SFDiskClose();
@@ -822,7 +801,7 @@ public class SFBurnerWindow : Window {
             progress_bar.fraction = 0.0;
             status_label.label = "Creating ISO from directory...";
             
-            create_iso_from_directory(selected_path, target_iso);
+            create_iso_from_directory(selected_path, target_iso, false);
             
             iso_path = target_iso;
             // Auto-select the created ISO
@@ -861,27 +840,47 @@ public class SFBurnerWindow : Window {
 }
 
 // Console mode burn function
-static int burn_console_mode(string iso_path, string? drive_arg, string? password_arg) {
+// Returns 0 on success, non-zero on failure
+// If delete_iso_after_burn is true, deletes the ISO file after successful burn
+static int burn_console_mode(string iso_path, string? drive_arg, string? password_arg, bool delete_iso_after_burn = false) {
     GLib.stdout.printf("SF Burner - Console Mode\n");
     GLib.stdout.printf("========================\n\n");
     
+    // Normalize ISO path to absolute path for C function compatibility
+    string abs_iso_path = iso_path;
+    if (!Path.is_absolute(iso_path)) {
+        abs_iso_path = Path.build_filename(Environment.get_current_dir(), iso_path);
+    }
+    // Resolve any symlinks or relative components
+    try {
+        var iso_file = File.new_for_path(abs_iso_path);
+        abs_iso_path = iso_file.resolve_relative_path(".").get_path();
+    } catch (Error e) {
+        // If resolution fails, use the absolute path we built
+        if (g_verbose) {
+            GLib.stdout.printf("Warning: Could not resolve ISO path: %s\n", e.message);
+        }
+    }
+    
     // Check ISO exists
-    if (!FileUtils.test(iso_path, FileTest.EXISTS)) {
-        GLib.stderr.printf("Error: ISO file does not exist: %s\n", iso_path);
+    if (!FileUtils.test(abs_iso_path, FileTest.EXISTS)) {
+        GLib.stderr.printf("Error: ISO file does not exist: %s\n", abs_iso_path);
         return 1;
     }
     
     // Get ISO file info
-    var iso_file = File.new_for_path(iso_path);
-    try {
-        var iso_info = iso_file.query_info("standard::size,standard::name", FileQueryInfoFlags.NONE);
-        int64 size = iso_info.get_size();
-        string filename = iso_info.get_name();
-        string size_str = format_size(size);
-        GLib.stdout.printf("ISO File: %s\n", filename);
-        GLib.stdout.printf("ISO Size: %s\n\n", size_str);
-    } catch (Error e) {
-        GLib.stdout.printf("ISO File: %s\n\n", iso_path);
+    if (!g_quiet) {
+        var iso_file = File.new_for_path(abs_iso_path);
+        try {
+            var iso_info = iso_file.query_info("standard::size,standard::name", FileQueryInfoFlags.NONE);
+            int64 size = iso_info.get_size();
+            string filename = iso_info.get_name();
+            string size_str = format_size(size);
+            GLib.stdout.printf("ISO File: %s\n", filename);
+            GLib.stdout.printf("ISO Size: %s\n\n", size_str);
+        } catch (Error e) {
+            GLib.stdout.printf("ISO File: %s\n\n", abs_iso_path);
+        }
     }
     
     // Initialize driver
@@ -893,13 +892,17 @@ static int burn_console_mode(string iso_path, string? drive_arg, string? passwor
         return 1;
     }
     
-    GLib.stdout.printf("Available drives: %d\n", count);
+    if (!g_quiet) {
+        GLib.stdout.printf("Available drives: %d\n", count);
+    }
     
     // Get drive
     string? drive = null;
     if (drive_arg != null && drive_arg.length > 0) {
         drive = drive_arg;
-        GLib.stdout.printf("Using specified drive: %s\n", drive);
+        if (g_verbose) {
+            GLib.stdout.printf("Using specified drive: %s\n", drive);
+        }
     } else {
         // Get first available drive
         if (!loadDefaultDrive()) {
@@ -907,7 +910,9 @@ static int burn_console_mode(string iso_path, string? drive_arg, string? passwor
             return 1;
         }
         drive = getCurrentDrive();
-        GLib.stdout.printf("Using first available drive: %s\n", drive);
+        if (!g_quiet) {
+            GLib.stdout.printf("Using first available drive: %s\n", drive);
+        }
     }
     
     // Get password
@@ -922,21 +927,32 @@ static int burn_console_mode(string iso_path, string? drive_arg, string? passwor
     }
     
     // Open drive
-    GLib.stdout.printf("Opening drive...\n");
+    if (g_verbose) {
+        GLib.stdout.printf("Opening drive...\n");
+    }
     int result = SFDiskOpen(drive, password);
     if (result != 0) {
         GLib.stderr.printf("Error: Failed to open drive: %s (%d)\n", getErrorName(result), result);
         return 1;
     }
     
-    GLib.stdout.printf("Drive opened successfully\n");
-    GLib.stdout.printf("Starting burn operation...\n\n");
+    if (g_verbose) {
+        GLib.stdout.printf("Drive opened successfully\n");
+    }
+    if (!g_quiet) {
+        GLib.stdout.printf("Starting burn operation...\n\n");
+    }
     
-    // Burn ISO
+    // Burn ISO (use absolute path for C function)
     void* callback_ptr = get_console_burn_callback();
-    result = SFDiskUpdateCDROM(drive, iso_path, callback_ptr, 0);
+    if (g_verbose) {
+        GLib.stdout.printf("Burning ISO: %s\n", abs_iso_path);
+    }
+    result = SFDiskUpdateCDROM(drive, abs_iso_path, callback_ptr, 0);
     
-    GLib.stdout.printf("\n"); // New line after progress
+    if (!g_quiet) {
+        GLib.stdout.printf("\n"); // New line after progress
+    }
     
     if (result != 0) {
         SFDiskClose();
@@ -944,9 +960,28 @@ static int burn_console_mode(string iso_path, string? drive_arg, string? passwor
         return 1;
     }
     
-    GLib.stdout.printf("Burn completed successfully!\n");
+    if (!g_quiet) {
+        GLib.stdout.printf("Burn completed successfully!\n");
+    }
     
     SFDiskClose();
+    
+    // Delete ISO file if it was created from command-line files
+    if (delete_iso_after_burn) {
+        try {
+            var iso_file_to_delete = File.new_for_path(iso_path);
+            if (iso_file_to_delete.delete()) {
+                if (g_verbose) {
+                    GLib.stdout.printf("Deleted temporary ISO file: %s\n", iso_path);
+                }
+            } else {
+                GLib.stderr.printf("Warning: Failed to delete temporary ISO file: %s\n", iso_path);
+            }
+        } catch (Error e) {
+            GLib.stderr.printf("Warning: Error deleting temporary ISO file %s: %s\n", iso_path, e.message);
+        }
+    }
+    
     return 0;
 }
 
@@ -1126,55 +1161,242 @@ static string find_common_parent_directory(string[] file_paths) {
     return common_parent;
 }
 
-// Helper function to create ISO from file list
-static string? create_iso_from_files(string[] file_paths, string output_iso) {
-    if (file_paths.length == 0) {
-        GLib.stderr.printf("Error: No files specified for ISO creation\n");
-        return null;
+// Global verbose/quiet flags for ISO creation
+static bool g_verbose = false;
+static bool g_quiet = false;
+
+// Helper function to recursively collect all files from a directory
+// Preserves internal directory structure - only strips the root argument directory
+// include_all: if true, include hidden files (starting with .); if false, skip them
+static void collect_files_recursive(string dir_path, ref GLib.List<string> file_list, bool include_all = false) throws Error {
+    var dir = File.new_for_path(dir_path);
+    if (!dir.query_exists()) {
+        throw new FileError.NOENT("Directory does not exist: %s".printf(dir_path));
+    }
+    var enumerator = dir.enumerate_children("standard::name,standard::type", FileQueryInfoFlags.NONE);
+    
+    // Collect all entries first, then sort before processing
+    // This ensures consistent order and prevents subdirectories from being used before created
+    var entry_list = new GLib.List<FileInfo>();
+    FileInfo? file_info = null;
+    while ((file_info = enumerator.next_file()) != null) {
+        string name = file_info.get_name();
+        // Skip . and ..
+        if (name == "." || name == "..") {
+            continue;
+        }
+        // Skip hidden files unless include_all is true
+        if (!include_all && name.has_prefix(".")) {
+            continue;
+        }
+        entry_list.append(file_info);
     }
     
-    GLib.stdout.printf("Creating ISO from %d file(s)...\n", file_paths.length);
-    GLib.stdout.printf("Output ISO: %s\n", output_iso);
+    // Convert to array for sorting
+    FileInfo[] entries = new FileInfo[entry_list.length()];
+    uint idx = 0;
+    foreach (FileInfo info in entry_list) {
+        entries[idx++] = info;
+    }
+    
+    // Sort entries: directories first, then files, both alphabetically
+    for (int i = 0; i < entries.length - 1; i++) {
+        for (int j = i + 1; j < entries.length; j++) {
+            string name_i = entries[i].get_name();
+            string name_j = entries[j].get_name();
+            FileType type_i = entries[i].get_file_type();
+            FileType type_j = entries[j].get_file_type();
+            
+            bool should_swap = false;
+            // Directories come before files
+            if (type_i == FileType.DIRECTORY && type_j != FileType.DIRECTORY) {
+                should_swap = false; // i is dir, j is file, keep order
+            } else if (type_i != FileType.DIRECTORY && type_j == FileType.DIRECTORY) {
+                should_swap = true; // i is file, j is dir, swap
+            } else {
+                // Same type, sort alphabetically
+                if (name_i > name_j) {
+                    should_swap = true;
+                }
+            }
+            
+            if (should_swap) {
+                FileInfo tmp = entries[i];
+                entries[i] = entries[j];
+                entries[j] = tmp;
+            }
+        }
+    }
+    
+    // Process sorted entries
+    foreach (FileInfo info in entries) {
+        string name = info.get_name();
+        string child_path = Path.build_filename(dir_path, name);
+        if (info.get_file_type() == FileType.DIRECTORY) {
+            // Recursively collect files from subdirectory (preserves internal structure)
+            collect_files_recursive(child_path, ref file_list, include_all);
+        } else {
+            // Add file to list (with full path to preserve directory structure)
+            file_list.append(child_path);
+            if (g_verbose) {
+                GLib.stdout.printf("Found file: %s\n", child_path);
+            }
+        }
+    }
+}
+
+// Unified function to create ISO from files/directories
+// Each file argument will be included recursively with subdirectories preserved
+// Only the dirname to the argument is stripped, but the internal directory structure is preserved
+// include_all: if true, include hidden files (starting with .); if false, skip them
+// Returns true on success, false on failure
+// For GUI mode, throws IOError on failure
+static bool make_iso(string output_iso, string[] file_paths, bool follow_symlinks = false, bool include_all = false, bool throw_on_error = false) throws IOError {
+    if (file_paths.length == 0) {
+        string error_msg = "Error: No files specified for ISO creation";
+        if (throw_on_error) {
+            throw new IOError.FAILED(error_msg);
+        }
+        GLib.stderr.printf("%s\n", error_msg);
+        return false;
+    }
+    
+    // Sort file_paths for consistent processing order
+    string[] sorted_file_paths = new string[file_paths.length];
+    for (int i = 0; i < file_paths.length; i++) {
+        sorted_file_paths[i] = file_paths[i];
+    }
+    // Simple bubble sort
+    for (int i = 0; i < sorted_file_paths.length - 1; i++) {
+        for (int j = i + 1; j < sorted_file_paths.length; j++) {
+            if (sorted_file_paths[i] > sorted_file_paths[j]) {
+                string tmp = sorted_file_paths[i];
+                sorted_file_paths[i] = sorted_file_paths[j];
+                sorted_file_paths[j] = tmp;
+            }
+        }
+    }
+    
+    // Recursively collect all files from the file paths (preserving internal directory structure)
+    var all_files = new GLib.List<string>();
+    foreach (string file_path in sorted_file_paths) {
+        string normalized = file_path;
+        // Remove trailing slash
+        if (normalized.has_suffix("/")) {
+            normalized = normalized.substring(0, normalized.length - 1);
+        }
+        
+        // If it's a directory, recursively enumerate all files
+        if (FileUtils.test(normalized, FileTest.IS_DIR)) {
+            try {
+                collect_files_recursive(normalized, ref all_files, include_all);
+            } catch (Error e) {
+                string error_msg = "Error: Failed to enumerate directory %s: %s".printf(normalized, e.message);
+                if (throw_on_error) {
+                    throw new IOError.FAILED(error_msg);
+                }
+                GLib.stdout.printf("%s\n", error_msg);
+                return false;
+            }
+        } else {
+            // It's a file, add it directly (check if it's hidden)
+            if (include_all || !Path.get_basename(normalized).has_prefix(".")) {
+                all_files.append(normalized);
+            }
+        }
+    }
+    
+    if (all_files.length() == 0) {
+        string error_msg = "Error: No files found to include in ISO";
+        if (throw_on_error) {
+            throw new IOError.FAILED(error_msg);
+        }
+        // Use stdout for error message to avoid stderr issues
+        GLib.stdout.printf("%s\n", error_msg);
+        return false;
+    }
+    
+    if (!g_quiet) {
+        GLib.stdout.printf("Creating ISO from %d file(s)...\n", (int)all_files.length());
+        GLib.stdout.printf("Output ISO: %s\n", output_iso);
+    }
+    
+    // Convert list to array and normalize all paths to absolute for consistent processing
+    string[] all_files_array = new string[all_files.length()];
+    uint index = 0;
+    string cwd = Environment.get_current_dir();
+    foreach (string path in all_files) {
+        // Normalize to absolute path for consistency
+        if (Path.is_absolute(path)) {
+            all_files_array[index++] = path;
+        } else {
+            all_files_array[index++] = Path.build_filename(cwd, path);
+        }
+    }
+    
+    // Find common parent directory of all files
+    string common_parent = find_common_parent_directory(all_files_array);
     
     // Try genisoimage first, then mkisofs
     // Use ISO 9660 level 3 with Rock Ridge (relaxed -r), Joliet, and relaxed filename restrictions
-    // Use -r instead of -r to handle duplicate filenames in different directories
     // These options ensure compatibility with seczure device CDROM format requirements
     string[] cmd = {"genisoimage", "-o", output_iso, "-iso-level", "3", "-r", "-J", "-U", "-l", "-L", "-d", "-N"};
-    
-    // Handle different cases
-    string? working_dir = null;
-    if (file_paths.length == 1) {
-        string single_path = file_paths[0];
-        if (FileUtils.test(single_path, FileTest.IS_DIR)) {
-            // Single directory: change to parent directory and specify only dirname
-            // This makes ISO contain only the directory contents, not the directory itself
-            string parent_dir = Path.get_dirname(single_path);
-            string dir_name = Path.get_basename(single_path);
-            if (dir_name == "" || dir_name == "." || dir_name == "..") {
-                var dir_file = File.new_for_path(single_path);
-                dir_name = dir_file.get_basename() ?? "dir";
-                parent_dir = single_path;
-            }
-            working_dir = parent_dir;
-            cmd += dir_name;
-        } else {
-            // Single file: include just the file
-            cmd += single_path;
-        }
-    } else {
-        // Multiple files: include all files recursively
-        // Use -graft-points to preserve directory structure and avoid duplicate filename conflicts
-        cmd += "-graft-points";
-        // Use relative paths - genisoimage will resolve them from current working directory
-        foreach (string file_path in file_paths) {
-            // For graft-points, format is "dest=source"
-            // Use the original path as both source and destination to preserve structure
-            cmd += file_path + "=" + file_path;
-        }
-        // Set working directory to current directory for multiple files
-        working_dir = Environment.get_current_dir();
+    if (follow_symlinks) {
+        cmd += "-follow-links";
     }
+    
+    // Use -graft-points to strip common directory prefix
+    cmd += "-graft-points";
+    
+    // Add each file with the common prefix stripped (preserving internal directory structure)
+    // Normalize common_parent to absolute path for comparison
+    string abs_common_parent = common_parent;
+    if (!Path.is_absolute(common_parent)) {
+        abs_common_parent = Path.build_filename(Environment.get_current_dir(), common_parent);
+    }
+    // Normalize to remove trailing slashes
+    if (abs_common_parent.has_suffix("/")) {
+        abs_common_parent = abs_common_parent.substring(0, abs_common_parent.length - 1);
+    }
+    
+    // Use sorted array (all_files_array) - all paths are now normalized to absolute
+    foreach (string abs_file_path in all_files_array) {
+        // Remove common parent prefix to get relative path for ISO
+        string relative_path = abs_file_path;
+        if (abs_common_parent != "" && abs_file_path.has_prefix(abs_common_parent)) {
+            // Strip common parent and leading slash
+            relative_path = abs_file_path.substring(abs_common_parent.length);
+            if (relative_path.has_prefix("/")) {
+                relative_path = relative_path.substring(1);
+            }
+            // If relative_path is empty, use basename
+            if (relative_path == "") {
+                relative_path = Path.get_basename(abs_file_path);
+            }
+        } else {
+            // No common prefix, use basename
+            relative_path = Path.get_basename(abs_file_path);
+        }
+        
+        // For graft-points, convert absolute path back to relative to working directory
+        // This ensures genisoimage gets consistent path format
+        string source_path = abs_file_path;
+        if (abs_file_path.has_prefix(cwd + "/")) {
+            source_path = abs_file_path.substring(cwd.length + 1);
+        } else if (abs_file_path == cwd) {
+            source_path = ".";
+        }
+        
+        // Graft-point format: "dest=source" where dest is relative path (without common prefix)
+        // and source is relative to working directory
+        if (g_verbose) {
+            GLib.stdout.printf("Adding to ISO: %s -> %s\n", relative_path, source_path);
+        }
+        cmd += relative_path + "=" + source_path;
+    }
+    
+    // Set working directory to current directory for graft-points
+    string? working_dir = Environment.get_current_dir();
     
     int exit_status = 0;
     string? stderr = null;
@@ -1190,57 +1412,61 @@ static string? create_iso_from_files(string[] file_paths, string output_iso) {
             Process.spawn_sync(working_dir, cmd, env, SpawnFlags.SEARCH_PATH, null, 
                 null, out stderr, out exit_status);
         } catch (SpawnError e2) {
-            GLib.stderr.printf("Error: Failed to create ISO: neither genisoimage nor mkisofs found\n");
-            return null;
+            string error_msg = "Error: Failed to create ISO: neither genisoimage nor mkisofs found";
+            if (throw_on_error) {
+                throw new IOError.FAILED(error_msg);
+            }
+            GLib.stderr.printf("%s\n", error_msg);
+            return false;
         }
     }
     
     if (exit_status != 0) {
-        GLib.stderr.printf("Error: ISO creation failed (exit status %d)\n", exit_status);
+        string error_msg = "Error: ISO creation failed (exit status %d)".printf(exit_status);
         if (stderr != null && stderr.length > 0) {
-            GLib.stderr.printf("Error details: %s\n", stderr);
+            error_msg += "\nError details: " + stderr;
         } else {
-            GLib.stderr.printf("No error details available. Check if genisoimage/mkisofs is installed and paths are correct.\n");
+            error_msg += "\nNo error details available. Check if genisoimage/mkisofs is installed and paths are correct.";
         }
-        return null;
+        if (throw_on_error) {
+            throw new IOError.FAILED(error_msg);
+        }
+        // Use stdout to ensure error message is visible
+        GLib.stdout.printf("%s\n", error_msg);
+        return false;
     }
     
-    GLib.stdout.printf("ISO created successfully: %s\n", output_iso);
-    return output_iso;
+    if (!g_quiet) {
+        GLib.stdout.printf("ISO created successfully: %s\n", output_iso);
+    }
+    return true;
+}
+
+// Helper function to create ISO from file list (kept for backward compatibility)
+static string? create_iso_from_files(string[] file_paths, string output_iso, bool follow_symlinks = false, bool include_all = false) {
+    if (make_iso(output_iso, file_paths, follow_symlinks, include_all, false)) {
+        return output_iso;
+    }
+    return null;
 }
 
 public static int main(string[] args) {
     // Parse command line arguments
-    string? dir_arg = null;
     string? iso_arg = null;
     string? drive_arg = null;
     string? password_arg = null;
     bool console_mode = false;
     bool force_gui = false;
+    bool follow_symlinks = false; // Follow symlinks when creating ISO
+    bool include_all = false; // Include hidden files (starting with .)
+    bool verbose = false; // Verbose output
+    bool quiet = false; // Quiet output (suppress non-error messages)
+    bool preserve_iso = false; // Preserve ISO file (don't delete after burn)
+    bool iso_created_from_files = false; // Track if ISO will be created from files (not existing ISO)
     var file_args_list = new GLib.List<string>(); // Non-option arguments (files/directories)
     
     for (int i = 1; i < args.length; i++) {
-        if (args[i] == "-d" || args[i] == "--dir") {
-            if (i + 1 < args.length) {
-                dir_arg = args[++i];
-                if (!force_gui) {
-                    console_mode = true;
-                }
-            } else {
-                GLib.stderr.printf("Error: %s requires a directory path\n", args[i]);
-                return 1;
-            }
-        } else if (args[i] == "-i" || args[i] == "--iso") {
-            if (i + 1 < args.length) {
-                iso_arg = args[++i];
-                if (!force_gui) {
-                    console_mode = true;
-                }
-            } else {
-                GLib.stderr.printf("Error: %s requires an ISO file path\n", args[i]);
-                return 1;
-            }
-        } else if (args[i] == "-b" || args[i] == "--drive") {
+        if (args[i] == "-b" || args[i] == "--drive") {
             if (i + 1 < args.length) {
                 drive_arg = args[++i];
             } else {
@@ -1257,23 +1483,42 @@ public static int main(string[] args) {
         } else if (args[i] == "-g" || args[i] == "--gui") {
             force_gui = true;
             console_mode = false; // Force GUI mode
+        } else if (args[i] == "-L" || args[i] == "--follow-symlinks") {
+            follow_symlinks = true;
+        } else if (args[i] == "-a" || args[i] == "--all") {
+            include_all = true;
+        } else if (args[i] == "-v" || args[i] == "--verbose") {
+            verbose = true;
+            quiet = false; // Verbose overrides quiet
+            g_verbose = true; // Set global verbose flag for ISO creation
+            g_quiet = false;
+        } else if (args[i] == "-q" || args[i] == "--quiet") {
+            quiet = true;
+            verbose = false; // Quiet overrides verbose
+            g_verbose = false;
+            g_quiet = true; // Set global quiet flag for ISO creation
+        } else if (args[i] == "-P" || args[i] == "--preserve") {
+            preserve_iso = true;
         } else if (args[i] == "-l" || args[i] == "--list-partitions") {
             // List partitions and quit immediately
             return list_partitions(drive_arg);
         } else if (args[i] == "-h" || args[i] == "--help") {
             GLib.stdout.printf("Usage: %s [OPTIONS] [FILES...]\n", args[0]);
             GLib.stdout.printf("Options:\n");
-            GLib.stdout.printf("  -d, --dir DIR      Convert directory to ISO and burn (console mode)\n");
-            GLib.stdout.printf("  -i, --iso ISO      Burn ISO file (console mode)\n");
             GLib.stdout.printf("  -b, --drive DRIVE  Specify target drive (optional)\n");
             GLib.stdout.printf("  -p, --password PWD Specify password (optional)\n");
             GLib.stdout.printf("  -l, --list-partitions List partitions and quit\n");
             GLib.stdout.printf("  -g, --gui          Always show GUI, don't burn immediately\n");
+            GLib.stdout.printf("  -L, --follow-symlinks Follow symbolic links when creating ISO\n");
+            GLib.stdout.printf("  -a, --all          Include hidden files (starting with .)\n");
+            GLib.stdout.printf("  -v, --verbose      Verbose output\n");
+            GLib.stdout.printf("  -q, --quiet        Quiet output (suppress non-error messages)\n");
+            GLib.stdout.printf("  -P, --preserve     Preserve ISO file (don't delete after burn)\n");
             GLib.stdout.printf("  -h, --help         Show this help message\n");
             GLib.stdout.printf("\n");
             GLib.stdout.printf("If only one argument is given and it's an ISO file, select it as image.\n");
             GLib.stdout.printf("If 1+ arguments are given (not a single ISO), create ISO from file list.\n");
-            GLib.stdout.printf("If -d or -i is specified without --gui, runs in console mode.\n");
+            GLib.stdout.printf("If files are specified without --gui, runs in console mode.\n");
             GLib.stdout.printf("Otherwise, opens GUI interface.\n");
             return 0;
         } else if (args[i].has_prefix("-")) {
@@ -1295,7 +1540,22 @@ public static int main(string[] args) {
                 console_mode = true;
             }
         } else {
+            // Check if single file argument is a directory symlink - enable -L implicitly
+            if (file_args_list.length() == 1) {
+                string single_path = file_args_list.nth_data(0);
+                try {
+                    var file = File.new_for_path(single_path);
+                    var info = file.query_info("standard::is-symlink,standard::type", FileQueryInfoFlags.NOFOLLOW_SYMLINKS);
+                    if (info.get_is_symlink() && info.get_file_type() == FileType.DIRECTORY) {
+                        follow_symlinks = true;
+                    }
+                } catch (Error e) {
+                    // Ignore errors, will be handled later
+                }
+            }
+            
             // Multiple files or non-ISO - create ISO from file list
+            iso_created_from_files = true; // Mark that ISO will be created from files
             // Convert list to array
             string[] file_args = new string[file_args_list.length()];
             uint index = 0;
@@ -1307,15 +1567,17 @@ public static int main(string[] args) {
             string first_file = file_args[0];
             string output_iso;
             
+            // Generate output ISO name based on the case
             if (file_args.length == 1) {
                 // Single file or directory
-                if (FileUtils.test(first_file, FileTest.IS_DIR)) {
+                // Normalize directory path: remove trailing slash
+                string normalized_first_file = first_file;
+                if (normalized_first_file.has_suffix("/")) {
+                    normalized_first_file = normalized_first_file.substring(0, normalized_first_file.length - 1);
+                }
+                if (FileUtils.test(normalized_first_file, FileTest.IS_DIR)) {
                     // Single directory: output is <dirname>.iso beside the directory
-                    string dir_path = first_file;
-                    if (dir_path.has_suffix("/")) {
-                        dir_path = dir_path.substring(0, dir_path.length - 1);
-                    }
-                    output_iso = dir_path + ".iso";
+                    output_iso = normalized_first_file + ".iso";
                 } else {
                     // Single file: output is <filename>.iso beside the file
                     string file_name = Path.get_basename(first_file);
@@ -1357,9 +1619,10 @@ public static int main(string[] args) {
                 }
             }
             
-            // Create ISO from file list
-            string? created_iso = create_iso_from_files(file_args, output_iso);
+            // Create ISO from file list (make_iso will handle recursive enumeration)
+            string? created_iso = create_iso_from_files(file_args, output_iso, follow_symlinks, include_all);
             if (created_iso == null) {
+                GLib.stderr.printf("Error: Failed to create ISO from file list\n");
                 return 1;
             }
             
@@ -1373,103 +1636,14 @@ public static int main(string[] args) {
     // Console mode: burn immediately
     if (console_mode) {
         string? target_iso = null;
+        bool iso_was_created = false; // Track if ISO was created from files/directories
         
-        if (dir_arg != null) {
-            // Convert directory to ISO first
-            var dir_file = File.new_for_path(dir_arg);
-            try {
-                var dir_info = dir_file.query_info("standard::type", FileQueryInfoFlags.NONE);
-                if (dir_info.get_file_type() != FileType.DIRECTORY) {
-                    GLib.stderr.printf("Error: %s is not a directory\n", dir_arg);
-                    return 1;
-                }
-            } catch (Error e) {
-                GLib.stderr.printf("Error: Cannot access directory: %s\n", e.message);
-                return 1;
-            }
-            
-            // Get ISO path
-            string iso_path = dir_arg;
-            if (iso_path.has_suffix("/")) {
-                iso_path = iso_path.substring(0, iso_path.length - 1);
-            }
-            iso_path = iso_path + ".iso";
-            
-            // Check if ISO exists and is up to date
-            bool need_create = true;
-            if (FileUtils.test(iso_path, FileTest.EXISTS)) {
-                // Check if directory is newer than ISO
-                var iso_file = File.new_for_path(iso_path);
-                try {
-                    var iso_info = iso_file.query_info("time::modified", FileQueryInfoFlags.NONE);
-                    var iso_dt = iso_info.get_modification_date_time();
-                    var iso_mtime = iso_dt.to_unix();
-                    
-                    // Simple check: if directory mtime > iso mtime, need to recreate
-                    var dir_info = dir_file.query_info("time::modified", FileQueryInfoFlags.NONE);
-                    var dir_dt = dir_info.get_modification_date_time();
-                    var dir_mtime = dir_dt.to_unix();
-                    
-                    if (dir_mtime <= iso_mtime) {
-                        need_create = false;
-                        GLib.stdout.printf("Existing ISO is up to date: %s\n", iso_path);
-                    } else {
-                        GLib.stdout.printf("ISO is outdated, will recreate...\n");
-                    }
-                } catch (Error e) {
-                    // If we can't check, recreate
-                }
-            }
-            
-            // Create ISO if needed
-            if (need_create) {
-                GLib.stdout.printf("Creating ISO from directory: %s\n", dir_arg);
-                GLib.stdout.printf("Output ISO: %s\n", iso_path);
-                
-                // Try genisoimage first, then mkisofs
-                // Use ISO 9660 level 3 with Rock Ridge, Joliet, and relaxed filename restrictions
-                // These options ensure compatibility with seczure device CDROM format requirements
-                // For single directory: change to parent directory and specify only dirname
-                // This makes ISO contain only the directory contents, not the directory itself
-                string parent_dir = Path.get_dirname(dir_arg);
-                string dir_name = Path.get_basename(dir_arg);
-                if (dir_name == "" || dir_name == "." || dir_name == "..") {
-                    var dir_file_obj = File.new_for_path(dir_arg);
-                    dir_name = dir_file_obj.get_basename() ?? "dir";
-                    parent_dir = dir_arg;
-                }
-                
-                string[] cmd = {"genisoimage", "-o", iso_path, "-iso-level", "3", "-r", "-J", "-U", "-l", "-L", "-d", "-N", dir_name};
-                
-                int exit_status = 0;
-                string? stderr = null;
-                
-                try {
-                    Process.spawn_sync(parent_dir, cmd, null, SpawnFlags.SEARCH_PATH, null, 
-                        null, out stderr, out exit_status);
-                } catch (SpawnError e) {
-                    // Try mkisofs instead
-                    cmd[0] = "mkisofs";
-                    try {
-                        Process.spawn_sync(parent_dir, cmd, null, SpawnFlags.SEARCH_PATH, null, 
-                            null, out stderr, out exit_status);
-                    } catch (SpawnError e2) {
-                        GLib.stderr.printf("Error: Failed to create ISO: neither genisoimage nor mkisofs found\n");
-                        return 1;
-                    }
-                }
-                
-                if (exit_status != 0) {
-                    GLib.stderr.printf("Error: ISO creation failed: %s\n", stderr ?? "unknown error");
-                    return 1;
-                }
-                
-                GLib.stdout.printf("ISO created successfully\n\n");
-            }
-            
-            target_iso = iso_path;
-        } else if (iso_arg != null) {
+        if (iso_arg != null) {
             target_iso = iso_arg;
+            // If ISO was created from command-line files, mark for deletion
+            if (iso_created_from_files) {
+                iso_was_created = true;
+            }
         }
         
         if (target_iso == null) {
@@ -1478,7 +1652,9 @@ public static int main(string[] args) {
         }
         
         // Burn in console mode
-        return burn_console_mode(target_iso, drive_arg, password_arg);
+        // Delete ISO after burn if it was created from command-line files (unless -P/--preserve is set)
+        bool delete_iso_after_burn = iso_was_created && !preserve_iso;
+        return burn_console_mode(target_iso, drive_arg, password_arg, delete_iso_after_burn);
     }
     
     // GUI mode: no console mode or -g/--gui was specified
@@ -1488,9 +1664,7 @@ public static int main(string[] args) {
     
     // Set initial path from command line arguments (if any, for GUI preview)
     // If --gui was specified, don't burn immediately, just show the GUI
-    if (dir_arg != null) {
-        window.set_selected_path(dir_arg);
-    } else if (iso_arg != null) {
+    if (iso_arg != null) {
         window.set_selected_path(iso_arg);
     }
     

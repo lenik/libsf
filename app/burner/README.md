@@ -32,17 +32,27 @@ The key differences from a basic ISO:
 
 Create ISO from directory and burn:
 ```bash
-sf-burner -d /path/to/directory
+sf-burner /path/to/directory
+```
+
+Create ISO from multiple files and burn:
+```bash
+sf-burner /path/to/file1 /path/to/file2 /path/to/dir
 ```
 
 Burn existing ISO:
 ```bash
-sf-burner -i /path/to/image.iso
+sf-burner /path/to/image.iso
 ```
 
 Specify drive and password:
 ```bash
-sf-burner -d /path/to/directory -b A -p password
+sf-burner /path/to/directory -b A -p password
+```
+
+Force GUI mode (even with files specified):
+```bash
+sf-burner -g /path/to/directory
 ```
 
 ### GUI Mode
@@ -57,6 +67,26 @@ Or with initial file/directory:
 sf-burner /path/to/directory
 sf-burner /path/to/image.iso
 ```
+
+### Command-Line Options
+
+- `-b, --drive DRIVE`: Specify target drive (optional)
+- `-p, --password PWD`: Specify password (optional)
+- `-l, --list-partitions`: List partitions and quit immediately
+- `-g, --gui`: Always show GUI, don't burn immediately
+- `-L, --follow-symlinks`: Follow symbolic links when creating ISO
+- `-a, --all`: Include hidden files (starting with .)
+- `-v, --verbose`: Verbose output
+- `-q, --quiet`: Quiet output (suppress non-error messages)
+- `-P, --preserve`: Preserve ISO file (don't delete after burn)
+- `-h, --help`: Show help message
+
+### Behavior
+
+- If only one argument is given and it's an ISO file, it's selected as the image to burn
+- If 1+ arguments are given (not a single ISO), an ISO is created from the file list
+- If files are specified without `--gui`, runs in console mode and burns immediately
+- Otherwise, opens GUI interface
 
 ## Building
 
@@ -95,4 +125,19 @@ The ISO creation code is located in three places in `sf-burner.vala`:
 3. `create_iso_from_files()` - File list to ISO conversion
 
 All three locations use the same set of flags to ensure consistent ISO format.
+
+## Technical Details
+
+### ISO Path Normalization
+
+The `SFDiskUpdateCDROM` C function requires absolute paths. The application automatically normalizes relative ISO paths to absolute paths before burning, resolving symlinks and relative components. This ensures consistent behavior whether the ISO is:
+- Created from files/directories (absolute path generated)
+- Specified directly on command line (relative path normalized)
+
+### File Sorting
+
+To ensure consistent ISO structure regardless of input order:
+- Directory entries are sorted (directories before files, then alphabetically)
+- File paths passed to `make_iso` are sorted
+- This prevents subdirectories from being used before they're created and ensures identical ISOs from different input orders
 
