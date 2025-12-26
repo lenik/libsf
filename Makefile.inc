@@ -16,7 +16,22 @@ endif
 
 # Find libs directory
 libsdir = $(shell for d in $(PROJECT_ROOT)/lib $(PROJECT_ROOT)/../lib $(PROJECT_ROOT)/../../lib .; do if test -d $$d; then echo $$d; break; fi; done)
-libdir = $(libsdir)/linux/x86_64
+
+# Detect architecture
+ARCH := $(shell uname -m)
+# Normalize architecture names
+ifeq ($(ARCH),amd64)
+    ARCH := x86_64
+endif
+ifeq ($(ARCH),loong64)
+    ARCH := loongarch64
+endif
+ifeq ($(ARCH),arm64)
+    ARCH := aarch64
+endif
+
+# Set library directory based on architecture
+libdir = $(libsdir)/linux/$(ARCH)
 
 # Find include directory
 includedir = $(shell for d in $(PROJECT_ROOT)/include $(PROJECT_ROOT)/../include $(PROJECT_ROOT)/../../include .; do if test -d $$d; then echo $$d; break; fi; done)

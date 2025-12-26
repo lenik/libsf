@@ -105,8 +105,8 @@ bool loadDefaultDrive() {
     }
     
     // Ensure null termination within bounds
-    if (result >= sizeof(drives)) {
-        result = sizeof(drives) - 1;
+    if (result >= (int)sizeof(drives)) {
+        result = (int)sizeof(drives) - 1;
     }
     drives[result] = '\0';
     
@@ -311,7 +311,7 @@ uint64_t getPartitionSize(const char* drive, int type, int partition) {
     int real_partition = -1;
     int type_index = -1;
     for (int i = 0; i < list_size; i++) {
-        if (list.m_List[i].m_Type == type)
+        if (list.m_List[i].m_Type == (uint32_t)type)
             type_index++;
         if (type_index == partition) {
             real_partition = i;
@@ -357,7 +357,7 @@ char *SFGetFileList_rp(const char* path, int *count, int *errorCode) {
     }
 
     char *file_list;
-    if (cc < sizeof(buf)) {
+    if (cc < (int)sizeof(buf)) {
         buf[cc] = '\0'; // Ensure null termination
         file_list = strdup(buf);
     } else {

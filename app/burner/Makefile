@@ -38,7 +38,7 @@ sf-burner: sf-burner.c sf-burner-callback.c
             sf-burner-callback.c \
             $(COMMON_SRCS) \
             $(LIBS) \
-            $(shell pkg-config --libs gtk+-3.0)
+            $(shell pkg-config --libs gtk+-3.0 glib-2.0)
 
 # Test target - run with testdrive directory
 test: sf-burner

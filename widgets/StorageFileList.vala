@@ -346,33 +346,33 @@ public class StorageFileList : Gtk.Box {
     
     private void setup_drag_drop() {
         // Set up drag source for files
+        TargetEntry target = TargetEntry();
+        target.target = "text/uri-list";
+        target.flags = 0;
+        target.info = 0;
+        TargetEntry[] targets = new TargetEntry[1];
+        targets[0] = target;
         Gtk.drag_source_set(tree_view, Gdk.ModifierType.BUTTON1_MASK, 
-                           new TargetEntry[] {
-                               {"text/uri-list", 0, 0}
-                           }, Gdk.DragAction.COPY);
+                           targets, Gdk.DragAction.COPY);
         
         tree_view.drag_data_get.connect(on_drag_data_get);
         
         // Set up drop target for files
+        TargetEntry[] drop_targets = new TargetEntry[1];
+        drop_targets[0] = target;
         Gtk.drag_dest_set(tree_view, DestDefaults.ALL,
-                         new TargetEntry[] {
-                             {"text/uri-list", 0, 0}
-                         }, Gdk.DragAction.COPY);
+                         drop_targets, Gdk.DragAction.COPY);
         
         tree_view.drag_data_received.connect(on_drag_data_received);
         
         // Same for icon view
         Gtk.drag_source_set(icon_view, Gdk.ModifierType.BUTTON1_MASK, 
-                           new TargetEntry[] {
-                               {"text/uri-list", 0, 0}
-                           }, Gdk.DragAction.COPY);
+                           targets, Gdk.DragAction.COPY);
         
         icon_view.drag_data_get.connect(on_drag_data_get_icon);
         
         Gtk.drag_dest_set(icon_view, DestDefaults.ALL,
-                         new TargetEntry[] {
-                             {"text/uri-list", 0, 0}
-                         }, Gdk.DragAction.COPY);
+                         drop_targets, Gdk.DragAction.COPY);
         
         icon_view.drag_data_received.connect(on_drag_data_received_icon);
     }

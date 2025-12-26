@@ -37,7 +37,7 @@ $(TARGET): sf-gui.vala $(WIDGETS_VALA)
             sf-gui.vala \
             $(WIDGETS_VALA) \
             $(COMMON_SRCS) \
-            $(addprefix -X ,$(LIBS)) -X -I$(includedir)
+            -X -L$(libdir) $(addprefix -X ,$(LIBS)) -X -I$(includedir)
 
 # Clean target
 clean:

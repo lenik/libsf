@@ -833,8 +833,9 @@ public class SFStorageGUIModular : Gtk.Window {
         
         // Set info timeout if specified
         if (info_timeout_str != null) {
-            uint timeout_ms = 0;
-            if (uint.try_parse(info_timeout_str, out timeout_ms)) {
+            int64 parsed = 0;
+            if (int64.try_parse(info_timeout_str, out parsed) && parsed >= 0) {
+                uint timeout_ms = (uint)parsed;
                 app.set_info_timeout(timeout_ms);
                 GLib.stdout.printf("File info timeout set to %u ms\n", timeout_ms);
             } else {

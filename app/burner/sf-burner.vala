@@ -201,9 +201,11 @@ public class SFBurnerWindow : Window {
                     }
                 });
                 dialog.show();
-                return true;
+                return true; // Prevent default close behavior
             }
-            return false;
+            // Not burning - allow window to close and quit main loop
+            Gtk.main_quit();
+            return false; // Allow default destroy behavior
         });
     }
     
@@ -474,8 +476,9 @@ public class SFBurnerWindow : Window {
         try {
             var iso_file = File.new_for_path(iso_path);
             var iso_info = iso_file.query_info("time::modified", FileQueryInfoFlags.NONE);
-            var iso_dt = iso_info.get_modification_date_time();
-            var iso_mtime = iso_dt.to_unix();
+            // Use get_modification_time() which is available in older GLib versions
+            var iso_time = iso_info.get_modification_time();
+            var iso_mtime = iso_time.tv_sec;
             
             // Check all files in directory
             return check_directory_newer_than(dir_path, iso_mtime);
@@ -502,8 +505,9 @@ public class SFBurnerWindow : Window {
                     var child_file = File.new_for_path(child_path);
                     var child_info = child_file.query_info("time::modified", 
                         FileQueryInfoFlags.NONE);
-                    var child_dt = child_info.get_modification_date_time();
-                    var child_mtime = child_dt.to_unix();
+                    // Use get_modification_time() which is available in older GLib versions
+                    var child_time = child_info.get_modification_time();
+                    var child_mtime = child_time.tv_sec;
                     
                     if (child_mtime > iso_mtime) {
                         return false;
