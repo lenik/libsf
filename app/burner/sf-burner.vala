@@ -320,7 +320,7 @@ public class SFBurnerWindow : Window {
                 // Format size manually for console output
                 string size_str;
                 if (size < 1024) {
-                    size_str = "%llu B".printf(size);
+                    size_str = "%llu B".printf((uint64)size);
                 } else if (size < 1024 * 1024) {
                     size_str = "%.1f KB".printf((double)size / 1024.0);
                 } else if (size < 1024 * 1024 * 1024) {
@@ -868,7 +868,7 @@ static int burn_console_mode(string iso_path, string? drive_arg, string? passwor
     
     // Check ISO exists
     if (!FileUtils.test(abs_iso_path, FileTest.EXISTS)) {
-        GLib.stderr.printf("Error: ISO file does not exist: %s\n", abs_iso_path);
+        GLib.printerr("Error: ISO file does not exist: %s\n", abs_iso_path);
         return 1;
     }
     
@@ -892,7 +892,7 @@ static int burn_console_mode(string iso_path, string? drive_arg, string? passwor
     int count = SFDiskGetCount();
     
     if (count <= 0) {
-        GLib.stderr.printf("Error: No drives available\n");
+        GLib.printerr("Error: No drives available\n");
         return 1;
     }
     
@@ -910,7 +910,7 @@ static int burn_console_mode(string iso_path, string? drive_arg, string? passwor
     } else {
         // Get first available drive
         if (!loadDefaultDrive()) {
-            GLib.stderr.printf("Error: Failed to find available drive\n");
+            GLib.printerr("Error: Failed to find available drive\n");
             return 1;
         }
         drive = getCurrentDrive();
@@ -936,7 +936,7 @@ static int burn_console_mode(string iso_path, string? drive_arg, string? passwor
     }
     int result = SFDiskOpen(drive, password);
     if (result != 0) {
-        GLib.stderr.printf("Error: Failed to open drive: %s (%d)\n", getErrorName(result), result);
+        GLib.printerr("Error: Failed to open drive: %s (%d)\n", getErrorName(result), result);
         return 1;
     }
     
@@ -960,7 +960,7 @@ static int burn_console_mode(string iso_path, string? drive_arg, string? passwor
     
     if (result != 0) {
         SFDiskClose();
-        GLib.stderr.printf("Error: Failed to burn ISO: %s (%d)\n", getErrorName(result), result);
+        GLib.printerr("Error: Failed to burn ISO: %s (%d)\n", getErrorName(result), result);
         return 1;
     }
     
@@ -979,10 +979,10 @@ static int burn_console_mode(string iso_path, string? drive_arg, string? passwor
                     GLib.stdout.printf("Deleted temporary ISO file: %s\n", iso_path);
                 }
             } else {
-                GLib.stderr.printf("Warning: Failed to delete temporary ISO file: %s\n", iso_path);
+                GLib.printerr("Warning: Failed to delete temporary ISO file: %s\n", iso_path);
             }
         } catch (Error e) {
-            GLib.stderr.printf("Warning: Error deleting temporary ISO file %s: %s\n", iso_path, e.message);
+            GLib.printerr("Warning: Error deleting temporary ISO file %s: %s\n", iso_path, e.message);
         }
     }
     
@@ -1002,7 +1002,7 @@ static int list_partitions(string? drive_arg) {
     int count = SFDiskGetCount();
     
     if (count <= 0) {
-        GLib.stderr.printf("Error: No drives available\n");
+        GLib.printerr("Error: No drives available\n");
         return 1;
     }
     
@@ -1013,7 +1013,7 @@ static int list_partitions(string? drive_arg) {
     } else {
         // Get first available drive
         if (!loadDefaultDrive()) {
-            GLib.stderr.printf("Error: Failed to find available drive\n");
+            GLib.printerr("Error: Failed to find available drive\n");
             return 1;
         }
         drive = getCurrentDrive();
@@ -1028,7 +1028,7 @@ static int list_partitions(string? drive_arg) {
     int result = SFDiskGetLUNInfoList(drive, lun_info_buf);
     
     if (result != 0) {
-        GLib.stderr.printf("Error: Failed to get partition list: %s (%d)\n", getErrorName(result), result);
+        GLib.printerr("Error: Failed to get partition list: %s (%d)\n", getErrorName(result), result);
         return 1;
     }
     
@@ -1076,7 +1076,7 @@ static int list_partitions(string? drive_arg) {
             // Format size manually for console output
             string size_str;
             if (size < 1024) {
-                size_str = "%llu B".printf(size);
+                size_str = "%llu B".printf((uint64)size);
             } else if (size < 1024 * 1024) {
                 size_str = "%.1f KB".printf((double)size / 1024.0);
             } else if (size < 1024 * 1024 * 1024) {
@@ -1261,7 +1261,7 @@ static bool make_iso(string output_iso, string[] file_paths, bool follow_symlink
         if (throw_on_error) {
             throw new IOError.FAILED(error_msg);
         }
-        GLib.stderr.printf("%s\n", error_msg);
+        GLib.printerr("%s\n", error_msg);
         return false;
     }
     
@@ -1420,7 +1420,7 @@ static bool make_iso(string output_iso, string[] file_paths, bool follow_symlink
             if (throw_on_error) {
                 throw new IOError.FAILED(error_msg);
             }
-            GLib.stderr.printf("%s\n", error_msg);
+            GLib.printerr("%s\n", error_msg);
             return false;
         }
     }
@@ -1448,8 +1448,12 @@ static bool make_iso(string output_iso, string[] file_paths, bool follow_symlink
 
 // Helper function to create ISO from file list (kept for backward compatibility)
 static string? create_iso_from_files(string[] file_paths, string output_iso, bool follow_symlinks = false, bool include_all = false) {
-    if (make_iso(output_iso, file_paths, follow_symlinks, include_all, false)) {
-        return output_iso;
+    try {
+        if (make_iso(output_iso, file_paths, follow_symlinks, include_all, false)) {
+            return output_iso;
+        }
+    } catch (Error e) {
+        GLib.printerr("Error creating ISO: %s\n", e.message);
     }
     return null;
 }
@@ -1474,14 +1478,14 @@ public static int main(string[] args) {
             if (i + 1 < args.length) {
                 drive_arg = args[++i];
             } else {
-                GLib.stderr.printf("Error: %s requires a drive path\n", args[i]);
+                GLib.printerr("Error: %s requires a drive path\n", args[i]);
                 return 1;
             }
         } else if (args[i] == "-p" || args[i] == "--password") {
             if (i + 1 < args.length) {
                 password_arg = args[++i];
             } else {
-                GLib.stderr.printf("Error: %s requires a password\n", args[i]);
+                GLib.printerr("Error: %s requires a password\n", args[i]);
                 return 1;
             }
         } else if (args[i] == "-g" || args[i] == "--gui") {
@@ -1526,8 +1530,8 @@ public static int main(string[] args) {
             GLib.stdout.printf("Otherwise, opens GUI interface.\n");
             return 0;
         } else if (args[i].has_prefix("-")) {
-            GLib.stderr.printf("Unknown option: %s\n", args[i]);
-            GLib.stderr.printf("Use -h or --help for usage information\n");
+            GLib.printerr("Unknown option: %s\n", args[i]);
+            GLib.printerr("Use -h or --help for usage information\n");
             return 1;
         } else {
             // Non-option argument - treat as file/directory
@@ -1626,7 +1630,7 @@ public static int main(string[] args) {
             // Create ISO from file list (make_iso will handle recursive enumeration)
             string? created_iso = create_iso_from_files(file_args, output_iso, follow_symlinks, include_all);
             if (created_iso == null) {
-                GLib.stderr.printf("Error: Failed to create ISO from file list\n");
+                GLib.printerr("Error: Failed to create ISO from file list\n");
                 return 1;
             }
             
@@ -1651,7 +1655,7 @@ public static int main(string[] args) {
         }
         
         if (target_iso == null) {
-            GLib.stderr.printf("Error: No ISO file to burn\n");
+            GLib.printerr("Error: No ISO file to burn\n");
             return 1;
         }
         

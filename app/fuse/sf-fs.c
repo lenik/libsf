@@ -130,18 +130,15 @@ int sf_fs_readdir(const char *path, void *buf, fuse_fill_dir_t filler, off_t off
     
     // Process each item in the list
     while (current_pos && *current_pos) {
-        int item_is_dir = 0;
         char* name_start = NULL;
         int name_len = 0;
         
         // Parse the item
         if (strncmp(current_pos, DIR_PREFIX, DIR_PREFIX_LEN) == 0) {
             // Directory
-            item_is_dir = 1;
             name_start = current_pos + DIR_PREFIX_LEN;
         } else if (strncmp(current_pos, FILE_PREFIX, FILE_PREFIX_LEN) == 0) {
             // File
-            item_is_dir = 0;
             name_start = current_pos + FILE_PREFIX_LEN;
         }
         

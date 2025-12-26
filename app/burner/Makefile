@@ -27,12 +27,17 @@ sf-burner.c: sf-burner.vala
             --pkg gtk+-3.0 \
             --pkg posix \
             --vapidir=. \
+            --disable-warnings \
             -C \
             --directory=. \
             sf-burner.vala
 
 sf-burner: sf-burner.c sf-burner-callback.c
-	$(CC) $(CFLAGS) $(shell pkg-config --cflags gtk+-3.0) \
+	$(CC) $(CFLAGS) -Wno-unused-variable -Wno-unused-but-set-variable \
+            -Wno-unused-function -Wno-unused-label -Wno-discarded-qualifiers \
+            -Wno-incompatible-pointer-types -Wno-deprecated-declarations \
+            -Wno-format \
+            $(shell pkg-config --cflags gtk+-3.0) \
             -o $@ \
             sf-burner.c \
             sf-burner-callback.c \

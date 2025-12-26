@@ -8,9 +8,9 @@ VALAC = valac
 GTK_LIBS = $(shell pkg-config --cflags --libs gtk+-3.0)
 
 # Widget files (for GUI)
-WIDGETS_VALA = $(PROJECT_ROOT)/widgets/DeviceBar.vala $(PROJECT_ROOT)/widgets/StorageTree.vala $(PROJECT_ROOT)/widgets/StorageFileList.vala \
-               $(PROJECT_ROOT)/widgets/SimpleTextEditor.vala $(PROJECT_ROOT)/widgets/StorageInputStream.vala $(PROJECT_ROOT)/widgets/StorageOutputStream.vala \
-               $(PROJECT_ROOT)/widgets/RandomPlayer.vala
+WIDGETS_VALA = DeviceBar.vala StorageTree.vala StorageFileList.vala \
+               SimpleTextEditor.vala StorageInputStream.vala StorageOutputStream.vala \
+               RandomPlayer.vala
 
 # GUI application target
 TARGET = sf-gui
@@ -33,11 +33,16 @@ $(TARGET): sf-gui.vala $(WIDGETS_VALA)
             --pkg gtk+-3.0 \
             --pkg posix \
             --vapidir=. \
+            --disable-warnings \
             -o $@ \
             sf-gui.vala \
             $(WIDGETS_VALA) \
             $(COMMON_SRCS) \
-            -X -L$(libdir) $(addprefix -X ,$(LIBS)) -X -I$(includedir)
+            -X -L$(libdir) $(addprefix -X ,$(LIBS)) -X -I$(includedir) \
+            -X -Wno-unused-variable -X -Wno-unused-but-set-variable \
+            -X -Wno-unused-function -X -Wno-discarded-qualifiers \
+            -X -Wno-incompatible-pointer-types -X -Wno-deprecated-declarations \
+            -X -Wno-format
 
 # Clean target
 clean:

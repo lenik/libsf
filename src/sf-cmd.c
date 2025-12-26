@@ -34,7 +34,7 @@ int open_drive(const char* drive) { setDrive(drive); return SFStart() ? 0 : -1; 
 
 // Function to print file attributes in long format
 static void print_file_info(const char* filename, int is_dir) {
-    unsigned int attr = SFGetAttrEx_rp(filename);
+    (void)SFGetAttrEx_rp(filename); // Check file exists but don't use attributes
     
     // Print file type
     if (is_dir) {

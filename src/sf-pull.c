@@ -312,11 +312,9 @@ void print_usage(const char* program_name) {
 
 int main(int argc, char* argv[]) {
     int opt;
-    char drive[MAX_DRIVES] = {0};
     char* local_dir = NULL;
     int source_start = -1;
     int source_count = 0;
-    int i;
     
     // Read default password from $HOME/.sfpass if it exists
     if (loadDefaultPassword()) {}

@@ -249,7 +249,6 @@ int sync_directory_recursive(const char* local_dir, const char* sf_dir) {
     DIR* dir = NULL;
     struct dirent* entry;
     char local_path[MAX_PATH];
-    char sf_path[MAX_PATH];
     
     // Create destination directory if it doesn't exist
     unsigned int attr = SFGetAttrEx_rp(sf_dir);
@@ -332,7 +331,6 @@ void print_usage(const char* program_name) {
 }
 
 int main(int argc, char* argv[]) {
-    char drive[32] = {0};
     char* local_dir = NULL;
     char* dest_dir = NULL;
     

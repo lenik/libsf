@@ -90,7 +90,6 @@ int copy_directory_recursive(const char* src_dir, const char* dest_dir) {
     DIR* dir = NULL;
     struct dirent* entry;
     char src_path[MAX_PATH];
-    char dest_path[MAX_PATH];
     
     logmesg_fmt("Copying directory %s to %s", src_dir, dest_dir);
     
@@ -225,11 +224,9 @@ void print_usage(const char* program_name) {
 
 int main(int argc, char* argv[]) {
     int opt;
-    char drive[32] = {0};
     char* dest_dir = NULL;
     int source_start = -1;
     int source_count = 0;
-    int i;
     
     // Parse command line options
     while ((opt = getopt(argc, argv, "RP:p:b:hvq")) != -1) {
