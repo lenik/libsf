@@ -2,8 +2,8 @@
 #include <stdio.h>
 #include <string.h>
 
-int cmd_cd(const char* args) {
-    const char* path = args && strlen(args) > 0 ? args : "/";
+int cmd_cd(int argc, char** argv) {
+    const char* path = (argc > 0 && argv[0]) ? argv[0] : "/";
     
     // Handle special cases: "cd ." and "cd .."
     if (strcmp(path, ".") == 0) {

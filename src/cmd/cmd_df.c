@@ -3,8 +3,9 @@
 #include <string.h>
 #include "sf-api.h"
 
-int cmd_df(const char* args) {
-    (void)args;
+int cmd_df(int argc, char** argv) {
+    (void)argc;
+    (void)argv;
     
     // Get available drives
     char drives[256] = {0};

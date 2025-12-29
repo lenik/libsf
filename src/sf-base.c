@@ -8,6 +8,8 @@
 #include "sf-base.h"
 #include "logging.h"
 #include "string_list.h"
+#include "wstring_list.h"
+#include "wstring.h"
 
 #define N_ATTEMPTS 10
 
@@ -347,6 +349,20 @@ uint64_t sfx_getPartitionSize(const char* drive, int type, int partition) {
 }
 
 // File operations with partition prefix
+
+// Wrapper for SFGetFileList with partition prefix
+int32_t sfx_getFileList(const char *path, char *szFileList, uint32_t i_len) {
+    char path_buf[PATH_MAX];
+    char* full_path = toRealPath(path_buf, sizeof(path_buf), path);
+    
+    loginfo_fmt("Set separators: dir=%s, file=%s, head=%s, item=%s", 
+        DIR_HEAD, FILE_HEAD, HEAD_SEPARATOR, ITEM_SEPARATOR);
+    SFSetFileListSeparators(DIR_HEAD, FILE_HEAD, HEAD_SEPARATOR, ITEM_SEPARATOR);
+    
+    loginfo_fmt("Getting file list for: %s", full_path);
+    return SFGetFileList(full_path, szFileList, i_len);
+}
+
 string_list *sfx_readDir(const char* path, int *errorCode) {
     char path_buf[PATH_MAX];
     // Use the correct local buffer size when building the full path
@@ -464,17 +480,164 @@ char* sfx_readDir_legacy(const char* path, int *count, int *errorCode) {
     return result;
 }
 
-// Wrapper for SFGetFileList with partition prefix
-int32_t sfx_getFileList(const char *path, char *szFileList, uint32_t i_len) {
-    char path_buf[PATH_MAX];
-    char* full_path = toRealPath(path_buf, sizeof(path_buf), path);
+int32_t sfx_getFileListW(const uint16_t* path, uint16_t* szFileList, uint32_t i_len) {
+    uint16_t path_buf[PATH_MAX];
+    uint16_t* full_path = toRealPathW(path_buf, sizeof(path_buf) / sizeof(uint16_t), path);
     
     loginfo_fmt("Set separators: dir=%s, file=%s, head=%s, item=%s", 
         DIR_HEAD, FILE_HEAD, HEAD_SEPARATOR, ITEM_SEPARATOR);
     SFSetFileListSeparators(DIR_HEAD, FILE_HEAD, HEAD_SEPARATOR, ITEM_SEPARATOR);
     
-    loginfo_fmt("Getting file list for: %s", full_path);
-    return SFGetFileList(full_path, szFileList, i_len);
+    loginfo_fmt("Getting file list (wide) for path");
+    return SFGetFileListW(full_path, szFileList, i_len);
+}
+
+wstring_list *sfx_readDirW(const uint16_t* path, int *errorCode) {
+    uint16_t path_buf[PATH_MAX];
+    uint16_t* full_path = toRealPathW(path_buf, sizeof(path_buf) / sizeof(uint16_t), path);
+    
+    // Convert separators to wide strings
+    uint16_t dir_head_w[20];
+    uint16_t file_head_w[20];
+    uint16_t head_sep_w[20];
+    uint16_t item_sep_w[20];
+    wstring_from_ascii(DIR_HEAD, dir_head_w, sizeof(dir_head_w) / sizeof(uint16_t));
+    wstring_from_ascii(FILE_HEAD, file_head_w, sizeof(file_head_w) / sizeof(uint16_t));
+    wstring_from_ascii(HEAD_SEPARATOR, head_sep_w, sizeof(head_sep_w) / sizeof(uint16_t));
+    wstring_from_ascii(ITEM_SEPARATOR, item_sep_w, sizeof(item_sep_w) / sizeof(uint16_t));
+    
+    loginfo_fmt("Set separators: dir=%s, file=%s, head=%s, item=%s", 
+        DIR_HEAD, FILE_HEAD, HEAD_SEPARATOR, ITEM_SEPARATOR);
+    SFSetFileListSeparators(DIR_HEAD, FILE_HEAD, HEAD_SEPARATOR, ITEM_SEPARATOR);
+    
+    loginfo_fmt("Getting file list (wide) for path");
+    uint16_t buf[4096];
+    int cc = SFGetFileListW(full_path, buf, sizeof(buf) / sizeof(uint16_t));
+    if (cc <= 0) {
+        if (errorCode)
+            *errorCode = SFGetLastError();
+        return NULL;
+    }
+    
+    uint16_t *file_list;
+    size_t buf_size = sizeof(buf) / sizeof(uint16_t);
+    if (cc < (int)buf_size) {
+        buf[cc] = 0; // Ensure null termination
+        file_list = malloc((cc + 1) * sizeof(uint16_t));
+        if (!file_list) {
+            if (errorCode)
+                *errorCode = -1;
+            return NULL;
+        }
+        for (int i = 0; i <= cc; i++) {
+            file_list[i] = buf[i];
+        }
+    } else {
+        file_list = malloc((cc + 1) * sizeof(uint16_t));
+        if (!file_list) {
+            if (errorCode)
+                *errorCode = -1;
+            return NULL;
+        }
+        cc = SFGetFileListW(full_path, file_list, cc);
+        if (cc <= 0) {
+            if (errorCode)
+                *errorCode = SFGetLastError();
+            free(file_list);
+            return NULL;
+        }
+        file_list[cc] = 0;
+    }
+    
+    // Parse file_list into wstring_list
+    // file_list content: <item> <sepStr> <item> ...
+    const uint16_t *pos = file_list;
+    int item_count = 0;
+    
+    // Calculate item separator length
+    size_t item_sep_len = 0;
+    while (item_sep_w[item_sep_len] != 0) item_sep_len++;
+    
+    // First pass: count items
+    while (pos && pos[0] != 0) {
+        item_count++;
+        const uint16_t *next = wstring_strstr(pos, item_sep_w);
+        if (next) {
+            pos = next + item_sep_len;
+        } else {
+            break;
+        }
+    }
+    
+    // Create wstring_list
+    wstring_list *list = wstring_list_create(item_count);
+    if (!list) {
+        free(file_list);
+        if (errorCode)
+            *errorCode = -1; // Memory allocation error
+        return NULL;
+    }
+    
+    // Second pass: extract items
+    pos = file_list;
+    for (int i = 0; i < item_count; i++) {
+        const uint16_t *next = wstring_strstr(pos, item_sep_w);
+        size_t item_len;
+        if (next) {
+            item_len = next - pos;
+        } else {
+            size_t len = 0;
+            while (pos[len] != 0) len++;
+            item_len = len;
+        }
+        
+        uint16_t* item = malloc((item_len + 1) * sizeof(uint16_t));
+        if (!item) {
+            // Memory error - free what we have
+            wstring_list_free(list);
+            free(file_list);
+            if (errorCode)
+                *errorCode = -1;
+            return NULL;
+        }
+        
+        for (size_t j = 0; j < item_len; j++) {
+            item[j] = pos[j];
+        }
+        item[item_len] = 0;
+        list->items[i] = item;
+        list->count++;
+        
+        if (next) {
+            pos = next + item_sep_len;
+        } else {
+            break;
+        }
+    }
+    
+    free(file_list);
+    return list;
+}
+
+// Legacy wrapper for Vala compatibility - returns old format wide string
+// This function converts wstring_list back to the old "::" separated format (wide)
+uint16_t* sfx_readDirW_legacy(const uint16_t* path, int *count, int *errorCode) {
+    wstring_list* list = sfx_readDirW(path, errorCode);
+    if (!list) {
+        if (count) *count = 0;
+        return NULL;
+    }
+    
+    if (count) *count = (int)list->count;
+    
+    // Convert ITEM_SEPARATOR to wide string
+    uint16_t item_sep_w[20];
+    wstring_from_ascii(ITEM_SEPARATOR, item_sep_w, sizeof(item_sep_w) / sizeof(uint16_t));
+    
+    // Convert wstring_list to old format
+    uint16_t* result = wstring_list_join(list, item_sep_w);
+    wstring_list_free(list);
+    return result;
 }
 
 int sfx_delete(const char* localPath) {
@@ -557,7 +720,19 @@ int sfx_openW(const uint16_t* localPath) {
     return SFOpenW(full_path);
 }
 
-// Wrapper functions for SFRead and SFWrite with io_slowdown support
+int sfx_close(int fd) {
+    return SFClose(fd);
+}
+
+// Getter/setter functions for system variables
+int sfx_get_io_slowdown(void) {
+    return io_slowdown;
+}
+
+void sfx_set_io_slowdown(int ms) {
+    io_slowdown = ms;
+}
+
 uint32_t sfx_read(int fd, uint8_t *buffer, uint32_t length) {
     uint32_t result = SFRead(fd, buffer, length);
     if (io_slowdown > 0 && result > 0) {
@@ -574,13 +749,56 @@ uint32_t sfx_write(int fd, uint8_t *buffer, uint32_t length) {
     return result;
 }
 
-// Getter/setter functions for system variables
-int sfx_get_io_slowdown(void) {
-    return io_slowdown;
+size_t sfx_seek(int fd, ssize_t offset, int whence) {
+    return SFSeek(fd, offset, whence);
 }
 
-void sfx_set_io_slowdown(int ms) {
-    io_slowdown = ms;
+uint32_t sfx_seek32(int fd, int32_t offset, int whence) {
+    return SFSeek32(fd, offset, whence);
+}
+
+int64_t sfx_seek64(int fd, int64_t offset, int whence) {
+    return SFSeek64(fd, offset, whence);
+}
+
+uint32_t sfx_getAttr(int fd) {
+    return SFGetAttr(fd);
+}
+
+// Note: SFReadv may not be implemented in the library
+// Uncomment when available:
+// int sfx_readv(int fd, const struct iovec *iov, int iovcnt) {
+//     return SFReadv(fd, iov, iovcnt);
+// }
+
+int sfx_setSize(int fd, int64_t size) {
+    return SFSetSize(fd, size);
+}
+
+int sfx_getTime(int fd, int64_t *create_time, int64_t *modify_time, int64_t *access_time) {
+    return SFGetTime(fd, create_time, modify_time, access_time);
+}
+
+int sfx_setTime(int fd, int64_t *create_time, int64_t *modify_time, int64_t *access_time) {
+    return SFSetTime(fd, create_time, modify_time, access_time);
+}
+
+int sfx_findDirFile(const char* path, const char* file, char* filename) {
+    char path_buf[PATH_MAX];
+    char* full_path = toRealPath(path_buf, sizeof(path_buf), path);
+    return SFFindDirFile(full_path, file, filename);
+}
+
+int sfx_openAsDir(const char* localPath) {
+    char buf[PATH_MAX];
+    char* full_path = toRealPath(buf, sizeof(buf), localPath);
+    return SFOpenAsDir(full_path);
+}
+
+int sfx_getCapacity(const char* localPath, int64_t* total_size, int64_t* free_size) {
+    char buf[PATH_MAX];
+    char* full_path = toRealPath(buf, sizeof(buf), localPath);
+    return SFGetCapacity(full_path, total_size, free_size);
 }
 
 char *sfx_readHeader(const char* localPath, int bytes) {

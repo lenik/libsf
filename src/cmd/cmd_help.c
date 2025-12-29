@@ -65,13 +65,15 @@ void show_command_help(const char* cmd) {
     }
 }
 
-int cmd_help(const char* args) {
-    show_command_help(args);
+int cmd_help(int argc, char** argv) {
+    const char* cmd = (argc > 1 && argv[1]) ? argv[1] : NULL;
+    show_command_help(cmd);
     return 0;
 }
 
-int cmd_quit(const char* args) {
-    (void)args;
+int cmd_quit(int argc, char** argv) {
+    (void)argc;
+    (void)argv;
     return 1; // Signal to exit
 }
 

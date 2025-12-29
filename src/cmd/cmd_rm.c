@@ -1,39 +1,114 @@
 #include "sf-cmd.h"
 #include <stdio.h>
 #include <string.h>
+#include <getopt.h>
 
-int cmd_rm(const char* args) {
-    if (!args || strlen(args) == 0) {
-        printf("Usage: rm <path> or delete <path>\n");
+int cmd_rm(int argc, char** argv) {
+    int force = 0;      // -f flag
+    int interactive = 0; // -i flag
+    int verbose = 0;    // -v flag
+    
+    // Reset getopt
+    optind = 1;
+    opterr = 0;
+    
+    static struct option long_options[] = {
+        {"force", no_argument, 0, 'f'},
+        {"interactive", no_argument, 0, 'i'},
+        {"verbose", no_argument, 0, 'v'},
+        {"help", no_argument, 0, 'h'},
+        {0, 0, 0, 0}
+    };
+    
+    int opt;
+    while ((opt = getopt_long(argc, argv, "fivh", long_options, NULL)) != -1) {
+        switch (opt) {
+            case 'f':
+                force = 1;
+                break;
+            case 'i':
+                interactive = 1;
+                break;
+            case 'v':
+                verbose = 1;
+                break;
+            case 'h':
+                printf("Usage: rm [OPTION]... FILE...\n");
+                printf("Remove files.\n\n");
+                printf("Options:\n");
+                printf("  -f, --force         ignore nonexistent files, never prompt\n");
+                printf("  -i, --interactive   prompt before every removal\n");
+                printf("  -v, --verbose       explain what is being done\n");
+                printf("  -h, --help          display this help and exit\n");
+                return 0;
+            default:
+                break;
+        }
+    }
+    
+    if (optind >= argc) {
+        printf("Usage: rm [OPTION]... FILE...\n");
+        printf("Try 'rm --help' for more information.\n");
         return -1;
     }
     
-    char full_path[MAX_PATH];
-    build_full_path(full_path, sizeof(full_path), args);
-    
-    // Check if it's a file
-    uint32_t attr = sfx_getAttrEx(full_path);
-    if (attr == FILE_ATTR_INVALID) {
-        logerror_fmt("File does not exist: %s", args);
-        return -1;
+    int error_count = 0;
+    for (int i = optind; i < argc; i++) {
+        char full_path[MAX_PATH];
+        build_full_path(full_path, sizeof(full_path), argv[i]);
+        
+        // Check if it's a file
+        uint32_t attr = sfx_getAttrEx(full_path);
+        if (attr == FILE_ATTR_INVALID) {
+            if (!force) {
+                logerror_fmt("File does not exist: %s", argv[i]);
+                error_count++;
+            }
+            continue;
+        }
+        
+        if ((attr & FILE_ATTR_DIR) == FILE_ATTR_DIR) {
+            if (!force) {
+                logerror_fmt("Is a directory: %s (use rmdir instead)", argv[i]);
+                error_count++;
+            }
+            continue;
+        }
+        
+        // Interactive prompt
+        if (interactive) {
+            printf("rm: remove file '%s'? ", argv[i]);
+            fflush(stdout);
+            char response[10];
+            if (fgets(response, sizeof(response), stdin) == NULL) {
+                continue;
+            }
+            if (response[0] != 'y' && response[0] != 'Y') {
+                continue;
+            }
+        }
+        
+        if (verbose) {
+            loglog_fmt("Removing file: %s", full_path);
+        }
+        int result = sfx_delete(full_path);
+        
+        if (result != 0) {
+            if (!force) {
+                logerror_fmt("Failed to remove file: %s (error code: %d, %s)", 
+                    argv[i], result, getErrorName(result));
+                error_count++;
+            }
+        } else {
+            if (verbose) {
+                loginfo_fmt("Removed file: %s", argv[i]);
+                printf("removed '%s'\n", argv[i]);
+            } else {
+                loginfo_fmt("Removed file: %s", argv[i]);
+            }
+        }
     }
-    
-    if ((attr & FILE_ATTR_DIR) == FILE_ATTR_DIR) {
-        logerror_fmt("Is a directory: %s (use rmdir instead)", args);
-        return -1;
-    }
-    
-    loglog_fmt("Removing file: %s", full_path);
-    int result = sfx_delete(full_path);
-    
-    if (result != 0) {
-        logerror_fmt("Failed to remove file: %s (error code: %d, %s)", 
-            args, result, getErrorName(result));
-        return -1;
-    }
-    loginfo_fmt("Removed file: %s", args);
-    printf("Removed file: %s\n", args);
-    return 0;
+    return (error_count > 0) ? -1 : 0;
 }
 
 static const char* rm_aliases[] = { "delete", NULL };
@@ -47,4 +122,5 @@ const CommandDescriptor cmd_rm_desc = {
     .help_text = "Removes a file.\n  Example: rm file.txt or delete /home/oldfile",
     .execute = cmd_rm
 };
+
 

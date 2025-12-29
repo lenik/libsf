@@ -11,26 +11,8 @@ static int touch_no_create = 0;  // -c, --no-create
 static time_t touch_time = 0;     // -t, --time
 static int touch_reference = 0;   // -r, --reference
 
-int cmd_touch(const char* args) {
-    // Parse arguments
-    int argc = 1;  // Start with 1 for program name
-    char* argv[64];
-    argv[0] = "touch";  // Program name for getopt
-    
-    char args_copy[1024];
-    if (args && strlen(args) > 0) {
-        strncpy(args_copy, args, sizeof(args_copy) - 1);
-        args_copy[sizeof(args_copy) - 1] = '\0';
-        
-        // Tokenize arguments
-        char* token = strtok(args_copy, " \t");
-        while (token && argc < 63) {
-            argv[argc++] = token;
-            token = strtok(NULL, " \t");
-        }
-    }
-    argv[argc] = NULL;
-    
+int cmd_touch(int argc, char** argv) {
+    // argv[0] is already the command name, so we can use it directly
     // Reset getopt (must be set before first call)
     // optind = 1 means start parsing from argv[1] (skip program name)
     optind = 1;
@@ -132,7 +114,7 @@ process_files:
             // File doesn't exist
             if (touch_no_create) {
                 if (touch_verbose) {
-                    printf("touch: skipping '%s': file does not exist\n", argv[i]);
+                    loglog_fmt("touch: skipping '%s': file does not exist", argv[i]);
                 }
                 continue;
             }
@@ -147,25 +129,25 @@ process_files:
             }
             
             // Close the file
-            SFClose(fd);
+            sfx_close(fd);
             
             if (touch_verbose) {
-                printf("touch: created '%s'\n", argv[i]);
+                loginfo_fmt("touch: created '%s'", argv[i]);
             }
         } else {
             // File exists - update times (simplified: just open and close)
             // Note: The SF API doesn't provide a way to set file times,
             // so we just open and close the file to "touch" it
             int fd = sfx_open(file_path);
-            if (fd >= 0) {
-                SFClose(fd);
-                if (touch_verbose) {
-                    printf("touch: updated '%s'\n", argv[i]);
-                }
-            } else {
+            if (!sfx_is_valid_fd(fd)) {
                 logerror_fmt("touch: cannot touch '%s': %s (%d)", 
                         argv[i], getErrorName(fd), fd);
                 result = -1;
+            } else {
+                sfx_close(fd);
+                if (touch_verbose) {
+                    loginfo_fmt("touch: updated '%s'", argv[i]);
+                }
             }
         }
     }

@@ -86,16 +86,16 @@ static void list_aliases(void) {
     }
 }
 
-int cmd_alias(const char* args) {
-    if (!args || strlen(args) == 0) {
+int cmd_alias(int argc, char** argv) {
+    if (argc < 2) {
         // List all aliases
         list_aliases();
         return 0;
     }
     
-    // Parse alias definition: NAME=value
+    // Parse alias definition: NAME=value (from argv[1])
     char args_copy[1024];
-    strncpy(args_copy, args, sizeof(args_copy) - 1);
+    strncpy(args_copy, argv[1], sizeof(args_copy) - 1);
     args_copy[sizeof(args_copy) - 1] = '\0';
     
     char* equals = strchr(args_copy, '=');
@@ -140,37 +140,26 @@ int cmd_alias(const char* args) {
     return 0;
 }
 
-int cmd_unalias(const char* args) {
-    if (!args || strlen(args) == 0) {
+int cmd_unalias(int argc, char** argv) {
+    if (argc < 2) {
         logerror_fmt("unalias: usage: unalias NAME");
         return -1;
     }
     
-    // Trim arguments
-    char name[64];
-    strncpy(name, args, sizeof(name) - 1);
-    name[sizeof(name) - 1] = '\0';
+    const char* name = argv[1];
     
-    char* p = name;
-    while (*p == ' ' || *p == '\t') p++;
-    int len = strlen(p);
-    while (len > 0 && (p[len - 1] == ' ' || p[len - 1] == '\t')) {
-        p[len - 1] = '\0';
-        len--;
-    }
-    
-    if (len == 0) {
+    if (!name || strlen(name) == 0) {
         logerror_fmt("unalias: alias name cannot be empty");
         return -1;
     }
     
     // Check if alias exists
-    if (!alias_get(p)) {
-        logerror_fmt("unalias: alias '%s' not found", p);
+    if (!alias_get(name)) {
+        logerror_fmt("unalias: alias '%s' not found", name);
         return -1;
     }
     
-    remove_alias(p);
+    remove_alias(name);
     return 0;
 }
 

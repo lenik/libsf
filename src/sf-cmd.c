@@ -5,11 +5,13 @@
 #include <time.h>
 #include <stdarg.h>
 #include <signal.h>
+#include <getopt.h>
 
 #include "sf-base.h"
 #include "logging.h"
 #include "sf-cmd.h"
 #include "prefix_map.h"
+#include "args.h"
 
 // ============================================================================
 // Global state and common functions (from cmd_common.c)
@@ -94,6 +96,21 @@ void save_current_path_to_drive(void) {
 }
 
 // Function to write output to file (for redirection)
+// Parse command arguments using args module
+int parse_cmd_args(const char* args, int* argc, char*** argv) {
+    if (!args || strlen(args) == 0) {
+        *argc = 0;
+        *argv = NULL;
+        return 0;
+    }
+    return args_parse(args, argc, argv);
+}
+
+// Free parsed command arguments
+void args_free_parsed(char** argv, int argc) {
+    args_free(argv, argc);
+}
+
 int write_output_to_file(const char* filename, const char* output, int append) {
     char full_path[MAX_PATH];
     build_full_path(full_path, sizeof(full_path), filename);
@@ -110,7 +127,7 @@ int write_output_to_file(const char* filename, const char* output, int append) {
             fd = sfx_open(full_path);
             if (sfx_is_valid_fd(fd) && size > 0) {
                 // Seek to end
-                SFSeek(fd, (ssize_t)size, SEEK_SET);
+                sfx_seek(fd, (ssize_t)size, SEEK_SET);
             }
         }
     } else {
@@ -270,6 +287,10 @@ extern const CommandDescriptor cmd_hd_desc;
 extern const CommandDescriptor cmd_strings_desc;
 extern const CommandDescriptor cmd_head_desc;
 extern const CommandDescriptor cmd_tail_desc;
+extern const CommandDescriptor cmd_cp_desc;
+extern const CommandDescriptor cmd_file_desc;
+extern const CommandDescriptor cmd_wc_desc;
+extern const CommandDescriptor cmd_perf_desc;
 
 // Alias functions (from cmd_alias.c)
 extern const char* alias_get(const char* name);
@@ -302,6 +323,10 @@ void install_all_commands(void) {
     register_command(&cmd_strings_desc);
     register_command(&cmd_head_desc);
     register_command(&cmd_tail_desc);
+    register_command(&cmd_cp_desc);
+    register_command(&cmd_file_desc);
+    register_command(&cmd_wc_desc);
+    register_command(&cmd_perf_desc);
 }
 
 // ============================================================================
@@ -362,48 +387,70 @@ int main(int argc, char *argv[]) {
     // Initialize default aliases
     init_default_aliases();
     
-    // Parse command line options and collect command arguments
-    int i;
-    int cmd_arg_start = -1;  // Index where command arguments start
-    for (i = 1; i < argc; i++) {
-        if (strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "--help") == 0) {
-            show_help(argv[0]);
-            return 0;
-        } else if (strcmp(argv[i], "-b") == 0 && i + 1 < argc) {
-            set_drive_name(argv[++i]);
-        } else if (strcmp(argv[i], "-P") == 0 && i + 1 < argc) {
-            set_password_value(argv[++i]);
-        } else if (strcmp(argv[i], "-p") == 0 && i + 1 < argc) {
-            partition_number = atoi(argv[++i]);
-            use_specific_partition = 1;
-        } else if (strcmp(argv[i], "-v") == 0) {
-            log_more();
-        } else if (strcmp(argv[i], "-q") == 0) {
-            log_less();
-        } else if (strncmp(argv[i], "-q", 2) == 0) {
-            // Handle multiple q's like -qqq
-            char *qq = argv[i];
-            while (*qq == '-') qq++;
-            while (*qq == 'q') {
+    // Parse command line options using getopt
+    optind = 1;  // Reset getopt
+    opterr = 0;  // Don't print errors ourselves
+    
+    static struct option long_options[] = {
+        {"help", no_argument, 0, 'h'},
+        {"drive", required_argument, 0, 'b'},
+        {"password", required_argument, 0, 'P'},
+        {"partition", required_argument, 0, 'p'},
+        {"rledit", no_argument, 0, 1000},
+        {"rlwrap", no_argument, 0, 1001},
+        {"no-rlwrap", no_argument, 0, 1002},
+        {0, 0, 0, 0}
+    };
+    
+    int opt;
+    int cmd_arg_start = -1;
+    
+    while ((opt = getopt_long(argc, argv, "hb:P:p:vq", long_options, NULL)) != -1) {
+        switch (opt) {
+            case 'h':
+                show_help(argv[0]);
+                return 0;
+            case 'b':
+                set_drive_name(optarg);
+                break;
+            case 'P':
+                set_password_value(optarg);
+                break;
+            case 'p':
+                partition_number = atoi(optarg);
+                use_specific_partition = 1;
+                break;
+            case 'v':
+                log_more();
+                break;
+            case 'q':
                 log_less();
-                qq++;
-            }
-        } else if (strcmp(argv[i], "--rledit") == 0) {
-            completion_set_rledit(1);
-        } else if (strcmp(argv[i], "--rlwrap") == 0) {
-            completion_set_rlwrap(1);
-        } else if (strcmp(argv[i], "--no-rlwrap") == 0) {
-            completion_set_rlwrap(0);
-        } else if (argv[i][0] == '-') {
-            fprintf(stderr, "Unknown option: %s\n", argv[i]);
-            show_help(argv[0]);
-            return 1;
-        } else {
-            // Non-option argument - this is the start of command arguments
-            cmd_arg_start = i;
-            break;
+                break;
+            case 1000:  // --rledit
+                completion_set_rledit(1);
+                break;
+            case 1001:  // --rlwrap
+                completion_set_rlwrap(1);
+                break;
+            case 1002:  // --no-rlwrap
+                completion_set_rlwrap(0);
+                break;
+            case '?':
+                // Unknown option
+                if (optopt != 0) {
+                    fprintf(stderr, "Unknown option: -%c\n", optopt);
+                } else {
+                    fprintf(stderr, "Unknown option: %s\n", argv[optind - 1]);
+                }
+                show_help(argv[0]);
+                return 1;
+            default:
+                break;
         }
     }
+    
+    // Command arguments start at optind
+    cmd_arg_start = (optind < argc) ? optind : -1;
 
     // Auto-exec with rlwrap if needed (only in interactive mode, before opening drive)
     completion_auto_rlwrap(argc, argv, (cmd_arg_start < 0));
@@ -456,7 +503,7 @@ int main(int argc, char *argv[]) {
         // Build command string from remaining arguments
         char cmd_line[1024] = {0};
         int cmd_len = 0;
-        for (i = cmd_arg_start; i < argc && cmd_len < sizeof(cmd_line) - 1; i++) {
+        for (int i = cmd_arg_start; i < argc && cmd_len < sizeof(cmd_line) - 1; i++) {
             int arg_len = strlen(argv[i]);
             if (cmd_len > 0 && cmd_len + 1 < sizeof(cmd_line) - 1) {
                 cmd_line[cmd_len++] = ' ';
@@ -532,20 +579,49 @@ int main(int argc, char *argv[]) {
                 }
             }
             
+            // Parse arguments using args module
+            int parsed_argc = 0;
+            char** parsed_argv = NULL;
+            if (args && strlen(args) > 0) {
+                if (parse_cmd_args(args, &parsed_argc, &parsed_argv) != 0) {
+                    fprintf(stderr, "Failed to parse command arguments\n");
+                    SFDiskClose();
+                    return 1;
+                }
+            }
+            
+            // Build argv array with command name prepended (argv[0] = command name)
+            int cmd_argc = parsed_argc + 1;
+            char* cmd_argv[65];  // Max 64 args + command name
+            cmd_argv[0] = (char*)cmd_name;  // argv[0] is command name
+            
+            for (int i = 0; i < parsed_argc; i++) {
+                cmd_argv[i + 1] = parsed_argv[i];
+            }
+            cmd_argv[cmd_argc] = NULL;
+            
             // Find and execute command
             const CommandDescriptor* cmd_desc = find_command(cmd_name);
             if (cmd_desc) {
                 if (strcmp(cmd_desc->name, "partition") == 0) {
                     save_current_path_to_drive();
-                    cmd_desc->execute(args);
+                    cmd_desc->execute(cmd_argc, cmd_argv);
                     update_current_path_from_drive();
                 } else {
-                    cmd_desc->execute(args);
+                    cmd_desc->execute(cmd_argc, cmd_argv);
                 }
             } else {
                 fprintf(stderr, "Unknown command: %s\n", cmd_name);
+                if (parsed_argv) {
+                    args_free_parsed(parsed_argv, parsed_argc);
+                }
                 SFDiskClose();
                 return 1;
+            }
+            
+            // Free parsed arguments (but not cmd_argv array itself, as it's on stack)
+            if (parsed_argv != NULL) {
+                args_free_parsed(parsed_argv, parsed_argc);
             }
         }
         
@@ -845,6 +921,27 @@ int main(int argc, char *argv[]) {
             continue;
             }
             
+            // Parse arguments using args module
+            int parsed_argc = 0;
+            char** parsed_argv = NULL;
+            if (args && strlen(args) > 0) {
+                if (parse_cmd_args(args, &parsed_argc, &parsed_argv) != 0) {
+                    logerror_fmt("Failed to parse command arguments");
+                    cmd_result = -1;
+                    continue;
+                }
+            }
+            
+            // Build argv array with command name prepended (argv[0] = command name)
+            int cmd_argc = parsed_argc + 1;
+            char* cmd_argv[65];  // Max 64 args + command name
+            cmd_argv[0] = (char*)cmd_name;  // argv[0] is command name
+            
+            for (int i = 0; i < parsed_argc; i++) {
+                cmd_argv[i + 1] = parsed_argv[i];
+            }
+            cmd_argv[cmd_argc] = NULL;
+            
             // Handle syntax sugar shortcuts before command lookup
             // -v for set loglevel +1
             if (strcmp(cmd_name, "-v") == 0) {
@@ -870,15 +967,22 @@ int main(int argc, char *argv[]) {
             }
             // variable=value for set variable=value
             else if (strchr(cmd_name, '=') != NULL) {
-                // This is a variable assignment
+                // This is a variable assignment - parse it as "set variable=value"
                 char* set_cmd = malloc(strlen(cmd_name) + 5);
                 if (set_cmd) {
                     snprintf(set_cmd, strlen(cmd_name) + 5, "set %s", cmd_name);
                     const CommandDescriptor* set_desc = find_command("set");
                     if (set_desc) {
-                        // Extract the part after "set "
-                        char* set_args = set_cmd + 4;
-                        cmd_result = set_desc->execute(set_args);
+                        // Parse the "set variable=value" string
+                        int set_argc = 0;
+                        char** set_argv = NULL;
+                        if (parse_cmd_args(set_cmd + 4, &set_argc, &set_argv) == 0) {
+                            cmd_result = set_desc->execute(set_argc, set_argv);
+                            args_free_parsed(set_argv, set_argc);
+                        } else {
+                            logerror_fmt("Failed to parse set arguments");
+                            cmd_result = -1;
+                        }
                     } else {
                         logerror_fmt("set command not found");
                         cmd_result = -1;
@@ -896,15 +1000,20 @@ int main(int argc, char *argv[]) {
                     // Special handling for partition command (needs to save/restore CWD)
                     if (strcmp(cmd_desc->name, "partition") == 0) {
                         save_current_path_to_drive();
-                        cmd_result = cmd_desc->execute(args);
+                        cmd_result = cmd_desc->execute(cmd_argc, cmd_argv);
                         update_current_path_from_drive();
                     } else {
-                        cmd_result = cmd_desc->execute(args);
+                        cmd_result = cmd_desc->execute(cmd_argc, cmd_argv);
                     }
-        } else {
+                } else {
                     printf("Unknown command: %s. Type 'help' for available commands.\n", cmd_trim);
                     cmd_result = -1;
                 }
+            }
+            
+            // Free parsed arguments (but not cmd_argv array itself, as it's on stack)
+            if (parsed_argv != NULL) {
+                args_free_parsed(parsed_argv, parsed_argc);
             }
             
             if (cmd_result != -1) {

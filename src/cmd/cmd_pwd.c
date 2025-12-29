@@ -1,8 +1,9 @@
 #include "sf-cmd.h"
 #include <stdio.h>
 
-int cmd_pwd(const char* args) {
-    (void)args;
+int cmd_pwd(int argc, char** argv) {
+    (void)argc;
+    (void)argv;
     printf("%s\n", current_path);
     return 0;
 }

@@ -10,25 +10,8 @@ static int head_bytes = -1;      // -c, --bytes: number of bytes
 static int head_quiet = 0;       // -q, --quiet: don't print headers
 static int head_verbose = 0;     // -v, --verbose: always print headers
 
-int cmd_head(const char* args) {
-    // Parse arguments
-    int argc = 1;
-    char* argv[64];
-    argv[0] = "head";
-    
-    char args_copy[1024];
-    if (args && strlen(args) > 0) {
-        strncpy(args_copy, args, sizeof(args_copy) - 1);
-        args_copy[sizeof(args_copy) - 1] = '\0';
-        
-        char* token = strtok(args_copy, " \t");
-        while (token && argc < 63) {
-            argv[argc++] = token;
-            token = strtok(NULL, " \t");
-        }
-    }
-    argv[argc] = NULL;
-    
+int cmd_head(int argc, char** argv) {
+    // argv[0] is already the command name, so we can use it directly
     // Reset getopt
     optind = 1;
     opterr = 0;
@@ -93,20 +76,24 @@ process_file:
         return -1;
     }
     
-    char full_path[MAX_PATH];
-    build_full_path(full_path, sizeof(full_path), argv[file_start]);
-    
-    int fd = sfx_openReadOnly(full_path);
-    if (!sfx_is_valid_fd(fd)) {
-        logerror_fmt("head: cannot open '%s': %s (%d)", 
-            argv[file_start], getErrorName(fd), fd);
-        return -1;
-    }
-    
-    // Print header if verbose or multiple files (we only support one file for now)
-    if (head_verbose) {
-        printf("==> %s <==\n", argv[file_start]);
-    }
+    // Process each file
+    int error_count = 0;
+    for (int i = file_start; i < argc; i++) {
+        char full_path[MAX_PATH];
+        build_full_path(full_path, sizeof(full_path), argv[i]);
+        
+        int fd = sfx_openReadOnly(full_path);
+        if (!sfx_is_valid_fd(fd)) {
+            logerror_fmt("head: cannot open '%s': %s (%d)", 
+                argv[i], getErrorName(fd), fd);
+            error_count++;
+            continue;
+        }
+        
+        // Print header if verbose or multiple files
+        if (head_verbose || (argc - file_start > 1)) {
+            printf("==> %s <==\n", argv[i]);
+        }
     
     if (head_bytes > 0) {
         // Print first N bytes
@@ -115,7 +102,7 @@ process_file:
         
         while (remaining > 0) {
             if (check_sigint()) {
-                SFClose(fd);
+                sfx_close(fd);
                 return -1;  // Interrupted
             }
             uint32_t to_read = (remaining > sizeof(buffer)) ? sizeof(buffer) : remaining;
@@ -133,7 +120,7 @@ process_file:
         
         while (lines_printed < head_lines) {
             if (check_sigint()) {
-                SFClose(fd);
+                sfx_close(fd);
                 return -1;  // Interrupted
             }
             uint32_t bytes_read = sfx_read(fd, buffer, sizeof(buffer));
@@ -152,10 +139,17 @@ process_file:
                 }
             }
         }
+        }
+        
+        sfx_close(fd);
+        
+        // Add separator between files if multiple
+        if (i < argc - 1) {
+            printf("\n");
+        }
     }
     
-    SFClose(fd);
-    return 0;
+    return (error_count > 0) ? -1 : 0;
 }
 
 static const char* head_aliases[] = { NULL };

@@ -10,25 +10,8 @@ static int tail_bytes = -1;      // -c, --bytes: number of bytes
 static int tail_quiet = 0;       // -q, --quiet: don't print headers
 static int tail_verbose = 0;     // -v, --verbose: always print headers
 
-int cmd_tail(const char* args) {
-    // Parse arguments
-    int argc = 1;
-    char* argv[64];
-    argv[0] = "tail";
-    
-    char args_copy[1024];
-    if (args && strlen(args) > 0) {
-        strncpy(args_copy, args, sizeof(args_copy) - 1);
-        args_copy[sizeof(args_copy) - 1] = '\0';
-        
-        char* token = strtok(args_copy, " \t");
-        while (token && argc < 63) {
-            argv[argc++] = token;
-            token = strtok(NULL, " \t");
-        }
-    }
-    argv[argc] = NULL;
-    
+int cmd_tail(int argc, char** argv) {
+    // argv[0] is already the command name, so we can use it directly
     // Reset getopt
     optind = 1;
     opterr = 0;
@@ -126,7 +109,7 @@ process_file:
         tail_buffer = malloc(tail_size);
         if (!tail_buffer) {
             logerror_fmt("tail: out of memory");
-            SFClose(fd);
+            sfx_close(fd);
             return -1;
         }
         
@@ -168,14 +151,14 @@ process_file:
         file_content = malloc(file_capacity);
         if (!file_content) {
             logerror_fmt("tail: out of memory");
-            SFClose(fd);
+            sfx_close(fd);
             return -1;
         }
         
         while (1) {
             if (check_sigint()) {
                 if (file_content) free(file_content);
-                SFClose(fd);
+                sfx_close(fd);
                 return -1;  // Interrupted
             }
             uint32_t bytes_read = sfx_read(fd, buffer, sizeof(buffer));
@@ -218,7 +201,7 @@ process_file:
             // File too large - use simpler approach: read backwards (not efficient but works)
             // For large files, we'll just read the last portion
             logwarn_fmt("tail: file too large, using simple approach");
-            SFClose(fd);
+            sfx_close(fd);
             fd = sfx_openReadOnly(full_path);
             if (!sfx_is_valid_fd(fd)) {
                 logerror_fmt("tail: cannot reopen '%s': %s (%d)", 
@@ -237,7 +220,7 @@ process_file:
                 while (1) {
                     if (check_sigint()) {
                         free(tail_buf);
-                        SFClose(fd);
+                        sfx_close(fd);
                         return -1;  // Interrupted
                     }
                     uint32_t bytes_read = sfx_read(fd, buffer, sizeof(buffer));
@@ -269,7 +252,7 @@ process_file:
         }
     }
     
-    SFClose(fd);
+    sfx_close(fd);
     return 0;
 }
 

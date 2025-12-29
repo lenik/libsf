@@ -3,27 +3,19 @@
 #include <stdlib.h>
 #include <stdio.h>
 
-int cmd_mktemp(const char* args) {
+int cmd_mktemp(int argc, char** argv) {
     int create_dir = 0;
     char* prefix = NULL;
     char* suffix = NULL;
     
-    if (args && strlen(args) > 0) {
-        char args_copy[512];
-        strncpy(args_copy, args, sizeof(args_copy) - 1);
-        args_copy[sizeof(args_copy) - 1] = '\0';
-        
-        // Parse arguments
-        char* token = strtok(args_copy, " ");
-        while (token) {
-            if (strcmp(token, "-d") == 0) {
-                create_dir = 1;
-            } else if (!prefix) {
-                prefix = token;
-            } else if (!suffix) {
-                suffix = token;
-            }
-            token = strtok(NULL, " ");
+    // Parse arguments (skip argv[0] which is command name)
+    for (int i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "-d") == 0) {
+            create_dir = 1;
+        } else if (!prefix) {
+            prefix = argv[i];
+        } else if (!suffix) {
+            suffix = argv[i];
         }
     }
     

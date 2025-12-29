@@ -3,8 +3,12 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include <getopt.h>
 
-static void print_tree_recursive(const char* path, const char* prefix, int is_last) {
+static void print_tree_recursive(const char* path, const char* prefix, int is_last, int show_all, int dirs_only, int max_depth, int current_depth) {
+    if (max_depth >= 0 && current_depth >= max_depth) {
+        return;
+    }
     // Get file list
     int error = 0;
     string_list* list = sfx_readDir(path, &error);
@@ -39,6 +43,16 @@ static void print_tree_recursive(const char* path, const char* prefix, int is_la
             is_dir = 0;
             name_start = item + FILE_PREFIX_LEN;
         } else {
+            continue;
+        }
+        
+        // Skip hidden files if show_all is not set
+        if (!show_all && name_start[0] == '.') {
+            continue;
+        }
+        
+        // Skip files if dirs_only is set
+        if (dirs_only && !is_dir) {
             continue;
         }
         
@@ -108,7 +122,7 @@ static void print_tree_recursive(const char* path, const char* prefix, int is_la
             snprintf(new_prefix, sizeof(new_prefix), "%s%s    ", 
                     prefix, (i == entry_count - 1) ? " " : "│");
             
-            print_tree_recursive(new_path, new_prefix, (i == entry_count - 1));
+            print_tree_recursive(new_path, new_prefix, (i == entry_count - 1), show_all, dirs_only, max_depth, current_depth + 1);
         }
         
         free(entries[i]);
@@ -117,8 +131,50 @@ static void print_tree_recursive(const char* path, const char* prefix, int is_la
     string_list_free(list);
 }
 
-int cmd_tree(const char* args) {
-    const char* path = args && strlen(args) > 0 ? args : current_path;
+int cmd_tree(int argc, char** argv) {
+    int show_all = 0;  // -a flag
+    int dirs_only = 0; // -d flag
+    int max_depth = -1; // -L flag
+    
+    // Reset getopt
+    optind = 1;
+    opterr = 0;
+    
+    static struct option long_options[] = {
+        {"all", no_argument, 0, 'a'},
+        {"dirsfirst", no_argument, 0, 'd'},
+        {"max-depth", required_argument, 0, 'L'},
+        {"help", no_argument, 0, 'h'},
+        {0, 0, 0, 0}
+    };
+    
+    int opt;
+    while ((opt = getopt_long(argc, argv, "adL:h", long_options, NULL)) != -1) {
+        switch (opt) {
+            case 'a':
+                show_all = 1;
+                break;
+            case 'd':
+                dirs_only = 1;
+                break;
+            case 'L':
+                max_depth = strtol(optarg, NULL, 0);
+                break;
+            case 'h':
+                printf("Usage: tree [OPTION]... [DIRECTORY]\n");
+                printf("List directory contents in tree format.\n\n");
+                printf("Options:\n");
+                printf("  -a, --all          do not ignore entries starting with .\n");
+                printf("  -d, --dirsfirst    list directories only\n");
+                printf("  -L, --max-depth=N   max display depth of the directory tree\n");
+                printf("  -h, --help         display this help and exit\n");
+                return 0;
+            default:
+                break;
+        }
+    }
+    
+    const char* path = (optind < argc && argv[optind]) ? argv[optind] : current_path;
     
     char full_path[MAX_PATH];
     build_full_path(full_path, sizeof(full_path), path);
@@ -135,7 +191,7 @@ int cmd_tree(const char* args) {
     }
     
     printf("%s\n", path);
-    print_tree_recursive(full_path, "", 1);
+    print_tree_recursive(full_path, "", 1, show_all, dirs_only, max_depth, 0);
     
     return 0;
 }

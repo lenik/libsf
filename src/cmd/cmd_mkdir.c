@@ -2,24 +2,28 @@
 #include <stdio.h>
 #include <string.h>
 
-int cmd_mkdir(const char* args) {
-    if (!args || strlen(args) == 0) {
-        printf("Usage: md <directory> or mkdir <directory>\n");
+int cmd_mkdir(int argc, char** argv) {
+    if (argc == 0) {
+        printf("Usage: md <directory> or mkdir <directory> [directory2] ...\n");
         return -1;
     }
     
-    char full_path[MAX_PATH];
-    build_full_path(full_path, sizeof(full_path), args);
-    loglog_fmt("Creating directory: %s", full_path);
-    int result = sfx_newDir(full_path);
-    if (result != 0) {
-        logerror_fmt("Failed to create directory: %s (error code: %d, %s)", 
-            args, result, getErrorName(result));
-        return -1;
+    int error_count = 0;
+    for (int i = 0; i < argc; i++) {
+        char full_path[MAX_PATH];
+        build_full_path(full_path, sizeof(full_path), argv[i]);
+        loglog_fmt("Creating directory: %s", full_path);
+        int result = sfx_newDir(full_path);
+        if (result != 0) {
+            logerror_fmt("Failed to create directory: %s (error code: %d, %s)", 
+                argv[i], result, getErrorName(result));
+            error_count++;
+        } else {
+            loginfo_fmt("Created directory: %s", argv[i]);
+            printf("Created directory: %s\n", argv[i]);
+        }
     }
-    loginfo_fmt("Created directory: %s", args);
-    printf("Created directory: %s\n", args);
-    return 0;
+    return (error_count > 0) ? -1 : 0;
 }
 
 static const char* mkdir_aliases[] = { "md", NULL };

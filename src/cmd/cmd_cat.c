@@ -3,36 +3,58 @@
 #include <stdio.h>
 #include <string.h>
 
-int cmd_cat(const char* args) {
-    if (!args || strlen(args) == 0) {
-        printf("Usage: cat <file>\n");
+int cmd_cat(int argc, char** argv) {
+    if (argc == 0) {
+        printf("Usage: cat <file> [file2] [file3] ...\n");
         return -1;
     }
     
-    char full_path[MAX_PATH];
-    build_full_path(full_path, sizeof(full_path), args);
+    int error_count = 0;
     
-    int fd = sfx_openReadOnly(full_path);
-    if (!sfx_is_valid_fd(fd)) {
-        logerror_fmt("Failed to open file: %s (error code: %d, %s)", 
-            args, fd, getErrorName(fd));
-        return -1;
-    }
-    
-    uint8_t buffer[BUFFER_SIZE];
-    uint32_t bytes_read;
-    
-    while ((bytes_read = sfx_read(fd, buffer, sizeof(buffer))) > 0) {
+    // Process each file
+    for (int i = 0; i < argc; i++) {
         if (check_sigint()) {
-            SFClose(fd);
             return -1;  // Interrupted
         }
-        fwrite(buffer, 1, bytes_read, stdout);
+        
+        char full_path[MAX_PATH];
+        build_full_path(full_path, sizeof(full_path), argv[i]);
+        
+        int fd = sfx_openReadOnly(full_path);
+        if (!sfx_is_valid_fd(fd)) {
+            logerror_fmt("cat: %s: %s (error code: %d)", 
+                argv[i], getErrorName(fd), fd);
+            error_count++;
+            continue;
+        }
+        
+        // If multiple files, print filename header
+        if (argc > 1) {
+            printf("==> %s <==\n", argv[i]);
+        }
+        
+        uint8_t buffer[BUFFER_SIZE];
+        uint32_t bytes_read;
+        
+        while ((bytes_read = sfx_read(fd, buffer, sizeof(buffer))) > 0) {
+            if (check_sigint()) {
+                sfx_close(fd);
+                return -1;  // Interrupted
+            }
+            fwrite(buffer, 1, bytes_read, stdout);
+        }
+        
+        sfx_close(fd);
+        
+        // Add separator between files if multiple
+        if (i < argc - 1) {
+            printf("\n");
+        }
     }
     
-    SFClose(fd);
     printf("\n");
-    return 0;
+    
+    return (error_count > 0) ? -1 : 0;
 }
 
 static const char* cat_aliases[] = { NULL };

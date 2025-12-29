@@ -2,8 +2,9 @@
 #include <stdio.h>
 #include <string.h>
 
-int cmd_format(const char* args) {
-    (void)args;
+int cmd_format(int argc, char** argv) {
+    (void)argc;
+    (void)argv;
     loglog_fmt("Formatting drive: %s", current_path);
     printf("Formatting drive %s...\n", current_path);
     int result = sfx_format(current_path);

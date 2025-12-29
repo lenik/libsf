@@ -7,6 +7,7 @@
 #include "sf-base.h"
 #include "logging.h"
 #include "prefix_map.h"
+#include "args.h"
 
 #define BUFFER_SIZE 4096
 #define OUTPUT_BUFFER_SIZE 65536
@@ -52,7 +53,7 @@ typedef struct {
     const char* description;    // Short description
     const char* usage;          // Usage string
     const char* help_text;     // Detailed help text (can be NULL)
-    int (*execute)(const char* args);  // Command execution function
+    int (*execute)(int argc, char** argv);  // Command execution function (parsed args)
 } CommandDescriptor;
 
 // Command registry functions
@@ -68,6 +69,12 @@ int write_output_to_file(const char* filename, const char* output, int append);
 void show_command_help(const char* cmd);
 void show_help(const char* prog_name);
 int read_line_with_completion(char* line, size_t size);
+
+// Argument parsing helper
+// Parses command arguments using args module and returns argc/argv
+// Caller must call args_free_parsed() to free the result
+int parse_cmd_args(const char* args, int* argc, char*** argv);
+void args_free_parsed(char** argv, int argc);
 
 // Completion/rlwrap functions (from cmd/completion.c)
 void completion_init(void);

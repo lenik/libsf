@@ -3,19 +3,19 @@
 #include <stdlib.h>
 #include <string.h>
 
-int cmd_sort(const char* args) {
-    if (!args || strlen(args) == 0) {
+int cmd_sort(int argc, char** argv) {
+    if (argc < 2) {
         printf("Usage: sort <file>\n");
         return -1;
     }
     
     char full_path[MAX_PATH];
-    build_full_path(full_path, sizeof(full_path), args);
+    build_full_path(full_path, sizeof(full_path), argv[1]);
     
     int fd = sfx_openReadOnly(full_path);
     if (!sfx_is_valid_fd(fd)) {
         logerror_fmt("Failed to open file: %s (error code: %d, %s)", 
-            args, fd, getErrorName(fd));
+            argv[1], fd, getErrorName(fd));
         return -1;
     }
     
@@ -28,19 +28,19 @@ int cmd_sort(const char* args) {
     while ((bytes_read = sfx_read(fd, buffer, sizeof(buffer))) > 0) {
         if (check_sigint()) {
             if (content) free(content);
-            SFClose(fd);
+            sfx_close(fd);
             return -1;  // Interrupted
         }
         content = realloc(content, content_size + bytes_read + 1);
         if (!content) {
             logerror_fmt("Out of memory");
-            SFClose(fd);
+            sfx_close(fd);
             return -1;
         }
         memcpy(content + content_size, buffer, bytes_read);
         content_size += bytes_read;
     }
-    SFClose(fd);
+    sfx_close(fd);
     
     if (content) {
         content[content_size] = '\0';

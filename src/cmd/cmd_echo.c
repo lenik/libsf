@@ -2,9 +2,13 @@
 #include <stdio.h>
 #include <string.h>
 
-int cmd_echo(const char* args) {
-    if (args && strlen(args) > 0) {
-        printf("%s\n", args);
+int cmd_echo(int argc, char** argv) {
+    if (argc > 0) {
+        for (int i = 0; i < argc; i++) {
+            if (i > 0) printf(" ");
+            printf("%s", argv[i]);
+        }
+        printf("\n");
     } else {
         printf("\n");
     }

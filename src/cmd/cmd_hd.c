@@ -12,25 +12,8 @@ static int hd_canonical = 0;      // -C, --canonical: canonical hex+ASCII displa
 static int hd_plain = 0;          // -p, --plain: plain hex dump
 static int hd_columns = 16;       // -c, --columns: bytes per line (default 16)
 
-int cmd_hd(const char* args) {
-    // Parse arguments
-    int argc = 1;
-    char* argv[64];
-    argv[0] = "hd";
-    
-    char args_copy[1024];
-    if (args && strlen(args) > 0) {
-        strncpy(args_copy, args, sizeof(args_copy) - 1);
-        args_copy[sizeof(args_copy) - 1] = '\0';
-        
-        char* token = strtok(args_copy, " \t");
-        while (token && argc < 63) {
-            argv[argc++] = token;
-            token = strtok(NULL, " \t");
-        }
-    }
-    argv[argc] = NULL;
-    
+int cmd_hd(int argc, char** argv) {
+    // argv[0] is already the command name, so we can use it directly
     // Reset getopt
     optind = 1;
     opterr = 0;
@@ -127,7 +110,7 @@ process_file:
     
     while (1) {
         if (check_sigint()) {
-            SFClose(fd);
+            sfx_close(fd);
             return -1;  // Interrupted
         }
         uint32_t to_read = (hd_length > 0 && (total_read + hd_columns) > hd_length) 
@@ -209,7 +192,7 @@ process_file:
         }
     }
     
-    SFClose(fd);
+    sfx_close(fd);
     return 0;
 }
 

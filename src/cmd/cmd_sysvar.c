@@ -6,8 +6,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-int cmd_get(const char* args) {
-    if (!args || strlen(args) == 0) {
+int cmd_get(int argc, char** argv) {
+    if (argc < 2) {
         // List all system variables
         printf("System variables:\n");
         printf("  io_slowdown = %d (milliseconds to sleep between each block read/write)\n", 
@@ -27,20 +27,21 @@ int cmd_get(const char* args) {
     }
     
     // Get specific variable
-    if (strcmp(args, "io_slowdown") == 0) {
+    const char* var_name = argv[1];
+    if (strcmp(var_name, "io_slowdown") == 0) {
         printf("%d\n", sfx_get_io_slowdown());
         return 0;
-    } else if (strcmp(args, "loglevel") == 0) {
+    } else if (strcmp(var_name, "loglevel") == 0) {
         printf("%d\n", get_loglevel());
         return 0;
-    } else if (strcmp(args, "drive") == 0) {
+    } else if (strcmp(var_name, "drive") == 0) {
         const char* drive = sfx_getCurrentDrive();
         printf("%s\n", drive ? drive : "");
         return 0;
-    } else if (strcmp(args, "partition") == 0) {
+    } else if (strcmp(var_name, "partition") == 0) {
         printf("%d\n", sfx_getCurrentPartition());
         return 0;
-    } else if (strcmp(args, "password") == 0) {
+    } else if (strcmp(var_name, "password") == 0) {
         const char* pwd = sfx_getCurrentPassword();
         if (pwd && strlen(pwd) > 0) {
             printf("(set, length: %ld)\n", strlen(pwd));
@@ -49,19 +50,19 @@ int cmd_get(const char* args) {
         }
         return 0;
     } else {
-        logerror_fmt("Unknown system variable: %s", args);
+        logerror_fmt("Unknown system variable: %s", var_name);
         return -1;
     }
 }
 
-int cmd_set(const char* args) {
-    if (!args || strlen(args) == 0) {
+int cmd_set(int argc, char** argv) {
+    if (argc < 2) {
         logerror_fmt("Usage: set <variable>=<value>");
         return -1;
     }
     
-    // Make a copy of args since we need to modify it
-    char* args_copy = strdup(args);
+    // Make a copy of the argument since we need to modify it
+    char* args_copy = strdup(argv[1]);
     if (!args_copy) {
         logerror_fmt("Out of memory");
         return -1;

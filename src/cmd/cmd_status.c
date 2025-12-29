@@ -4,8 +4,9 @@
 #include <stdio.h>
 #include <string.h>
 
-int cmd_status(const char* args) {
-    (void)args;
+int cmd_status(int argc, char** argv) {
+    (void)argc;
+    (void)argv;
     
     printf("=== SF-CMD Internal Status ===\n\n");
     

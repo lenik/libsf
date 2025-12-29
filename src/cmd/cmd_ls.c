@@ -6,6 +6,7 @@
 #include <time.h>
 #include <stdlib.h>
 #include <stdint.h>
+#include <getopt.h>
 
 // Options structure for listing
 typedef struct {
@@ -13,6 +14,9 @@ typedef struct {
     int recursive;
     int show_all;
     int test_mode;
+    int reverse;
+    int sort_time;
+    int one_per_line;
 } list_options;
 
 // Function to print file attributes in long format
@@ -224,51 +228,80 @@ static void list_file(const char* path, int long_format, int show_all, int test_
     print_file_info(filename, 0, long_format);
 }
 
-int cmd_ls(const char* args) {
+int cmd_ls(int argc, char** argv) {
     int long_format = 0;
     int recursive = 0;
     int show_all = 0;  // -a flag
     int test_mode = 0;  // --test flag
+    int reverse = 0;    // -r flag
+    int sort_time = 0;  // -t flag
+    int one_per_line = 0; // -1 flag
     char paths[16][MAX_PATH];
     int path_count = 0;
     
-    // Parse arguments
-    if (args) {
-        char args_copy[1024];
-        strncpy(args_copy, args, sizeof(args_copy) - 1);
-        args_copy[sizeof(args_copy) - 1] = '\0';
-        
-        char* token = strtok(args_copy, " \t");
-        while (token) {
-            if (strcmp(token, "--test") == 0) {
+    // Reset getopt
+    optind = 1;
+    opterr = 0;
+    
+    static struct option long_options[] = {
+        {"all", no_argument, 0, 'a'},
+        {"long", no_argument, 0, 'l'},
+        {"recursive", no_argument, 0, 'R'},
+        {"reverse", no_argument, 0, 'r'},
+        {"time", no_argument, 0, 't'},
+        {"test", no_argument, 0, 1000},
+        {"help", no_argument, 0, 'h'},
+        {0, 0, 0, 0}
+    };
+    
+    int opt;
+    while ((opt = getopt_long(argc, argv, "alRrt1h", long_options, NULL)) != -1) {
+        switch (opt) {
+            case 'a':
+                show_all = 1;
+                break;
+            case 'l':
+                long_format = 1;
+                break;
+            case 'R':
+                recursive = 1;
+                break;
+            case 'r':
+                reverse = 1;
+                break;
+            case 't':
+                sort_time = 1;
+                break;
+            case '1':
+                one_per_line = 1;
+                break;
+            case 1000:  // --test
                 test_mode = 1;
-            } else if (token[0] == '-' && token[1] != '\0') {
-                // Parse combined flags like -al, -alr, etc.
-                for (int i = 1; token[i] != '\0'; i++) {
-                    switch (token[i]) {
-                        case 'a':
-                            show_all = 1;
-                            break;
-                        case 'l':
-                            long_format = 1;
-                            break;
-                        case 'r':
-                            recursive = 1;
-                            break;
-                        default:
-                            // Unknown flag, ignore
-                            break;
-                    }
-                }
-            } else if (token[0] != '-') {
-                // Not an option, treat as path
-                if (path_count < 16) {
-                    strncpy(paths[path_count], token, sizeof(paths[path_count]) - 1);
-                    paths[path_count][sizeof(paths[path_count]) - 1] = '\0';
-                    path_count++;
-                }
-            }
-            token = strtok(NULL, " \t");
+                break;
+            case 'h':
+                printf("Usage: ls [OPTION]... [FILE]...\n");
+                printf("List directory contents.\n\n");
+                printf("Options:\n");
+                printf("  -a, --all          do not ignore entries starting with .\n");
+                printf("  -l, --long         use long listing format\n");
+                printf("  -R, --recursive    list subdirectories recursively\n");
+                printf("  -r, --reverse      reverse order while sorting\n");
+                printf("  -t                 sort by modification time\n");
+                printf("  -1                 list one file per line\n");
+                printf("  --test             test mode (debug file list buffer)\n");
+                printf("  -h, --help         display this help and exit\n");
+                return 0;
+            default:
+                break;
+        }
+    }
+    
+    // Collect remaining arguments as paths
+    for (int i = optind; i < argc; i++) {
+        if (path_count < 16) {
+            strncpy(paths[path_count], argv[i], sizeof(paths[path_count]) - 1);
+            paths[path_count][sizeof(paths[path_count]) - 1] = '\0';
+            path_count++;
         }
     }
     
@@ -299,7 +332,7 @@ int cmd_ls(const char* args) {
                 // Print directory name when listing multiple paths
                 printf("%s:\n", paths[i]);
             }
-            list_options opts = {.long_format = long_format, .recursive = recursive, .show_all = show_all, .test_mode = test_mode};
+            list_options opts = {.long_format = long_format, .recursive = recursive, .show_all = show_all, .test_mode = test_mode, .reverse = reverse, .sort_time = sort_time, .one_per_line = one_per_line};
             list_directory(full_path, &opts, 0);
             if (path_count > 1 && i < path_count - 1) {
                 printf("\n");
