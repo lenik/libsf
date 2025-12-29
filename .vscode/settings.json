@@ -24,5 +24,6 @@
         "stdio.h": "c",
         "functional": "c",
         "chrono": "c"
-    }
+    },
+    "mesonbuild.configureOnOpen": true
 }

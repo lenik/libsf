@@ -1,0 +1,37 @@
+.TH CD 1 "December 2025" "SF-CMD 1.0.0" "SF-CMD Commands"
+.SH NAME
+cd \- change directory
+.SH SYNOPSIS
+.B cd
+[\fIDIRECTORY\fR]
+.SH DESCRIPTION
+Change the current working directory to DIRECTORY. If no directory is specified, change to the root directory.
+.SH EXAMPLES
+Change to root directory:
+.PP
+.nf
+.RS
+cd
+.RE
+.fi
+.PP
+Change to a specific directory:
+.PP
+.nf
+.RS
+cd /documents
+.RE
+.fi
+.PP
+Change to parent directory:
+.PP
+.nf
+.RS
+cd ..
+.RE
+.fi
+.SH AUTHOR
+Written by Lenik <libsf@bodz.net>, 2025-2026, GPL.
+.SH SEE ALSO
+.BR ls (1),
+.BR pwd (1)

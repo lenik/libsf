@@ -1,0 +1,89 @@
+.TH SF-DU 1 "December 2025" "SF-SDK 1.0.0" "User Commands"
+.SH NAME
+sf-du \- Display disk usage on SF storage device
+.SH SYNOPSIS
+.B sf-du
+[\fIOPTION\fR]... [\fIPATH\fR]...
+.SH DESCRIPTION
+The
+.B sf-du
+command displays disk usage information for files and directories on an SF storage device. It provides functionality similar to the Unix
+.BR du (1)
+command but operates on SF storage devices.
+.PP
+By default, the command displays the disk usage of the current directory and all its subdirectories.
+.SH OPTIONS
+.TP
+.BR \-P " " \fIpassword\fR
+Specify the password to access the device. If not provided, the command will attempt to read the password from
+.IR $HOME/.sfpass .
+.TP
+.BR \-p " " \fIpartition\fR
+Specify the partition number to access. Default is 0.
+.TP
+.BR \-b " " \fIdrive\fR
+Specify the drive to use. By default, the first available drive is used.
+.TP
+.B \-h
+Display sizes in human readable format (e.g., 1K, 234M, 2G).
+.TP
+.B \-s
+Display only the total size for each argument.
+.TP
+.B \-a
+Display usage for all files, not just directories.
+.TP
+.B \-v
+Enable verbose output for debugging purposes.
+.TP
+.B \-q
+Enable quiet output, reducing the amount of information displayed.
+.TP
+.B \-\-help
+Display help message and exit.
+.SH EXAMPLES
+Display disk usage of current directory:
+.PP
+.nf
+.RS
+sf-du
+.RE
+.fi
+.PP
+Display human-readable disk usage:
+.PP
+.nf
+.RS
+sf-du -h
+.RE
+.fi
+.PP
+Display total size only:
+.PP
+.nf
+.RS
+sf-du -s /documents
+.RE
+.fi
+.PP
+Display usage for all files:
+.PP
+.nf
+.RS
+sf-du -a /documents
+.RE
+.fi
+.SH ENVIRONMENT
+.TP
+.I $HOME/.sfpass
+If this file exists and no password is specified with the \-P option, the command will attempt to read the password from the first line of this file.
+.SH NOTES
+The command requires an SF storage device to be connected to the system.
+.PP
+Disk usage calculations may take time for large directory trees.
+.SH AUTHOR
+Written by Lenik <libsf@bodz.net>, 2025-2026, GPL.
+.SH SEE ALSO
+.BR sf-cmd (1),
+.BR sf-ls (1),
+.BR du (1)

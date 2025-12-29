@@ -1,0 +1,48 @@
+.TH CP 1 "December 2025" "SF-CMD 1.0.0" "SF-CMD Commands"
+.SH NAME
+cp \- copy files or directories
+.SH SYNOPSIS
+.B cp
+[\fIOPTION\fR]... \fISOURCE\fR \fIDEST\fR
+.br
+.B cp
+[\fIOPTION\fR]... \fISOURCE\fR... \fIDIRECTORY\fR
+.SH DESCRIPTION
+Copy SOURCE to DEST, or multiple SOURCE(s) to DIRECTORY.
+.SH OPTIONS
+.TP
+.B \-r, \-R
+Copy directories recursively.
+.TP
+.B \-f
+Force copy, overwrite destination files.
+.TP
+.B \-i
+Prompt before overwrite.
+.TP
+.B \-v
+Verbose mode, explain what is being done.
+.TP
+.B \-h
+Display help message and exit.
+.SH EXAMPLES
+Copy a file:
+.PP
+.nf
+.RS
+cp source.txt dest.txt
+.RE
+.fi
+.PP
+Copy a directory recursively:
+.PP
+.nf
+.RS
+cp -r sourcedir destdir
+.RE
+.fi
+.SH AUTHOR
+Written by Lenik <libsf@bodz.net>, 2025-2026, GPL.
+.SH SEE ALSO
+.BR mv (1),
+.BR rm (1)

@@ -1,12 +1,12 @@
-Source: sf-sdk
+Source: libsf
 Section: utils
 Priority: optional
-Maintainer: Lenik <sfsdk@bodz.net>
+Maintainer: Lenik <libsf@bodz.net>
 Build-Depends: debhelper (>= 13), gcc, make, valac, libgtk-3-dev, libfuse3-dev, libmagic-dev
 Standards-Version: 4.6.0
-Homepage: https://github.com/yourusername/sf-sdk
+Homepage: https://github.com/yourusername/libsf
 
-Package: sf-sdk
+Package: libsf
 Architecture: any
 Depends: ${shlibs:Depends}, ${misc:Depends}, libfuse3-3, libmagic1
 Description: SF Storage Device SDK
@@ -20,9 +20,9 @@ Description: SF Storage Device SDK
   - FUSE filesystem driver for mounting devices
   - Various command-line utilities (ls, tree, du, push, pull, etc.)
 
-Package: sf-sdk-dev
+Package: libsf-dev
 Architecture: any
-Depends: sf-sdk (= ${binary:Version}), ${misc:Depends}
+Depends: libsf (= ${binary:Version}), ${misc:Depends}
 Description: Development files for SF Storage Device SDK
  Headers and libraries for developing applications using the SF SDK.
 

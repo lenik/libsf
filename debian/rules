@@ -11,21 +11,21 @@ override_dh_auto_build:
 
 override_dh_auto_install:
 	# Install binaries
-	mkdir -p debian/sf-sdk/usr/bin
-	cp bin/sf-* debian/sf-sdk/usr/bin/
-	cp app/gui/sf-gui debian/sf-sdk/usr/bin/
-	cp app/burner/sf-burner debian/sf-sdk/usr/bin/
-	cp app/fuse/sf-fs debian/sf-sdk/usr/bin/
+	mkdir -p debian/libsf/usr/bin
+	cp bin/sf-* debian/libsf/usr/bin/
+	cp app/gui/sf-gui debian/libsf/usr/bin/
+	cp app/burner/sf-burner debian/libsf/usr/bin/
+	cp app/fuse/sf-fs debian/libsf/usr/bin/
 	
 	# Install headers
-	mkdir -p debian/sf-sdk-dev/usr/include/sf-sdk
-	cp include/*.h debian/sf-sdk-dev/usr/include/sf-sdk/
+	mkdir -p debian/libsf-dev/usr/include/sf
+	cp include/*.h debian/libsf-dev/usr/include/sf/
 	
 	# Install documentation
-	mkdir -p debian/sf-sdk/usr/share/doc/sf-sdk
-	cp README.md debian/sf-sdk/usr/share/doc/sf-sdk/
-	cp sfx-status.md debian/sf-sdk/usr/share/doc/sf-sdk/
-	cp src/*.md debian/sf-sdk/usr/share/doc/sf-sdk/ 2>/dev/null || true
+	mkdir -p debian/libsf/usr/share/doc/libsf
+	cp README.md debian/libsf/usr/share/doc/libsf/
+	cp sfx-status.md debian/libsf/usr/share/doc/libsf/
+	cp src/*.md debian/libsf/usr/share/doc/libsf/ 2>/dev/null || true
 
 override_dh_auto_clean:
 	$(MAKE) -C src clean

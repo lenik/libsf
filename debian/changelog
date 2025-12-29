@@ -1,4 +1,4 @@
-sf-sdk (1.0.0) unstable; urgency=medium
+libsf (1.0.0) unstable; urgency=medium
 
   * Initial release
   * Command-line tools (sf-cmd, sf-ls, sf-tree, sf-du, etc.)

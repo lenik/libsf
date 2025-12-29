@@ -291,6 +291,8 @@ extern const CommandDescriptor cmd_cp_desc;
 extern const CommandDescriptor cmd_file_desc;
 extern const CommandDescriptor cmd_wc_desc;
 extern const CommandDescriptor cmd_perf_desc;
+extern const CommandDescriptor cmd_stat_desc;
+extern const CommandDescriptor cmd_man_desc;
 
 // Alias functions (from cmd_alias.c)
 extern const char* alias_get(const char* name);
@@ -327,6 +329,8 @@ void install_all_commands(void) {
     register_command(&cmd_file_desc);
     register_command(&cmd_wc_desc);
     register_command(&cmd_perf_desc);
+    register_command(&cmd_stat_desc);
+    register_command(&cmd_man_desc);
 }
 
 // ============================================================================

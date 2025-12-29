@@ -1,0 +1,76 @@
+.TH SF-BURN 1 "December 2025" "SF-SDK 1.0.0" "User Commands"
+.SH NAME
+sf-burn \- Burn ISO images to SF storage device
+.SH SYNOPSIS
+.B sf-burn
+[\fIOPTION\fR]... \fIISO_FILE\fR
+.SH DESCRIPTION
+The
+.B sf-burn
+command burns ISO image files to an SF storage device, creating bootable or data partitions. It provides functionality similar to traditional CD/DVD burning software but operates with SF storage devices.
+.PP
+The command can write ISO images to specific partitions on the SF storage device, allowing for multiple bootable images or data archives on a single device.
+.SH OPTIONS
+.TP
+.BR \-P " " \fIpassword\fR
+Specify the password to access the device. If not provided, the command will attempt to read the password from
+.IR $HOME/.sfpass .
+.TP
+.BR \-p " " \fIpartition\fR
+Specify the partition number to burn to. Default is 0.
+.TP
+.BR \-b " " \fIdrive\fR
+Specify the drive to use. By default, the first available drive is used.
+.TP
+.B \-f
+Force burning without confirmation prompts.
+.TP
+.B \-v
+Enable verbose output for debugging purposes.
+.TP
+.B \-q
+Enable quiet output, reducing the amount of information displayed.
+.TP
+.B \-h
+Display help message and exit.
+.SH EXAMPLES
+Burn an ISO file to the default partition:
+.PP
+.nf
+.RS
+sf-burn ubuntu-20.04.iso
+.RE
+.fi
+.PP
+Force burn to a specific partition:
+.PP
+.nf
+.RS
+sf-burn -f -p 1 bootable.iso
+.RE
+.fi
+.PP
+Burn with specific drive and password:
+.PP
+.nf
+.RS
+sf-burn -b /dev/sdb1 -P mypassword image.iso
+.RE
+.fi
+.SH ENVIRONMENT
+.TP
+.I $HOME/.sfpass
+If this file exists and no password is specified with the \-P option, the command will attempt to read the password from the first line of this file.
+.SH NOTES
+.B WARNING:
+This command will overwrite all data on the specified partition. Use with extreme caution.
+.PP
+The command requires an SF storage device to be connected to the system.
+.PP
+Burning large ISO files may take considerable time depending on the device speed and image size.
+.SH AUTHOR
+Written by Lenik <libsf@bodz.net>, 2025-2026, GPL.
+.SH SEE ALSO
+.BR sf-cmd (1),
+.BR sf-format (1),
+.BR dd (1)

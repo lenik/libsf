@@ -6,7 +6,7 @@ This document provides a comprehensive overview of the SF Storage Device SDK pro
 
 The SF Storage Device SDK is a comprehensive toolkit for interacting with SF (seczure) storage devices on Linux. It provides command-line tools, GUI applications, a FUSE filesystem driver, and core libraries for device management.
 
-**Author**: Lenik <sfsdk@bodz.net>  
+**Author**: Lenik <libsf@bodz.net>  
 **License**: GPL (GNU General Public License)  
 **Year**: 2025
 
@@ -272,7 +272,7 @@ string_list_free(list);
 
 ## License
 
-Copyright (C) 2025 Lenik <sfsdk@bodz.net>
+Copyright (C) 2025 Lenik <libsf@bodz.net>
 
 This program is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by

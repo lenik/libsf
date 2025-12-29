@@ -208,7 +208,7 @@ make -C test test_args
 
 ## License
 
-Copyright (C) 2025 Lenik <sfsdk@bodz.net>
+Copyright (C) 2025 Lenik <libsf@bodz.net>
 
 This program is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
@@ -225,7 +225,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 ## Author
 
-Lenik <sfsdk@bodz.net> - 2025
+Lenik <libsf@bodz.net> - 2025
 
 ## Contributing
 
@@ -234,5 +234,5 @@ style and includes appropriate documentation.
 
 ## Support
 
-For issues and questions, please contact: sfsdk@bodz.net
+For issues and questions, please contact: libsf@bodz.net
 
