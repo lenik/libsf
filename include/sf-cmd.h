@@ -6,6 +6,7 @@
 #include <string.h>
 #include "sf-base.h"
 #include "logging.h"
+#include "prefix_map.h"
 
 #define BUFFER_SIZE 4096
 #define OUTPUT_BUFFER_SIZE 65536
@@ -54,23 +55,29 @@ typedef struct {
     int (*execute)(const char* args);  // Command execution function
 } CommandDescriptor;
 
-// Prefix map functions
-void prefix_map_add(const char* key, const CommandDescriptor* cmd);
-const CommandDescriptor* prefix_map_get(const char* key);
-const CommandDescriptor* prefix_map_find_prefix(const char* prefix);
-void prefix_map_clear(void);
-void prefix_map_add_command(const CommandDescriptor* cmd);
-
 // Command registry functions
 void register_command(const CommandDescriptor* cmd);
 const CommandDescriptor* find_command(const char* name);
 void enumerate_commands(void (*callback)(const CommandDescriptor* cmd, void* user_data), void* user_data);
+
+// Signal handling
+int check_sigint(void);  // Check if SIGINT (Ctrl-C) was received
 
 // Utility functions
 int write_output_to_file(const char* filename, const char* output, int append);
 void show_command_help(const char* cmd);
 void show_help(const char* prog_name);
 int read_line_with_completion(char* line, size_t size);
+
+// Completion/rlwrap functions (from cmd/completion.c)
+void completion_init(void);
+void completion_set_rledit(int value);
+void completion_set_rlwrap(int value);
+int completion_get_rlwrapped(void);
+int completion_get_rledit(void);
+int completion_get_rlwrap(void);
+void completion_auto_rlwrap(int argc, char *argv[], int is_interactive);
+int completion_read_line(char* line, size_t size);
 
 #endif // SF_CMD_H
 

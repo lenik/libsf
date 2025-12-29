@@ -2,7 +2,7 @@
 include ../Makefile.inc
 
 # Test targets
-TARGETS = test_sf_base
+TARGETS = test_sf_base test_filelist
 
 # Default target
 all: $(TARGETS)
@@ -14,7 +14,10 @@ debug:
 	@echo PROJECT_ROOT = $(PROJECT_ROOT)
 
 # Test executables
-test_sf_base: test_sf_base.c $(COMMON_SRCS)
+test_sf_base: test_sf_base.c $(COMMON_SRCS) $(srcdir)/util/string_list.c
+	$(CC) $(CFLAGS) -o $@ $^ $(LIBS)
+
+test_filelist: test_filelist.c $(COMMON_SRCS) $(srcdir)/util/string_list.c
 	$(CC) $(CFLAGS) -o $@ $^ $(LIBS)
 
 # Clean target

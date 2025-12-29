@@ -41,7 +41,7 @@ static void set_alias(const char* name, const char* value) {
     // Create new alias
     entry = malloc(sizeof(AliasEntry));
     if (!entry) {
-        fprintf(stderr, "alias: failed to allocate memory\n");
+        logerror_fmt("alias: failed to allocate memory");
         return;
     }
     
@@ -100,7 +100,7 @@ int cmd_alias(const char* args) {
     
     char* equals = strchr(args_copy, '=');
     if (!equals) {
-        fprintf(stderr, "alias: invalid syntax. Use: alias NAME=value\n");
+        logerror_fmt("alias: invalid syntax. Use: alias NAME=value");
         return -1;
     }
     
@@ -125,7 +125,7 @@ int cmd_alias(const char* args) {
     }
     
     if (name_len == 0) {
-        fprintf(stderr, "alias: alias name cannot be empty\n");
+        logerror_fmt("alias: alias name cannot be empty");
         return -1;
     }
     
@@ -142,7 +142,7 @@ int cmd_alias(const char* args) {
 
 int cmd_unalias(const char* args) {
     if (!args || strlen(args) == 0) {
-        fprintf(stderr, "unalias: usage: unalias NAME\n");
+        logerror_fmt("unalias: usage: unalias NAME");
         return -1;
     }
     
@@ -160,13 +160,13 @@ int cmd_unalias(const char* args) {
     }
     
     if (len == 0) {
-        fprintf(stderr, "unalias: alias name cannot be empty\n");
+        logerror_fmt("unalias: alias name cannot be empty");
         return -1;
     }
     
     // Check if alias exists
     if (!alias_get(p)) {
-        fprintf(stderr, "unalias: alias '%s' not found\n", p);
+        logerror_fmt("unalias: alias '%s' not found", p);
         return -1;
     }
     

@@ -1,4 +1,5 @@
 #include "sf-cmd.h"
+#include "sf-base.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -12,8 +13,8 @@ int cmd_cat(const char* args) {
     build_full_path(full_path, sizeof(full_path), args);
     
     int fd = sfx_openReadOnly(full_path);
-    if (fd < 0) {
-        fprintf(stderr, "Failed to open file: %s (error code: %d, %s)\n", 
+    if (!sfx_is_valid_fd(fd)) {
+        logerror_fmt("Failed to open file: %s (error code: %d, %s)", 
             args, fd, getErrorName(fd));
         return -1;
     }
@@ -21,7 +22,11 @@ int cmd_cat(const char* args) {
     uint8_t buffer[BUFFER_SIZE];
     uint32_t bytes_read;
     
-    while ((bytes_read = SFRead(fd, buffer, sizeof(buffer))) > 0) {
+    while ((bytes_read = sfx_read(fd, buffer, sizeof(buffer))) > 0) {
+        if (check_sigint()) {
+            SFClose(fd);
+            return -1;  // Interrupted
+        }
         fwrite(buffer, 1, bytes_read, stdout);
     }
     

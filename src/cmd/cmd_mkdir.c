@@ -10,13 +10,14 @@ int cmd_mkdir(const char* args) {
     
     char full_path[MAX_PATH];
     build_full_path(full_path, sizeof(full_path), args);
-    logmesg_fmt("Creating directory: %s\n", full_path);
+    loglog_fmt("Creating directory: %s", full_path);
     int result = sfx_newDir(full_path);
     if (result != 0) {
-        fprintf(stderr, "Failed to create directory: %s (error code: %d, %s)\n", 
+        logerror_fmt("Failed to create directory: %s (error code: %d, %s)", 
             args, result, getErrorName(result));
         return -1;
     }
+    loginfo_fmt("Created directory: %s", args);
     printf("Created directory: %s\n", args);
     return 0;
 }

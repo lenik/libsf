@@ -7,6 +7,7 @@
 
 #include "sf-base.h"
 #include "logging.h"
+#include "string_list.h"
 
 #define BUFFER_SIZE 4096
 #define MAX_DEPTH 100
@@ -112,57 +113,50 @@ static int tree_directory(const char* path, const char* prefix, int depth, int i
         return 0;
     }
     
-    int error = 0, count = 0;
-    char *file_list = sfx_getFileList(path, &count, &error);
+    int error = 0;
+    string_list* list = sfx_readDir(path, &error);
     
-    if (file_list == NULL) {
+    if (list == NULL) {
         fprintf(stderr, "Failed to get file list for %s (error code: %d, %s)\n", 
                 path, error, getErrorName(error));
         return -1;
     }
     
     // Parse the file list
-    char* current_pos = file_list;
-    char** entries = malloc(sizeof(char*) * count);
-    int* is_dir = malloc(sizeof(int) * count);
+    char** entries = malloc(sizeof(char*) * list->count);
+    int* is_dir = malloc(sizeof(int) * list->count);
     int entry_count = 0;
     
     if (!entries || !is_dir) {
         fprintf(stderr, "Memory allocation failed\n");
         if (entries) free(entries);
         if (is_dir) free(is_dir);
-        free(file_list);
+        string_list_free(list);
         return -1;
     }
     
     // Process each item in the list
-    while (current_pos && *current_pos && entry_count < 1000) {
-        char* name_start = NULL;
-        int name_len = 0;
+    for (size_t i = 0; i < list->count && entry_count < 1000; i++) {
+        const char* item = list->items[i];
+        if (!item) continue;
+        
+        const char* name_start = NULL;
         int dir_flag = 0;
         
         // Parse the item
-        if (strncmp(current_pos, DIR_PREFIX, DIR_PREFIX_LEN) == 0) {
+        if (strncmp(item, DIR_PREFIX, DIR_PREFIX_LEN) == 0) {
             // Directory - skip the header and the separator
-            name_start = current_pos + DIR_PREFIX_LEN;
+            name_start = item + DIR_PREFIX_LEN;
             dir_flag = 1;
-        } else if (strncmp(current_pos, FILE_PREFIX, FILE_PREFIX_LEN) == 0) {
+        } else if (strncmp(item, FILE_PREFIX, FILE_PREFIX_LEN) == 0) {
             // File - skip the header and the separator
-            name_start = current_pos + FILE_PREFIX_LEN;
+            name_start = item + FILE_PREFIX_LEN;
+        } else {
+            continue;
         }
         
         if (name_start) {
-            // Find the end of the name (either <item> or end of string)
-            char* item_end = strstr(name_start, ITEM_SEPARATOR);
-            if (item_end) {
-                name_len = item_end - name_start;
-                // Move to next item
-                current_pos = item_end + ITEM_SEPARATOR_LEN;
-            } else {
-                name_len = strlen(name_start);
-                // End of list
-                current_pos = NULL;
-            }
+            size_t name_len = strlen(name_start);
             
             // Check for hidden files if not showing all
             if (show_hidden || (name_len > 0 && name_start[0] != '.')) {
@@ -173,14 +167,6 @@ static int tree_directory(const char* path, const char* prefix, int depth, int i
                     is_dir[entry_count] = dir_flag;
                     entry_count++;
                 }
-            }
-        } else {
-            // Skip to next item separator or end
-            char* item_end = strstr(current_pos, ITEM_SEPARATOR);
-            if (item_end) {
-                current_pos = item_end + ITEM_SEPARATOR_LEN;
-            } else {
-                break;
             }
         }
     }
@@ -222,7 +208,7 @@ static int tree_directory(const char* path, const char* prefix, int depth, int i
     
     free(entries);
     free(is_dir);
-    free(file_list);
+    string_list_free(list);
     
     return 0;
 }

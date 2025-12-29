@@ -41,7 +41,7 @@ sf-burner: sf-burner.c sf-burner-callback.c
             -o $@ \
             sf-burner.c \
             sf-burner-callback.c \
-            $(COMMON_SRCS) \
+            $(COMMON_SRCS) $(srcdir)/util/string_list.c \
             $(LIBS) \
             $(shell pkg-config --libs gtk+-3.0 glib-2.0)
 

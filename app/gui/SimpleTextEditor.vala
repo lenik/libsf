@@ -33,8 +33,11 @@ public class SimpleTextEditor : Gtk.Dialog {
         
         // Add to dialog content area
         var content_area = this.get_content_area();
-        content_area.pack_start(scrolled, true, true, 0);
-        content_area.set_border_width(5);
+        var box = content_area as Gtk.Box;
+        if (box != null) {
+            box.pack_start(scrolled, true, true, 0);
+            box.set_border_width(5);
+        }
         
         this.response.connect(on_response);
     }

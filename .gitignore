@@ -1,20 +1,10 @@
+*.o
+*.iso
+
 /lib
 /testdrive
 /mount
 
 demo
-sf-cmd
-sf-pull
-sf-push
-sf-ls
-sf-rsync
-sf-tree
-sf-burn
-sf-format
-sf-fs
-
 fsshelldemo
-
-*.o
-*.iso
 

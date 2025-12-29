@@ -41,7 +41,7 @@ srcdir = $(shell for d in $(PROJECT_ROOT)/src $(PROJECT_ROOT)/../src $(PROJECT_R
 
 # Compiler settings
 CC = gcc
-CFLAGS = -Wall -g -L$(libdir) -D_FILE_OFFSET_BITS=64 -I$(includedir)
+CFLAGS = -Wall -g -L$(libdir) -D_FILE_OFFSET_BITS=64 -I$(includedir) -Wno-format-truncation
 
 # Common libraries for all targets
 LIBS = -lfsshellc -ldl -lpthread

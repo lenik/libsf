@@ -11,7 +11,7 @@ int cmd_df(const char* args) {
     int drive_count = SFDiskGetDrives(drives, sizeof(drives));
     
     if (drive_count <= 0) {
-        fprintf(stderr, "No drives available\n");
+        logerror_fmt("No drives available");
         return -1;
     }
     
@@ -43,6 +43,20 @@ int cmd_df(const char* args) {
     
     // Iterate through drives
     for (int i = 0; i < drive_count && drives[i] != '\0'; i++) {
+        if (check_sigint()) {
+            // Restore original drive state before exiting
+            SFDiskClose();
+            if (was_drive_open && saved_drive[0] != '\0') {
+                sfx_setDrive(saved_drive);
+                if (saved_password[0] != '\0') {
+                    sfx_setPassword(saved_password);
+                }
+                const char* restore_pwd = saved_password[0] != '\0' ? saved_password : "123456";
+                SFDiskOpen(saved_drive, restore_pwd);
+            }
+            return -1;  // Interrupted
+        }
+        
         char drive[4] = {drives[i], ':', '\0', '\0'};
         
         // Close any previously opened drive before opening a new one
@@ -72,40 +86,89 @@ int cmd_df(const char* args) {
             continue;
         }
         
-        // Collect non-CDROM partitions (m_Type: 0=Invalid, 1=CDROM, 2=Public, 3=Secure, 4=Hidden)
-        int non_cdrom_partitions[16];
-        int non_cdrom_count = 0;
+        // Collect all partitions including CDROM (m_Type: 0=Invalid, 1=CDROM, 2=Public, 3=Secure, 4=Hidden)
+        struct {
+            int index;
+            int type;
+            int is_cdrom;
+        } all_partitions[16];
+        int partition_count = 0;
         int list_size = sizeof(lun_list.m_List) / sizeof(lun_list.m_List[0]);
         
-        for (int j = 0; j < list_size && non_cdrom_count < 16; j++) {
-            // Skip invalid (type 0) and CDROM (type 1) partitions
-            if (lun_list.m_List[j].m_Type != 0 && 
-                lun_list.m_List[j].m_Type != 1 && 
-                lun_list.m_List[j].m_Size != 0) {
-                // Store the actual LUN index, but we'll display sequential partition numbers
-                non_cdrom_partitions[non_cdrom_count++] = j;
+        // First pass: collect CDROM partitions
+        for (int j = 0; j < list_size && partition_count < 16; j++) {
+            if (lun_list.m_List[j].m_Type == 1 && lun_list.m_List[j].m_Size != 0) {
+                all_partitions[partition_count].index = j;
+                all_partitions[partition_count].type = lun_list.m_List[j].m_Type;
+                all_partitions[partition_count].is_cdrom = 1;
+                partition_count++;
             }
         }
         
-        if (non_cdrom_count > 0) {
-            // List each non-CDROM partition with sequential partition numbers
-            for (int j = 0; j < non_cdrom_count; j++) {
-                int actual_lun = non_cdrom_partitions[j];
-                int display_part = j;  // Sequential partition number (0, 1, 2, ...)
+        // Second pass: collect non-CDROM partitions
+        for (int j = 0; j < list_size && partition_count < 16; j++) {
+            if (lun_list.m_List[j].m_Type != 0 && 
+                lun_list.m_List[j].m_Type != 1 && 
+                lun_list.m_List[j].m_Size != 0) {
+                all_partitions[partition_count].index = j;
+                all_partitions[partition_count].type = lun_list.m_List[j].m_Type;
+                all_partitions[partition_count].is_cdrom = 0;
+                partition_count++;
+            }
+        }
+        
+        if (partition_count > 0) {
+            // List all partitions
+            int non_cdrom_seq = 0;  // Sequential partition number for non-CDROM partitions
+            for (int j = 0; j < partition_count; j++) {
+                if (check_sigint()) {
+                    SFDiskClose();
+                    // Restore original drive state
+                    if (was_drive_open && saved_drive[0] != '\0') {
+                        sfx_setDrive(saved_drive);
+                        if (saved_password[0] != '\0') {
+                            sfx_setPassword(saved_password);
+                        }
+                        const char* restore_pwd = saved_password[0] != '\0' ? saved_password : "123456";
+                        SFDiskOpen(saved_drive, restore_pwd);
+                    }
+                    return -1;  // Interrupted
+                }
+                
+                int actual_lun = all_partitions[j].index;
                 int64_t total = 0, free = 0;
                 char root_path[16];
-                // Use actual LUN index for querying, but display sequential number
-                snprintf(root_path, sizeof(root_path), "%d:/", j);
-                int err = SFGetCapacity(root_path, &total, &free);
-                if (err == 0) {
-                    int64_t used = total - free;
-                    int use_percent = total > 0 ? (int)((used * 100) / total) : 0;
-                    printf("%-10s %-8d %-15lld %-15lld %-15lld %d%%\n",
-                           drive, display_part,
-                           (long long)(total / (1024 * 1024)),
-                           (long long)(used / (1024 * 1024)),
-                           (long long)(free / (1024 * 1024)),
-                           use_percent);
+                
+                if (all_partitions[j].is_cdrom) {
+                    // CDROM: use the LUN index directly, but show "CDROM" instead of partition number
+                    // CDROM partitions use their LUN index as the path
+                    snprintf(root_path, sizeof(root_path), "%d:/", actual_lun);
+                    int err = SFGetCapacity(root_path, &total, &free);
+                    if (err == 0) {
+                        int64_t used = total - free;
+                        int use_percent = total > 0 ? (int)((used * 100) / total) : 0;
+                        printf("%-10s %-8s %-15lld %-15lld %-15lld %d%%\n",
+                               drive, "CDROM",
+                               (long long)(total / (1024 * 1024)),
+                               (long long)(used / (1024 * 1024)),
+                               (long long)(free / (1024 * 1024)),
+                               use_percent);
+                    }
+                } else {
+                    // Non-CDROM: use sequential partition number
+                    snprintf(root_path, sizeof(root_path), "%d:/", non_cdrom_seq);
+                    int err = SFGetCapacity(root_path, &total, &free);
+                    if (err == 0) {
+                        int64_t used = total - free;
+                        int use_percent = total > 0 ? (int)((used * 100) / total) : 0;
+                        printf("%-10s %-8d %-15lld %-15lld %-15lld %d%%\n",
+                               drive, non_cdrom_seq,
+                               (long long)(total / (1024 * 1024)),
+                               (long long)(used / (1024 * 1024)),
+                               (long long)(free / (1024 * 1024)),
+                               use_percent);
+                    }
+                    non_cdrom_seq++;
                 }
             }
         }

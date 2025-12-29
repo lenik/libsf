@@ -1,9 +1,19 @@
 #include "sf-cmd.h"
 #include "sf-api.h"
+#include "string_list.h"
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
 #include <stdlib.h>
+#include <stdint.h>
+
+// Options structure for listing
+typedef struct {
+    int long_format;
+    int recursive;
+    int show_all;
+    int test_mode;
+} list_options;
 
 // Function to print file attributes in long format
 static void print_file_info(const char* filename, int is_dir, int long_format) {
@@ -46,113 +56,160 @@ static void print_file_info(const char* filename, int is_dir, int long_format) {
     }
 }
 
+// Function to dump buffer in hex
+static void dump_buffer_hex(const char* buffer, size_t size) {
+    printf("Buffer dump (size: %lu):\n", (unsigned long)size);
+    for (size_t i = 0; i < size; i += 16) {
+        printf("%08lx: ", (unsigned long)i);
+        // Print hex bytes
+        for (size_t j = 0; j < 16 && (i + j) < size; j++) {
+            printf("%02x ", (unsigned char)buffer[i + j]);
+        }
+        // Pad if needed
+        for (size_t j = (i + 16 < size ? 16 : size - i); j < 16; j++) {
+            printf("   ");
+        }
+        printf(" |");
+        // Print ASCII representation
+        for (size_t j = 0; j < 16 && (i + j) < size; j++) {
+            char c = buffer[i + j];
+            printf("%c", (c >= 32 && c < 127) ? c : '.');
+        }
+        printf("|\n");
+    }
+}
+
 // Function to list directory contents
-static void list_directory(const char* path, int long_format, int recursive, int show_all, int depth) {
+static void list_directory(const char* path, const list_options* opts, int depth) {
+    // In test mode: test the raw buffer from sfx_getFileList
+    if (opts->test_mode) {
+        (void)path;  // Suppress unused variable warning
+        char buf[4096];
+        
+        // Fill buffer with random bytes first
+        srand((unsigned int)time(NULL));
+        for (size_t i = 0; i < sizeof(buf) - 1; i++) {
+            buf[i] = (char)(rand() % 256);
+        }
+        buf[sizeof(buf) - 1] = '\0';
+        
+        // Make a copy
+        char* buffer_copy = malloc(sizeof(buf));
+        if (buffer_copy) {
+            memcpy(buffer_copy, buf, sizeof(buf));
+            
+            // Now get the actual file list (this will overwrite our random bytes)
+            int32_t cc = sfx_getFileList(path, buf, sizeof(buf));
+            
+            if (cc > 0 && cc < (int)sizeof(buf)) {
+                if (memcmp(buf, buffer_copy, sizeof(buf)) != 0) {
+                    printf("\n[TEST MODE] Buffer was modified! Original vs Current:\n");
+                    printf("Original buffer:\n");
+                    dump_buffer_hex(buffer_copy, sizeof(buf));
+                    printf("\nCurrent buffer:\n");
+                    dump_buffer_hex(buf, sizeof(buf));
+                } else {
+                    printf("\n[TEST MODE] Buffer unchanged.\n");
+                }
+            }
+            free(buffer_copy);
+        }
+    }
+    
     // Get the file list
-    int count = 0, error = 0;
-    char *file_list = sfx_getFileList(path, &count, &error);
-    if (file_list == NULL) {
-        fprintf(stderr, "Failed to get file list (error code: %d, %s)\n", 
+    int error = 0;
+    string_list *list = sfx_readDir(path, &error);
+    
+    // Error code 600 means directory is empty, not an error
+    if (error == 600) {
+        // Empty directory, just return
+        if (list) string_list_free(list);
+        return;
+    }
+    
+    if (list == NULL || error != 0) {
+        logerror_fmt("Failed to get file list (error code: %d, %s)", 
             error, getErrorName(error));
         return;
     }
     
-    char* current_pos = file_list;
-    
     // Process each item in the list
-    while (current_pos && *current_pos) {
-        int item_is_dir = 0;
-        char* name_start = NULL;
-        int name_len = 0;
-        
-        // Parse the item
-        if (strncmp(current_pos, DIR_PREFIX, DIR_PREFIX_LEN) == 0) {
-            // Directory
-            item_is_dir = 1;
-            name_start = current_pos + DIR_PREFIX_LEN;
-        } else if (strncmp(current_pos, FILE_PREFIX, FILE_PREFIX_LEN) == 0) {
-            // File
-            item_is_dir = 0;
-            name_start = current_pos + FILE_PREFIX_LEN;
+    for (size_t i = 0; i < list->count; i++) {
+        if (check_sigint()) {
+            string_list_free(list);
+            return;
         }
         
-        if (name_start) {
-            char name[256];
-            char* item_end = strstr(name_start, ITEM_SEPARATOR);
-            if (item_end) {
-                name_len = item_end - name_start;
-                strncpy(name, name_start, name_len);
-                name[name_len] = '\0';
-                
-                // Move to next item
-                current_pos = item_end + ITEM_SEPARATOR_LEN;
-            } else {
-                name_len = strlen(name_start);
-                strncpy(name, name_start, name_len);
-                name[name_len] = '\0';
-                
-                // Move to next item
-                current_pos = NULL;
-            }
-            
-            // Print indentation for recursive listing
-            if (recursive && depth > 0) {
-                for (int i = 0; i < depth; i++) {
-                    printf("  ");
-                }
-            }
-            
-            // Print the file info
-            print_file_info(name, item_is_dir, long_format);
-            
-            // Recursively list subdirectories if -r is specified
-            if (recursive && item_is_dir) {
-                char subpath[MAX_PATH];
-                // Build path relative to current listing path
-                if (strcmp(path, "/") == 0) {
-                    snprintf(subpath, sizeof(subpath), "/%s", name);
-                } else {
-                    // Remove trailing / from path if present
-                    size_t path_len = strlen(path);
-                    if (path[path_len - 1] == '/') {
-                        snprintf(subpath, sizeof(subpath), "%.*s%s", (int)(path_len - 1), path, name);
-                    } else {
-                        snprintf(subpath, sizeof(subpath), "%s/%s", path, name);
-                    }
-                }
-                // Ensure subpath ends with /
-                if (subpath[strlen(subpath) - 1] != '/') {
-                    strncat(subpath, "/", sizeof(subpath) - strlen(subpath) - 1);
-                }
-                list_directory(subpath, long_format, recursive, show_all, depth + 1);
-            }
+        const char* item = list->items[i];
+        if (!item) continue;
+        
+        int item_is_dir = 0;
+        const char* name = NULL;
+        
+        // Parse the item
+        if (strncmp(item, DIR_PREFIX, DIR_PREFIX_LEN) == 0) {
+            // Directory
+            item_is_dir = 1;
+            name = item + DIR_PREFIX_LEN;
+        } else if (strncmp(item, FILE_PREFIX, FILE_PREFIX_LEN) == 0) {
+            // File
+            item_is_dir = 0;
+            name = item + FILE_PREFIX_LEN;
         } else {
             // Skip unknown format
-            char* item_end = strstr(current_pos, ITEM_SEPARATOR);
-            if (item_end) {
-                current_pos = item_end + ITEM_SEPARATOR_LEN;
-            } else {
-                break;
+            continue;
+        }
+        
+        // Print indentation for recursive listing
+        if (opts->recursive && depth > 0) {
+            for (int j = 0; j < depth; j++) {
+                printf("  ");
             }
+        }
+        
+        // Print the file info
+        print_file_info(name, item_is_dir, opts->long_format);
+        
+        // Recursively list subdirectories if -r is specified
+        if (opts->recursive && item_is_dir) {
+            char subpath[MAX_PATH];
+            // Build path relative to current listing path
+            if (strcmp(path, "/") == 0) {
+                snprintf(subpath, sizeof(subpath), "/%s", name);
+            } else {
+                // Remove trailing / from path if present
+                size_t path_len = strlen(path);
+                if (path[path_len - 1] == '/') {
+                    snprintf(subpath, sizeof(subpath), "%.*s%s", (int)(path_len - 1), path, name);
+                } else {
+                    snprintf(subpath, sizeof(subpath), "%s/%s", path, name);
+                }
+            }
+            // Ensure subpath ends with /
+            if (subpath[strlen(subpath) - 1] != '/') {
+                strncat(subpath, "/", sizeof(subpath) - strlen(subpath) - 1);
+            }
+            list_directory(subpath, opts, depth + 1);
         }
     }
     
-    free(file_list);
+    string_list_free(list);
 }
 
 // Function to list a single file
-static void list_file(const char* path, int long_format, int show_all) {
+static void list_file(const char* path, int long_format, int show_all, int test_mode) {
     (void)show_all;  // Not used for single files
     uint32_t attr = sfx_getAttrEx(path);
     if (attr == FILE_ATTR_INVALID) {
-        fprintf(stderr, "ls: cannot access '%s': No such file or directory\n", path);
+        logerror_fmt("ls: cannot access '%s': No such file or directory", path);
         return;
     }
     
     int is_dir = (attr & FILE_ATTR_DIR) == FILE_ATTR_DIR;
     if (is_dir) {
         // Shouldn't happen, but handle it
-        list_directory(path, long_format, 0, show_all, 0);
+        list_options opts = {.long_format = long_format, .recursive = 0, .show_all = show_all, .test_mode = test_mode};
+        list_directory(path, &opts, 0);
         return;
     }
     
@@ -171,6 +228,7 @@ int cmd_ls(const char* args) {
     int long_format = 0;
     int recursive = 0;
     int show_all = 0;  // -a flag
+    int test_mode = 0;  // --test flag
     char paths[16][MAX_PATH];
     int path_count = 0;
     
@@ -182,7 +240,9 @@ int cmd_ls(const char* args) {
         
         char* token = strtok(args_copy, " \t");
         while (token) {
-            if (token[0] == '-' && token[1] != '\0') {
+            if (strcmp(token, "--test") == 0) {
+                test_mode = 1;
+            } else if (token[0] == '-' && token[1] != '\0') {
                 // Parse combined flags like -al, -alr, etc.
                 for (int i = 1; token[i] != '\0'; i++) {
                     switch (token[i]) {
@@ -227,7 +287,7 @@ int cmd_ls(const char* args) {
         // Check if it's a file or directory
         uint32_t attr = sfx_getAttrEx(full_path);
         if (attr == FILE_ATTR_INVALID) {
-            fprintf(stderr, "ls: cannot access '%s': No such file or directory\n", paths[i]);
+            logerror_fmt("ls: cannot access '%s': No such file or directory", paths[i]);
             continue;
         }
         
@@ -239,13 +299,14 @@ int cmd_ls(const char* args) {
                 // Print directory name when listing multiple paths
                 printf("%s:\n", paths[i]);
             }
-            list_directory(full_path, long_format, recursive, show_all, 0);
+            list_options opts = {.long_format = long_format, .recursive = recursive, .show_all = show_all, .test_mode = test_mode};
+            list_directory(full_path, &opts, 0);
             if (path_count > 1 && i < path_count - 1) {
                 printf("\n");
             }
         } else {
             // List single file
-            list_file(full_path, long_format, show_all);
+            list_file(full_path, long_format, show_all, test_mode);
         }
     }
     
@@ -259,14 +320,15 @@ const CommandDescriptor cmd_ls_desc = {
     .aliases = ls_aliases,
     .min_prefix_len = 1,
     .description = "List directory contents",
-    .usage = "ls [-alr] [path...]",
+    .usage = "ls [-alr] [--test] [path...]",
     .help_text = "Lists files and directories.\n"
-                 "  -a    Show all files (currently all files are shown by default)\n"
-                 "  -l    Long format (default: short format)\n"
-                 "  -r    Recursive listing\n"
+                 "  -a       Show all files (currently all files are shown by default)\n"
+                 "  -l       Long format (default: short format)\n"
+                 "  -r       Recursive listing\n"
+                 "  --test   Test mode: check if file list buffer is modified\n"
                  "  Flags can be combined (e.g., -al, -alr, -la)\n"
-                 "  path  File or directory to list (default: current directory)\n"
-                 "        Multiple paths can be specified",
+                 "  path     File or directory to list (default: current directory)\n"
+                 "           Multiple paths can be specified",
     .execute = cmd_ls
 };
 

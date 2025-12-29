@@ -2,14 +2,15 @@
 include ../Makefile.inc
 
 # All command line tool targets
-TARGETS = sf-ls sf-tree sf-push sf-pull sf-format sf-burn sf-cmd sf-rsync
+TARGETS = sf-ls sf-tree sf-push sf-pull sf-format sf-burn sf-cmd sf-rsync sf-du
 
 # Command source files for sf-cmd
-CMD_SRCS = util/prefix_map.c \
+CMD_SRCS = util/prefix_map.c util/string_list.c \
            cmd/cmd_ls.c cmd/cmd_cd.c cmd/cmd_mkdir.c cmd/cmd_rm.c cmd/cmd_rmdir.c \
            cmd/cmd_mv.c cmd/cmd_cat.c cmd/cmd_echo.c cmd/cmd_sort.c cmd/cmd_mktemp.c \
-           cmd/cmd_partition.c cmd/cmd_password.c cmd/cmd_pwd.c cmd/cmd_format.c \
-           cmd/cmd_loglevel.c cmd/cmd_help.c cmd/cmd_df.c cmd/cmd_tree.c cmd/cmd_alias.c
+           cmd/cmd_pwd.c cmd/cmd_format.c \
+           cmd/cmd_help.c cmd/cmd_df.c cmd/cmd_tree.c cmd/cmd_alias.c \
+           cmd/cmd_touch.c cmd/cmd_status.c cmd/cmd_hd.c cmd/cmd_strings.c cmd/cmd_head.c cmd/cmd_tail.c cmd/completion.c cmd/cmd_sysvar.c
 
 # Default target
 all: $(TARGETS)
@@ -25,7 +26,7 @@ sf-cmd: sf-cmd.c ../include/sf-cmd.h $(CMD_SRCS) $(COMMON_SRCS)
 	$(CC) $(CFLAGS) -o $@ $^ $(LIBS)
 
 # Command line tools - build from .c files in this directory
-%: %.c $(COMMON_SRCS)
+%: %.c $(COMMON_SRCS) util/string_list.c
 	$(CC) $(CFLAGS) -o $@ $^ $(LIBS)
 
 %.o: %.c

@@ -4,16 +4,15 @@
 
 int cmd_format(const char* args) {
     (void)args;
-    logmesg("Executing 'format' command");
-    logmesg_fmt("Formatting drive: %s\n", current_path);
+    loglog_fmt("Formatting drive: %s", current_path);
     printf("Formatting drive %s...\n", current_path);
     int result = sfx_format(current_path);
     if (result != 0) {
-        fprintf(stderr, "Failed to format drive: %s (error code: %d, %s)\n", 
+        logerror_fmt("Failed to format drive: %s (error code: %d, %s)", 
             current_path, result, getErrorName(result));
         return -1;
     }
-    logmesg_fmt("Successfully formatted drive: %s\n", current_path);
+    loginfo_fmt("Formatted drive: %s", current_path);
     printf("Drive formatted successfully\n");
     return 0;
 }

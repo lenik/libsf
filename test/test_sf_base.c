@@ -4,6 +4,7 @@
 #include <stdbool.h>
 #include "sf-base.h"
 #include "logging.h"
+#include "string_list.h"
 
 // Test statistics
 static int tests_passed = 0;
@@ -153,14 +154,13 @@ static void test_file_operations(void) {
     TEST_SECTION("5. Testing File Operations");
     
     // Test getFileList
-    int file_count = 0;
     int error_code = 0;
-    char *file_list = sfx_getFileList("/", &file_count, &error_code);
+    string_list* list = sfx_readDir("/", &error_code);
     
-    if (file_list) {
-        printf("   getFileList('/'): %d files\n", file_count);
-        TEST_ASSERT(file_count >= 0, "getFileList returns valid count");
-        free(file_list);
+    if (list) {
+        printf("   getFileList('/'): %zu files\n", list->count);
+        TEST_ASSERT(list->count >= 0, "getFileList returns valid count");
+        string_list_free(list);
     } else {
         printf("   getFileList('/'): NULL (error: %d)\n", error_code);
         // This is expected if no device is connected

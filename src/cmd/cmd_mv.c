@@ -25,15 +25,15 @@ int cmd_mv(const char* args) {
     build_full_path(old_path, sizeof(old_path), old_name);
     build_full_path(new_path, sizeof(new_path), new_name);
     
-    logmesg_fmt("Renaming file: %s to %s\n", old_path, new_path);
+    loglog_fmt("Renaming file: %s to %s", old_path, new_path);
     printf("Renaming: %s -> %s\n", old_name, new_name);
     int result = sfx_rename(old_path, new_path);
     if (result != 0) {
-        fprintf(stderr, "Failed to rename file: %s -> %s (error code: %d, %s)\n", 
+        logerror_fmt("Failed to rename file: %s -> %s (error code: %d, %s)", 
             old_name, new_name, result, getErrorName(result));
         return -1;
     }
-    logmesg_fmt("Successfully renamed file: %s to %s\n", old_name, new_name);
+    loginfo_fmt("Renamed file: %s to %s", old_name, new_name);
     printf("Renamed: %s -> %s\n", old_name, new_name);
     return 0;
 }

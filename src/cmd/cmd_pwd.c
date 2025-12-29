@@ -3,7 +3,6 @@
 
 int cmd_pwd(const char* args) {
     (void)args;
-    logmesg("Executing 'pwd' command");
     printf("%s\n", current_path);
     return 0;
 }

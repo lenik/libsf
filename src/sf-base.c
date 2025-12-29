@@ -4,8 +4,10 @@
 #include <linux/limits.h>
 #include <unistd.h>
 #include <time.h>
+#include <sys/time.h>
 #include "sf-base.h"
 #include "logging.h"
+#include "string_list.h"
 
 #define N_ATTEMPTS 10
 
@@ -34,6 +36,9 @@ int partition_number = 0; // Default partition number
 int use_password = 0;
 int use_specific_drive = 0;
 int use_specific_partition = 0;
+
+// System variables
+int io_slowdown = 0;  // Milliseconds to sleep between each block read/write
 
 void sfx_setDrive(const char* drive) {
     strncpy(drive_name, drive, sizeof(drive_name) - 1);
@@ -342,7 +347,7 @@ uint64_t sfx_getPartitionSize(const char* drive, int type, int partition) {
 }
 
 // File operations with partition prefix
-char *sfx_getFileList(const char* path, int *count, int *errorCode) {
+string_list *sfx_readDir(const char* path, int *errorCode) {
     char path_buf[PATH_MAX];
     // Use the correct local buffer size when building the full path
     char* full_path = toRealPath(path_buf, sizeof(path_buf), path);
@@ -365,7 +370,7 @@ char *sfx_getFileList(const char* path, int *count, int *errorCode) {
         buf[cc] = '\0'; // Ensure null termination
         file_list = strdup(buf);
     } else {
-        file_list = malloc(cc);
+        file_list = malloc(cc + 1);
         cc = SFGetFileList(full_path, file_list, cc);
         if (cc <= 0) {
             if (errorCode)
@@ -373,66 +378,104 @@ char *sfx_getFileList(const char* path, int *count, int *errorCode) {
             free(file_list);
             return NULL;
         }
+        file_list[cc] = '\0';
     }
 
-    if (count) {
-        // file_list content: <item> <sepStr> <item> ...
-        // sepStr is not delimit char set, but a char-sequence used as item separator
-        const char *pos = file_list;
-        int n = 0;
-        while (*pos) {
-            n++;
-            const char *next = strstr(pos, ITEM_SEPARATOR);
-            if (next) {
-                pos = next + ITEM_SEPARATOR_LEN;
-            } else {
-                break;
-            }
+    // Parse file_list into string_list
+    // file_list content: <item> <sepStr> <item> ...
+    // sepStr is not delimit char set, but a char-sequence used as item separator
+    const char *pos = file_list;
+    int item_count = 0;
+    
+    // First pass: count items
+    while (*pos) {
+        item_count++;
+        const char *next = strstr(pos, ITEM_SEPARATOR);
+        if (next) {
+            pos = next + ITEM_SEPARATOR_LEN;
+        } else {
+            break;
         }
-        *count = n;
     }
-    return file_list;
+    
+    // Create string_list
+    string_list *list = string_list_create(item_count);
+    if (!list) {
+        free(file_list);
+        if (errorCode)
+            *errorCode = -1; // Memory allocation error
+        return NULL;
+    }
+    
+    // Second pass: extract items
+    pos = file_list;
+    for (int i = 0; i < item_count; i++) {
+        const char *next = strstr(pos, ITEM_SEPARATOR);
+        size_t item_len;
+        if (next) {
+            item_len = next - pos;
+        } else {
+            item_len = strlen(pos);
+        }
+        
+        list->items[i] = malloc(item_len + 1);
+        if (!list->items[i]) {
+            // Memory error - free what we have
+            for (int j = 0; j < i; j++) {
+                free(list->items[j]);
+            }
+            free(list->items);
+            free(list);
+            free(file_list);
+            if (errorCode)
+                *errorCode = -1;
+            return NULL;
+        }
+        
+        strncpy(list->items[i], pos, item_len);
+        list->items[i][item_len] = '\0';
+        list->count++;
+        
+        if (next) {
+            pos = next + ITEM_SEPARATOR_LEN;
+        } else {
+            break;
+        }
+    }
+    
+    free(file_list);
+    return list;
 }
 
-
-// // File operations with partition prefix
-// char *SFGetFileListEx_rp(const char* path, int *count, int *errorCode) {
-//     char path_buf[PATH_MAX];
-//     // Use the correct local buffer size when building the full path
-//     char* full_path = toRealPath(path_buf, sizeof(path_buf), path);
-
-//     loginfo_fmt("Set separators: dir=%s, file=%s, head=%s, item=%s", 
-//         DIR_HEAD, FILE_HEAD, HEAD_SEPARATOR, ITEM_SEPARATOR);
-//     SFSetFileListSeparators(DIR_HEAD, FILE_HEAD, HEAD_SEPARATOR, ITEM_SEPARATOR);
+// Legacy wrapper for Vala compatibility - returns old format string
+// This function converts string_list back to the old "::" separated format
+char* sfx_readDir_legacy(const char* path, int *count, int *errorCode) {
+    string_list* list = sfx_readDir(path, errorCode);
+    if (!list) {
+        if (count) *count = 0;
+        return NULL;
+    }
     
-//     loginfo_fmt("Getting file list for: %s", full_path);
-//     char *file_list = NULL;
-//     int buf_size = 0;
-//     int cc = SFGetFileListEx(full_path, &file_list, &buf_size);
-//     if (cc <= 0) {
-//         if (errorCode)
-//             *errorCode = SFGetLastError();
-//         return NULL;
-//     }
+    if (count) *count = (int)list->count;
+    
+    // Convert string_list to old format
+    char* result = string_list_join(list, ITEM_SEPARATOR);
+    string_list_free(list);
+    return result;
+}
 
-//     if (count) {
-//         // file_list content: <item> <sepStr> <item> ...
-//         // sepStr is not delimit char set, but a char-sequence used as item separator
-//         char *pos = file_list;
-//         int n = 0;
-//         while (*pos) {
-//             n++;
-//             const char *next = strstr(pos, ITEM_SEPARATOR);
-//             if (next) {
-//                 pos = next + ITEM_SEPARATOR_LEN;
-//             } else {
-//                 break;
-//             }
-//         }
-//         *count = n;
-//     }
-//     return file_list;
-// }
+// Wrapper for SFGetFileList with partition prefix
+int32_t sfx_getFileList(const char *path, char *szFileList, uint32_t i_len) {
+    char path_buf[PATH_MAX];
+    char* full_path = toRealPath(path_buf, sizeof(path_buf), path);
+    
+    loginfo_fmt("Set separators: dir=%s, file=%s, head=%s, item=%s", 
+        DIR_HEAD, FILE_HEAD, HEAD_SEPARATOR, ITEM_SEPARATOR);
+    SFSetFileListSeparators(DIR_HEAD, FILE_HEAD, HEAD_SEPARATOR, ITEM_SEPARATOR);
+    
+    loginfo_fmt("Getting file list for: %s", full_path);
+    return SFGetFileList(full_path, szFileList, i_len);
+}
 
 int sfx_delete(const char* localPath) {
     char buf[PATH_MAX];
@@ -459,7 +502,7 @@ int64_t sfx_getSize(const char* localPath) {
     char* full_path = toRealPath(buf, sizeof(buf), localPath);
 
     int fd = SFOpenReadOnly(full_path);
-    if (fd == -1)
+    if (!sfx_is_valid_fd(fd))
         return 0;
     int64_t size = 0;
     size = SFGetSize(fd);
@@ -482,6 +525,12 @@ bool checkError(int error_code, const char* operation) {
         return false;
     }
     return true;
+}
+
+// Helper function to check if file descriptor is valid
+// Return value: < -1000 or positive means success, 0 or -1 means failure
+int sfx_is_valid_fd(int fd) {
+    return (fd > 0 || fd < -1000);
 }
 
 int sfx_create(const char* localPath) {
@@ -508,13 +557,40 @@ int sfx_openW(const uint16_t* localPath) {
     return SFOpenW(full_path);
 }
 
-char *SFReadFileHeader(const char* localPath, int bytes) {
+// Wrapper functions for SFRead and SFWrite with io_slowdown support
+uint32_t sfx_read(int fd, uint8_t *buffer, uint32_t length) {
+    uint32_t result = SFRead(fd, buffer, length);
+    if (io_slowdown > 0 && result > 0) {
+        usleep(io_slowdown * 1000);  // Convert milliseconds to microseconds
+    }
+    return result;
+}
+
+uint32_t sfx_write(int fd, uint8_t *buffer, uint32_t length) {
+    uint32_t result = SFWrite(fd, buffer, length);
+    if (io_slowdown > 0 && result > 0) {
+        usleep(io_slowdown * 1000);  // Convert milliseconds to microseconds
+    }
+    return result;
+}
+
+// Getter/setter functions for system variables
+int sfx_get_io_slowdown(void) {
+    return io_slowdown;
+}
+
+void sfx_set_io_slowdown(int ms) {
+    io_slowdown = ms;
+}
+
+char *sfx_readHeader(const char* localPath, int bytes) {
     char buf[PATH_MAX];
     char* full_path = toRealPath(buf, sizeof(buf), localPath);
     
     int fd = SFOpenReadOnly(full_path);
-    if (fd == -1) {
-        logwarn_fmt("Failed to open file for reading: %s", full_path);
+    if (!sfx_is_valid_fd(fd)) {
+        logwarn_fmt("Failed to open file for reading: %s (error code: %d, %s)", 
+            full_path, fd, getErrorName(fd));
         return NULL;
     }
     
@@ -525,7 +601,7 @@ char *SFReadFileHeader(const char* localPath, int bytes) {
         return NULL;
     }
     
-    int bytes_read = SFRead(fd, (uint8_t*)buffer, bytes);
+    int bytes_read = sfx_read(fd, (uint8_t*)buffer, bytes);
     SFClose(fd);
     
     if (bytes_read < 0) {

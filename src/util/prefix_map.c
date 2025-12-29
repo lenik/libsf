@@ -1,17 +1,22 @@
-#include "sf-cmd.h"
+#include "prefix_map.h"
 #include <stdlib.h>
 #include <string.h>
 
 // Hash table entry for prefix map
-typedef struct PrefixMapEntry {
+typedef struct prefix_map_entry {
     char* key;
-    const CommandDescriptor* cmd;
-    struct PrefixMapEntry* next;  // For collision chaining
-} PrefixMapEntry;
+    void* value;
+    struct prefix_map_entry* next;  // For collision chaining
+} entry_t;
 
 #define PREFIX_MAP_SIZE 128  // Hash table size
 
-static PrefixMapEntry* prefix_map[PREFIX_MAP_SIZE] = {0};
+// Prefix map structure
+struct prefix_map {
+    entry_t* buckets[PREFIX_MAP_SIZE];
+    size_t count;
+    prefix_map_value_destroy_fn value_destroy;
+};
 
 // Simple hash function for strings
 static unsigned int hash_string(const char* str) {
@@ -23,49 +28,70 @@ static unsigned int hash_string(const char* str) {
     return hash % PREFIX_MAP_SIZE;
 }
 
+// Create a new prefix map (uses free() as default value destroy function)
+prefix_map* prefix_map_create(void) {
+    return prefix_map_create_ex(free);
+}
+
+// Create a new prefix map with custom value destroy function
+prefix_map* prefix_map_create_ex(prefix_map_value_destroy_fn destroy_fn) {
+    prefix_map* map = calloc(1, sizeof(prefix_map));
+    if (map) {
+        map->value_destroy = destroy_fn;
+    }
+    return map;
+}
+
+// Free a prefix map and all its entries
+void prefix_map_free(prefix_map* map) {
+    if (!map) return;
+    
+    prefix_map_clear(map);
+    free(map);
+}
+
 // Add a key-value pair to the prefix map
-// If key already exists, prefer the command with shorter name (more specific)
-void prefix_map_add(const char* key, const CommandDescriptor* cmd) {
-    if (!key || !cmd) return;
+// If key already exists, the value is replaced
+void prefix_map_add(prefix_map* map, const char* key, void* value) {
+    if (!map || !key) return;
     
     unsigned int hash = hash_string(key);
     
     // Check if key already exists
-    PrefixMapEntry* existing = prefix_map[hash];
+    entry_t* existing = map->buckets[hash];
     while (existing) {
         if (strcmp(existing->key, key) == 0) {
-            // Key exists - prefer shorter command name (more specific)
-            int existing_len = strlen(existing->cmd->name);
-            int new_len = strlen(cmd->name);
-            if (new_len < existing_len) {
-                // Replace with shorter command
-                existing->cmd = cmd;
+            // Key exists - destroy old value and replace
+            if (map->value_destroy && existing->value) {
+                map->value_destroy(existing->value);
             }
-            return;  // Key already in map
+            existing->value = value;
+            return;
         }
         existing = existing->next;
     }
     
     // Key doesn't exist, add it
-    PrefixMapEntry* entry = malloc(sizeof(PrefixMapEntry));
+    entry_t* entry = malloc(sizeof(entry_t));
     if (!entry) return;
     
     entry->key = strdup(key);
-    entry->cmd = cmd;
-    entry->next = prefix_map[hash];
-    prefix_map[hash] = entry;
+    entry->value = value;
+    entry->next = map->buckets[hash];
+    map->buckets[hash] = entry;
+    map->count++;
 }
 
-// Find a command by exact key match
-const CommandDescriptor* prefix_map_get(const char* key) {
-    if (!key) return NULL;
+// Find a value by exact key match
+void* prefix_map_get(const prefix_map* map, const char* key) {
+    if (!map || !key) return NULL;
     
     unsigned int hash = hash_string(key);
-    PrefixMapEntry* entry = prefix_map[hash];
+    entry_t* entry = map->buckets[hash];
     
     while (entry) {
         if (strcmp(entry->key, key) == 0) {
-            return entry->cmd;
+            return entry->value;
         }
         entry = entry->next;
     }
@@ -73,36 +99,26 @@ const CommandDescriptor* prefix_map_get(const char* key) {
     return NULL;
 }
 
-// Find a command by prefix match
-// Since we pre-compute all prefixes, we can use the hash lookup
-// This is a fallback for cases where the exact prefix isn't in the map
-const CommandDescriptor* prefix_map_find_prefix(const char* prefix) {
-    if (!prefix) return NULL;
+// Find a value by prefix match (returns first match found)
+void* prefix_map_find_prefix(const prefix_map* map, const char* prefix) {
+    if (!map || !prefix) return NULL;
     
-    // First try exact lookup (should work since we pre-compute prefixes)
-    const CommandDescriptor* cmd = prefix_map_get(prefix);
-    if (cmd) {
-        return cmd;
-    }
-    
-    // Fallback: search for prefix matches (shouldn't be needed normally)
     int prefix_len = strlen(prefix);
-    const CommandDescriptor* best_match = NULL;
+    void* best_match = NULL;
     int best_match_len = 0;
     
+    // Search all buckets for prefix matches
     for (int i = 0; i < PREFIX_MAP_SIZE; i++) {
-        PrefixMapEntry* entry = prefix_map[i];
+        entry_t* entry = map->buckets[i];
         while (entry) {
             int key_len = strlen(entry->key);
-            // Check if prefix matches and meets minimum length requirement
-            if (prefix_len >= entry->cmd->min_prefix_len && 
-                prefix_len <= key_len &&
-                strncmp(entry->key, prefix, prefix_len) == 0) {
-                // Prefer exact matches, then shorter command names
+            // Check if prefix matches
+            if (prefix_len <= key_len && strncmp(entry->key, prefix, prefix_len) == 0) {
+                // Prefer exact matches, then shorter keys
                 if (!best_match || 
                     (key_len == prefix_len) ||  // Exact match
                     (best_match_len > key_len && key_len >= prefix_len)) {
-                    best_match = entry->cmd;
+                    best_match = entry->value;
                     best_match_len = key_len;
                 }
             }
@@ -113,57 +129,85 @@ const CommandDescriptor* prefix_map_find_prefix(const char* prefix) {
     return best_match;
 }
 
-// Clear the prefix map (free all entries)
-void prefix_map_clear(void) {
+// Remove a key from the prefix map
+int prefix_map_remove(prefix_map* map, const char* key) {
+    if (!map || !key) return 0;
+    
+    unsigned int hash = hash_string(key);
+    entry_t* entry = map->buckets[hash];
+    entry_t* prev = NULL;
+    
+    while (entry) {
+        if (strcmp(entry->key, key) == 0) {
+            if (prev) {
+                prev->next = entry->next;
+            } else {
+                map->buckets[hash] = entry->next;
+            }
+            
+            // Destroy value if destroy function is set
+            if (map->value_destroy && entry->value) {
+                map->value_destroy(entry->value);
+            }
+            
+            free(entry->key);
+            free(entry);
+            map->count--;
+            return 1;
+        }
+        prev = entry;
+        entry = entry->next;
+    }
+    
+    return 0;
+}
+
+// Check if a key exists in the map
+int prefix_map_contains(const prefix_map* map, const char* key) {
+    return prefix_map_get(map, key) != NULL;
+}
+
+// Get the number of entries in the map
+size_t prefix_map_size(const prefix_map* map) {
+    return map ? map->count : 0;
+}
+
+// Clear the prefix map (free all entries but keep the map)
+void prefix_map_clear(prefix_map* map) {
+    if (!map) return;
+    
     for (int i = 0; i < PREFIX_MAP_SIZE; i++) {
-        PrefixMapEntry* entry = prefix_map[i];
+        entry_t* entry = map->buckets[i];
         while (entry) {
-            PrefixMapEntry* next = entry->next;
+            entry_t* next = entry->next;
+            
+            // Destroy value if destroy function is set
+            if (map->value_destroy && entry->value) {
+                map->value_destroy(entry->value);
+            }
+            
             free(entry->key);
             free(entry);
             entry = next;
         }
-        prefix_map[i] = NULL;
+        map->buckets[i] = NULL;
     }
+    map->count = 0;
 }
 
-// Build prefix map from a command descriptor
-void prefix_map_add_command(const CommandDescriptor* cmd) {
-    if (!cmd) return;
+// Iterate over all entries in the map
+void prefix_map_foreach(const prefix_map* map, 
+                       int (*callback)(const char* key, void* value, void* user_data),
+                       void* user_data) {
+    if (!map || !callback) return;
     
-    // Add primary name
-    prefix_map_add(cmd->name, cmd);
-    
-    // Add all prefixes of the primary name (if they meet min_prefix_len)
-    int name_len = strlen(cmd->name);
-    for (int len = cmd->min_prefix_len; len < name_len; len++) {
-        char* prefix = malloc(len + 1);
-        if (prefix) {
-            strncpy(prefix, cmd->name, len);
-            prefix[len] = '\0';
-            prefix_map_add(prefix, cmd);
-            free(prefix);
-        }
-    }
-    
-    // Add aliases
-    if (cmd->aliases) {
-        for (int i = 0; cmd->aliases[i]; i++) {
-            const char* alias = cmd->aliases[i];
-            prefix_map_add(alias, cmd);
-            
-            // Add prefixes of aliases too
-            int alias_len = strlen(alias);
-            for (int len = cmd->min_prefix_len; len < alias_len; len++) {
-                char* prefix = malloc(len + 1);
-                if (prefix) {
-                    strncpy(prefix, alias, len);
-                    prefix[len] = '\0';
-                    prefix_map_add(prefix, cmd);
-                    free(prefix);
-                }
+    for (int i = 0; i < PREFIX_MAP_SIZE; i++) {
+        entry_t* entry = map->buckets[i];
+        while (entry) {
+            if (callback(entry->key, entry->value, user_data) != 0) {
+                return;  // Stop iteration if callback returns non-zero
             }
+            entry = entry->next;
         }
     }
 }
-

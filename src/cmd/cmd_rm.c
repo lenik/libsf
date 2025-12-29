@@ -14,23 +14,24 @@ int cmd_rm(const char* args) {
     // Check if it's a file
     uint32_t attr = sfx_getAttrEx(full_path);
     if (attr == FILE_ATTR_INVALID) {
-        fprintf(stderr, "File does not exist: %s\n", args);
+        logerror_fmt("File does not exist: %s", args);
         return -1;
     }
     
     if ((attr & FILE_ATTR_DIR) == FILE_ATTR_DIR) {
-        fprintf(stderr, "Is a directory: %s (use rmdir instead)\n", args);
+        logerror_fmt("Is a directory: %s (use rmdir instead)", args);
         return -1;
     }
     
-    logmesg_fmt("Removing file: %s\n", full_path);
+    loglog_fmt("Removing file: %s", full_path);
     int result = sfx_delete(full_path);
     
     if (result != 0) {
-        fprintf(stderr, "Failed to remove file: %s (error code: %d, %s)\n", 
+        logerror_fmt("Failed to remove file: %s (error code: %d, %s)", 
             args, result, getErrorName(result));
         return -1;
     }
+    loginfo_fmt("Removed file: %s", args);
     printf("Removed file: %s\n", args);
     return 0;
 }

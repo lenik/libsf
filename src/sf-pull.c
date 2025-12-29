@@ -10,6 +10,7 @@
 
 #include "sf-base.h"
 #include "logging.h"
+#include "string_list.h"
 
 #define BUFFER_SIZE 4096
 #define MAX_DRIVES 32
@@ -138,52 +139,43 @@ int copy_directory_recursive(const char* src_dir, const char* dest_dir) {
     
     // Get the file list
     logmesg_fmt("Getting file list for directory: %s\n", path_start);
-    int count = 0, error = 0;
-    char *file_list = sfx_getFileList(src_dir, &count, &error);
-    if (file_list == NULL) {
+    int error = 0;
+    string_list* list = sfx_readDir(src_dir, &error);
+    if (list == NULL) {
         printf("Error accessing directory: %s (error code: %d, %s)\n", 
             src_dir, error, getErrorName(error));
         return -1;
     }
     
-    char* current_pos = file_list;
-    
     // Process each item in the list
-    while (current_pos && *current_pos) {
+    for (size_t i = 0; i < list->count; i++) {
+        const char* item = list->items[i];
+        if (!item) continue;
+        
         int is_dir = 0;
-        char* name_start = NULL;
-        int name_len = 0;
+        const char* name_start = NULL;
         
         // Parse the item
-        if (strncmp(current_pos, DIR_PREFIX, DIR_PREFIX_LEN) == 0) {
+        if (strncmp(item, DIR_PREFIX, DIR_PREFIX_LEN) == 0) {
             // Directory
             is_dir = 1;
-            name_start = current_pos + DIR_PREFIX_LEN;
-        } else if (strncmp(current_pos, FILE_PREFIX, FILE_PREFIX_LEN) == 0) {
+            name_start = item + DIR_PREFIX_LEN;
+        } else if (strncmp(item, FILE_PREFIX, FILE_PREFIX_LEN) == 0) {
             // File
             is_dir = 0;
-            name_start = current_pos + FILE_PREFIX_LEN;
+            name_start = item + FILE_PREFIX_LEN;
+        } else {
+            continue;
         }
         
         if (name_start) {
-            // Find the end of the name (either <item> or end of string)
             char name[256];
-            char* item_end = strstr(name_start, ITEM_SEPARATOR);
-            if (item_end) {
-                name_len = item_end - name_start;
-                strncpy(name, name_start, name_len);
-                name[name_len] = '\0';
-                
-                // Move to next item
-                current_pos = item_end + ITEM_SEPARATOR_LEN;
-            } else {
-                name_len = strlen(name_start);
-                strncpy(name, name_start, name_len);
-                name[name_len] = '\0';
-                
-                // Move to end of string
-                current_pos = NULL;
+            size_t name_len = strlen(name_start);
+            if (name_len >= sizeof(name)) {
+                name_len = sizeof(name) - 1;
             }
+            strncpy(name, name_start, name_len);
+            name[name_len] = '\0';
             
             // Build full paths
             // Build next-level path for recursion
@@ -205,27 +197,10 @@ int copy_directory_recursive(const char* src_dir, const char* dest_dir) {
                 // Regular file copy
                 copy_file_from_sf(src_path, dest_path);
             }
-        } else {
-            // Move to next item
-            char name[256];
-            char* item_end = strstr(current_pos, ITEM_SEPARATOR);
-            if (item_end) {
-                name_len = item_end - name_start;
-                if (name_len >= sizeof(name)) {
-                    name_len = sizeof(name) - 1;
-                }
-                strncpy(name, name_start, name_len);
-                name[name_len] = '\0';
-                
-                // Move to next item
-                current_pos = item_end + ITEM_SEPARATOR_LEN;
-            } else {
-                break;
-            }
         }
     }
     
-    free(file_list);
+    string_list_free(list);
     return 0;
 }
 

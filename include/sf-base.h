@@ -4,6 +4,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "sf-api.h"
+#include "string_list.h"
 
 #ifdef __cplusplus
 extern "C"
@@ -35,6 +36,9 @@ extern "C"
     extern int partition_number;
     extern int use_specific_partition;
 
+    // System variables
+    extern int io_slowdown;  // Milliseconds to sleep between each block read/write
+
     // Basic configuration functions
     void sfx_setDrive(const char* drive);
     void sfx_setPartition(int partition);
@@ -65,7 +69,10 @@ extern "C"
     int sfx_getPartitionCount(const char* drive);
 
     // File operations with partition prefix
-    char *sfx_getFileList(const char* path, int *count, int *errorCode);
+    string_list *sfx_readDir(const char* path, int *errorCode);
+    // Legacy wrapper for Vala compatibility (returns old "::" separated format)
+    char* sfx_readDir_legacy(const char* path, int *count, int *errorCode);
+    int32_t sfx_getFileList(const char *path, char *szFileList, uint32_t i_len);
     int sfx_delete(const char* localPath);
     int sfx_rename(const char* szOldName, const char* szNewName);
     uint32_t sfx_getAttrEx(const char* localPath);
@@ -73,7 +80,7 @@ extern "C"
     int sfx_create(const char* filename);
     int sfx_open(const char* filename);
     int sfx_openReadOnly(const char* filename);
-    char *SFReadFileHeader(const char* localPath, int bytes);
+    char *sfx_readHeader(const char* localPath, int bytes);
     int sfx_openW(const uint16_t* localPath);
     int sfx_newDir(const char* localPath);
     int sfx_removeDir(const char* localPath);
@@ -87,6 +94,18 @@ extern "C"
     // Error handling
     void printError(const char* operation, int error_code);
     bool checkError(int error_code, const char* operation);
+
+    // I/O wrapper functions with slowdown support
+    uint32_t sfx_read(int fd, uint8_t *buffer, uint32_t length);
+    uint32_t sfx_write(int fd, uint8_t *buffer, uint32_t length);
+
+    // Helper function to check if file descriptor is valid
+    // Return value: < -1000 or positive means success, 0 or -1 means failure
+    int sfx_is_valid_fd(int fd);
+
+    // System variable getters/setters
+    int sfx_get_io_slowdown(void);
+    void sfx_set_io_slowdown(int ms);
 
 #ifdef __cplusplus
 }

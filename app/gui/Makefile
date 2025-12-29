@@ -37,12 +37,12 @@ $(TARGET): sf-gui.vala $(WIDGETS_VALA)
             -o $@ \
             sf-gui.vala \
             $(WIDGETS_VALA) \
-            $(COMMON_SRCS) \
+            $(COMMON_SRCS) $(srcdir)/util/string_list.c \
             -X -L$(libdir) $(addprefix -X ,$(LIBS)) -X -I$(includedir) \
             -X -Wno-unused-variable -X -Wno-unused-but-set-variable \
             -X -Wno-unused-function -X -Wno-discarded-qualifiers \
             -X -Wno-incompatible-pointer-types -X -Wno-deprecated-declarations \
-            -X -Wno-format
+            -X -Wno-format -X -Wno-format-truncation
 
 # Clean target
 clean:

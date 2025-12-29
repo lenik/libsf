@@ -14,23 +14,24 @@ int cmd_rmdir(const char* args) {
     // Check if it's a directory
     uint32_t attr = sfx_getAttrEx(full_path);
     if (attr == FILE_ATTR_INVALID) {
-        fprintf(stderr, "Directory does not exist: %s\n", args);
+        logerror_fmt("Directory does not exist: %s", args);
         return -1;
     }
     
     if ((attr & FILE_ATTR_DIR) != FILE_ATTR_DIR) {
-        fprintf(stderr, "Not a directory: %s\n", args);
+        logerror_fmt("Not a directory: %s", args);
         return -1;
     }
     
-    logmesg_fmt("Removing directory: %s\n", full_path);
+    loglog_fmt("Removing directory: %s", full_path);
     int result = sfx_removeDir(full_path);
     
     if (result != 0) {
-        fprintf(stderr, "Failed to remove directory: %s (error code: %d, %s)\n", 
+        logerror_fmt("Failed to remove directory: %s (error code: %d, %s)", 
             args, result, getErrorName(result));
         return -1;
     }
+    loginfo_fmt("Removed directory: %s", args);
     printf("Removed directory: %s\n", args);
     return 0;
 }

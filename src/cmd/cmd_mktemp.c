@@ -34,7 +34,7 @@ int cmd_mktemp(const char* args) {
             free(temp_dir);
             return 0;
         }
-        fprintf(stderr, "Failed to create temp directory\n");
+        logerror_fmt("Failed to create temp directory");
         return -1;
     } else {
         char* temp_file = sfx_createTempFile(prefix, suffix);
@@ -43,7 +43,7 @@ int cmd_mktemp(const char* args) {
             free(temp_file);
             return 0;
         }
-        fprintf(stderr, "Failed to create temp file\n");
+        logerror_fmt("Failed to create temp file");
         return -1;
     }
 }

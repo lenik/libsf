@@ -1,58 +1,54 @@
 #include "sf-cmd.h"
+#include "string_list.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
-#include <string.h>
 
 static void print_tree_recursive(const char* path, const char* prefix, int is_last) {
     // Get file list
-    int count = 0, error = 0;
-    char* file_list = sfx_getFileList(path, &count, &error);
-    if (!file_list || error != 0) {
+    int error = 0;
+    string_list* list = sfx_readDir(path, &error);
+    if (!list || error != 0) {
         return;
     }
     
     // Parse and sort entries
     char* entries[256];
     int entry_count = 0;
-    char* current_pos = file_list;
     
-    while (current_pos && *current_pos && entry_count < 256) {
-        int is_dir = 0;
-        char* name_start = NULL;
-        
-        if (strncmp(current_pos, DIR_PREFIX, DIR_PREFIX_LEN) == 0) {
-            is_dir = 1;
-            name_start = current_pos + DIR_PREFIX_LEN;
-        } else if (strncmp(current_pos, FILE_PREFIX, FILE_PREFIX_LEN) == 0) {
-            is_dir = 0;
-            name_start = current_pos + FILE_PREFIX_LEN;
+    for (size_t i = 0; i < list->count && entry_count < 256; i++) {
+        if (check_sigint()) {
+            // Free already allocated entries
+            for (int j = 0; j < entry_count; j++) {
+                free(entries[j]);
+            }
+            string_list_free(list);
+            return;
         }
         
-        if (name_start) {
-            char* item_end = strstr(name_start, ITEM_SEPARATOR);
-            int name_len = item_end ? (item_end - name_start) : strlen(name_start);
-            
-            entries[entry_count] = malloc(name_len + 2);
-            if (entries[entry_count]) {
-                strncpy(entries[entry_count], name_start, name_len);
-                entries[entry_count][name_len] = is_dir ? 'D' : 'F';
-                entries[entry_count][name_len + 1] = '\0';
-                entry_count++;
-            }
-            
-            if (item_end) {
-                current_pos = item_end + ITEM_SEPARATOR_LEN;
-            } else {
-                break;
-            }
+        const char* item = list->items[i];
+        if (!item) continue;
+        
+        int is_dir = 0;
+        const char* name_start = NULL;
+        
+        if (strncmp(item, DIR_PREFIX, DIR_PREFIX_LEN) == 0) {
+            is_dir = 1;
+            name_start = item + DIR_PREFIX_LEN;
+        } else if (strncmp(item, FILE_PREFIX, FILE_PREFIX_LEN) == 0) {
+            is_dir = 0;
+            name_start = item + FILE_PREFIX_LEN;
         } else {
-            char* item_end = strstr(current_pos, ITEM_SEPARATOR);
-            if (item_end) {
-                current_pos = item_end + ITEM_SEPARATOR_LEN;
-            } else {
-                break;
-            }
+            continue;
+        }
+        
+        int name_len = strlen(name_start);
+        entries[entry_count] = malloc(name_len + 2);
+        if (entries[entry_count]) {
+            strncpy(entries[entry_count], name_start, name_len);
+            entries[entry_count][name_len] = is_dir ? 'D' : 'F';
+            entries[entry_count][name_len + 1] = '\0';
+            entry_count++;
         }
     }
     
@@ -92,6 +88,15 @@ static void print_tree_recursive(const char* path, const char* prefix, int is_la
         
         // Recursively print subdirectories
         if (is_dir) {
+            if (check_sigint()) {
+                // Free remaining entries
+                for (int j = i; j < entry_count; j++) {
+                    free(entries[j]);
+                }
+                string_list_free(list);
+                return;
+            }
+            
             char new_path[MAX_PATH];
             if (strcmp(path, "/") == 0) {
                 snprintf(new_path, sizeof(new_path), "/%s", name);
@@ -109,7 +114,7 @@ static void print_tree_recursive(const char* path, const char* prefix, int is_la
         free(entries[i]);
     }
     
-    free(file_list);
+    string_list_free(list);
 }
 
 int cmd_tree(const char* args) {
@@ -121,11 +126,11 @@ int cmd_tree(const char* args) {
     // Check if it's a directory
     uint32_t attr = sfx_getAttrEx(full_path);
     if (attr == FILE_ATTR_INVALID) {
-        fprintf(stderr, "Directory does not exist: %s\n", path);
+        logerror_fmt("Directory does not exist: %s", path);
         return -1;
     }
     if ((attr & FILE_ATTR_DIR) != FILE_ATTR_DIR) {
-        fprintf(stderr, "Not a directory: %s\n", path);
+        logerror_fmt("Not a directory: %s", path);
         return -1;
     }
     

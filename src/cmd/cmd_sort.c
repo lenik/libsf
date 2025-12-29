@@ -1,4 +1,5 @@
 #include "sf-cmd.h"
+#include "sf-base.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -12,8 +13,8 @@ int cmd_sort(const char* args) {
     build_full_path(full_path, sizeof(full_path), args);
     
     int fd = sfx_openReadOnly(full_path);
-    if (fd < 0) {
-        fprintf(stderr, "Failed to open file: %s (error code: %d, %s)\n", 
+    if (!sfx_is_valid_fd(fd)) {
+        logerror_fmt("Failed to open file: %s (error code: %d, %s)", 
             args, fd, getErrorName(fd));
         return -1;
     }
@@ -24,10 +25,15 @@ int cmd_sort(const char* args) {
     uint8_t buffer[BUFFER_SIZE];
     uint32_t bytes_read;
     
-    while ((bytes_read = SFRead(fd, buffer, sizeof(buffer))) > 0) {
+    while ((bytes_read = sfx_read(fd, buffer, sizeof(buffer))) > 0) {
+        if (check_sigint()) {
+            if (content) free(content);
+            SFClose(fd);
+            return -1;  // Interrupted
+        }
         content = realloc(content, content_size + bytes_read + 1);
         if (!content) {
-            fprintf(stderr, "Out of memory\n");
+            logerror_fmt("Out of memory");
             SFClose(fd);
             return -1;
         }
@@ -52,6 +58,15 @@ int cmd_sort(const char* args) {
         
         // Simple bubble sort (could be improved)
         for (int i = 0; i < line_count - 1; i++) {
+            if (check_sigint()) {
+                // Free lines and content
+                for (int j = 0; j < line_count; j++) {
+                    free(lines[j]);
+                }
+                free(lines);
+                free(content);
+                return -1;  // Interrupted
+            }
             for (int j = 0; j < line_count - i - 1; j++) {
                 if (strcmp(lines[j], lines[j + 1]) > 0) {
                     char* temp = lines[j];
@@ -63,6 +78,15 @@ int cmd_sort(const char* args) {
         
         // Print sorted lines
         for (int i = 0; i < line_count; i++) {
+            if (check_sigint()) {
+                // Free remaining lines
+                for (int j = i; j < line_count; j++) {
+                    free(lines[j]);
+                }
+                free(lines);
+                free(content);
+                return -1;  // Interrupted
+            }
             printf("%s\n", lines[i]);
             free(lines[i]);
         }

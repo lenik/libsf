@@ -9,6 +9,7 @@
 
 #include "sf-base.h"
 #include "logging.h"
+#include "string_list.h"
 
 #define BUFFER_SIZE 4096
 
@@ -108,17 +109,52 @@ int main(int argc, char *argv[]) {
 }
 
 static int list_directory(const char* path) {
-    int error = 0, count = 0;
-    char *file_list = sfx_getFileList(path, &count, &error);
+    int error = 0;
+    string_list *list = sfx_readDir(path, &error);
     
-    if (file_list == 0) {
+    // Error code 600 means directory is empty, not an error
+    if (error == 600) {
+        // Empty directory - just return successfully (no files to list)
+        if (list) string_list_free(list);
+        return 0;
+    }
+    
+    if (list == NULL) {
         fprintf(stderr, "Failed to get file list for %s (error code: %d, %s)\n", 
                 path, error, getErrorName(error));
         return -1;
     }
     
-    print_file_list(path, file_list, count);
-    free(file_list);
+    if (error != 0) {
+        fprintf(stderr, "Error getting file list for %s (error code: %d, %s)\n", 
+                path, error, getErrorName(error));
+    }
+    
+    // Convert string_list to old format for print_file_list
+    // Build a temporary string in the old format
+    size_t total_len = 0;
+    for (size_t i = 0; i < list->count; i++) {
+        if (list->items[i]) {
+            total_len += strlen(list->items[i]) + ITEM_SEPARATOR_LEN;
+        }
+    }
+    
+    char *file_list = malloc(total_len + 1);
+    if (file_list) {
+        file_list[0] = '\0';
+        for (size_t i = 0; i < list->count; i++) {
+            if (list->items[i]) {
+                strcat(file_list, list->items[i]);
+                if (i < list->count - 1) {
+                    strcat(file_list, ITEM_SEPARATOR);
+                }
+            }
+        }
+        print_file_list(path, file_list, (int)list->count);
+        free(file_list);
+    }
+    
+    string_list_free(list);
     return 0;
 }
 

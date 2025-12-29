@@ -5,17 +5,51 @@
 int cmd_cd(const char* args) {
     const char* path = args && strlen(args) > 0 ? args : "/";
     
+    // Handle special cases: "cd ." and "cd .."
+    if (strcmp(path, ".") == 0) {
+        // cd . is a no-op - stay in current directory
+        printf("Current path: %s\n", current_path);
+        return 0;
+    }
+    
+    if (strcmp(path, "..") == 0) {
+        // cd .. - go to parent directory
+        if (strcmp(current_path, "/") == 0) {
+            // Already at root, stay here
+            printf("Current path: /\n");
+            return 0;
+        }
+        
+        // Find last slash and remove everything after it
+        char* last_slash = strrchr(current_path, '/');
+        if (last_slash != NULL) {
+            if (last_slash == current_path) {
+                // Only one slash, go to root
+                current_path[1] = '\0';
+            } else {
+                // Remove last component
+                *last_slash = '\0';
+            }
+        }
+        
+        // Save to drive-specific CWD
+        save_current_path_to_drive();
+        
+        printf("Current path: %s\n", current_path);
+        return 0;
+    }
+    
     char full_path[MAX_PATH];
     build_full_path(full_path, sizeof(full_path), path);
     
     // Check if it's a directory
     uint32_t attr = sfx_getAttrEx(full_path);
     if (attr == FILE_ATTR_INVALID) {
-        fprintf(stderr, "Directory does not exist: %s\n", path);
+        logerror_fmt("Directory does not exist: %s", path);
         return -1;
     }
     if ((attr & FILE_ATTR_DIR) != FILE_ATTR_DIR) {
-        fprintf(stderr, "Not a directory: %s\n", path);
+        logerror_fmt("Not a directory: %s", path);
         return -1;
     }
     
@@ -23,11 +57,37 @@ int cmd_cd(const char* args) {
     if (path[0] == '/') {
         strncpy(current_path, path, sizeof(current_path) - 1);
     } else {
-        // Relative path - simple concatenation (no .. handling for now)
-        if (strcmp(current_path, "/") != 0) {
-            snprintf(current_path, sizeof(current_path), "%s/%s", current_path, path);
+        // Relative path - handle .. in path
+        if (strncmp(path, "../", 3) == 0 || strcmp(path, "..") == 0) {
+            // Handle .. in relative path
+            if (strcmp(current_path, "/") != 0) {
+                char* last_slash = strrchr(current_path, '/');
+                if (last_slash != NULL) {
+                    if (last_slash == current_path) {
+                        current_path[1] = '\0';
+                    } else {
+                        *last_slash = '\0';
+                    }
+                }
+            }
+            // Continue with remaining path after ..
+            if (strlen(path) > 2 && path[2] == '/') {
+                path = path + 3;
+                if (strlen(path) > 0) {
+                    char temp_path[1024];
+                    snprintf(temp_path, sizeof(temp_path), "%s/%s", current_path, path);
+                    strncpy(current_path, temp_path, sizeof(current_path) - 1);
+                }
+            }
         } else {
-            snprintf(current_path, sizeof(current_path), "/%s", path);
+            // Normal relative path
+            if (strcmp(current_path, "/") != 0) {
+                char temp_path[1024];
+                snprintf(temp_path, sizeof(temp_path), "%s/%s", current_path, path);
+                strncpy(current_path, temp_path, sizeof(current_path) - 1);
+            } else {
+                snprintf(current_path, sizeof(current_path), "/%s", path);
+            }
         }
     }
     current_path[sizeof(current_path) - 1] = '\0';

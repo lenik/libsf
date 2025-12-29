@@ -36,8 +36,8 @@ extern static int get_loglevel();
 [CCode (cname = "sfx_loadDefaultPassword", cheader_filename = "sf-base.h")]
 extern static bool loadDefaultPassword();
 
-[CCode (cname = "SFReadFileHeader", cheader_filename = "sf-base.h")]
-extern static string SFReadFileHeader(string path, int bytes);
+[CCode (cname = "sfx_readHeader", cheader_filename = "sf-base.h")]
+extern static string sfx_readHeader(string path, int bytes);
 
 [CCode (cname = "detect_file_type", cheader_filename = "file_type.h")]
 extern static unowned string detect_file_type(string path, [CCode (array_length = false)] uint8[] header, size_t header_len);
@@ -82,8 +82,8 @@ extern static int getCurrentPartition();
 [CCode (cname = "sfx_getCurrentPassword", cheader_filename = "sf-base.h")]
 extern static unowned string getCurrentPassword();
 
-[CCode (cname = "sfx_getFileList", cheader_filename = "sf-base.h")]
-extern static string sfx_getFileList(string path, out int count, out int error);
+[CCode (cname = "sfx_readDir_legacy", cheader_filename = "sf-base.h")]
+extern static string sfx_readDir_legacy(string path, out int count, out int error);
 
 [CCode (cname = "sfx_openReadOnly", cheader_filename = "sf-base.h")]
 extern static int sfx_openReadOnly(string filename);
@@ -512,7 +512,7 @@ public class SFStorageGUIModular : Gtk.Window {
         
         try {
             // Read first 512 bytes for file type detection
-            string header = SFReadFileHeader(path, 512);
+            string header = sfx_readHeader(path, 512);
             if (header == null || header == "") {
                 status_label.set_text("File: " + path + " (empty or unreadable)");
                 return false;
@@ -571,7 +571,7 @@ public class SFStorageGUIModular : Gtk.Window {
         
         try {
             // Read first 100 bytes to detect if file is text
-            string header = SFReadFileHeader(path, 100);
+            string header = sfx_readHeader(path, 100);
             if (header == null || header == "") {
                 return false;
             }
@@ -597,7 +597,7 @@ public class SFStorageGUIModular : Gtk.Window {
         
         try {
             // Read first 4KB for preview
-            string content = SFReadFileHeader(path, 4096);
+            string content = sfx_readHeader(path, 4096);
             if (content != null && content != "") {
                 var buffer = output_text.get_buffer();
                 buffer.set_text("File: " + path + "\n\n" + content, -1);
@@ -628,7 +628,7 @@ public class SFStorageGUIModular : Gtk.Window {
         // Use the partition-aware file list function
         int count = 0;
         int error = 0;
-        string file_list = sfx_getFileList(path, out count, out error);
+        string file_list = sfx_readDir_legacy(path, out count, out error);
         
         if (file_list == null) {
             logerror_fmt("Failed to get file list for path %s: %d", path, error);

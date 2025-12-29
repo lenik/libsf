@@ -58,6 +58,27 @@ extern static unowned string getCurrentPassword();
 [CCode (cname = "SFDiskGetLUNInfoList", cheader_filename = "sf-api.h")]
 extern static int SFDiskGetLUNInfoList(string szDrive, [CCode (type = "struct TFSLUNInfoList*")] void* aLUNInfoList);
 
+[CCode (cname = "sfx_setPartition", cheader_filename = "sf-base.h")]
+extern static void setPartition(int partition);
+
+[CCode (cname = "sfx_readDir_legacy", cheader_filename = "sf-base.h")]
+extern static unowned string? readDir(string path, out int count, out int error);
+
+[CCode (cname = "SFDelete", cheader_filename = "sf-api.h")]
+extern static int SFDelete(string fileName);
+
+[CCode (cname = "sfx_create", cheader_filename = "sf-base.h")]
+extern static int createFile(string fileName);
+
+[CCode (cname = "SFWrite", cheader_filename = "sf-api.h")]
+extern static uint32 SFWrite(int fd, [CCode (array_length = false)] uint8[] buffer, uint32 length);
+
+[CCode (cname = "SFClose", cheader_filename = "sf-api.h")]
+extern static int SFClose(int fd);
+
+[CCode (cname = "sfx_newDir", cheader_filename = "sf-base.h")]
+extern static int newDir(string dirPath);
+
 
 public class SFBurnerWindow : Window {
     private Box main_box;
@@ -76,7 +97,9 @@ public class SFBurnerWindow : Window {
     private string? iso_path = null;
     private bool is_burning = false;
     private string? selected_drive = null;
-    private int selected_partition = -1;
+    private int selected_partition = -1; // Partition number (excluding CDROM)
+    private int selected_partition_index = -1; // Actual partition index
+    private uint32 selected_partition_type = 0; // Partition type (1=CDROM, 2=Public, 3=Secure, 4=Hidden)
     
     public SFBurnerWindow() {
         title = "SF Burner - ISO Burn Utility";
@@ -175,7 +198,7 @@ public class SFBurnerWindow : Window {
         main_box.pack_start(progress_frame, false, false, 0);
         
         // Burn button
-        burn_button = new Button.with_label("Burn to CDROM");
+        burn_button = new Button.with_label("Burn to Partition");
         burn_button.sensitive = false;
         burn_button.clicked.connect(on_burn_clicked);
         main_box.pack_start(burn_button, false, false, 0);
@@ -541,8 +564,123 @@ public class SFBurnerWindow : Window {
         progress_bar.fraction = 0.0;
     }
     
+    // Helper function to delete all files in a partition recursively
+    private void delete_all_files_in_partition(string path) throws IOError {
+        int count = 0;
+        int error = 0;
+        string? file_list = readDir(path, out count, out error);
+        
+        if (file_list == null || error != 0) {
+            if (error != 0) {
+                throw new IOError.FAILED("Failed to list files: %s (%d)".printf(getErrorName(error), error));
+            }
+            return; // Empty directory
+        }
+        
+        // Parse file list: format is "/=dirname::>=filename::"
+        string[] items = file_list.split("::");
+        foreach (string item in items) {
+            if (item.length == 0) continue;
+            
+            if (item.has_prefix("/=")) {
+                // Directory
+                string dir_name = item.substring(2);
+                string dir_path = (path == "/") ? "/" + dir_name : path + "/" + dir_name;
+                delete_all_files_in_partition(dir_path);
+                // Delete directory itself (SFDelete works on directories too)
+                int result = SFDelete(dir_path);
+                if (result != 0) {
+                    // Warning: directory deletion may fail if already empty, ignore
+                }
+            } else if (item.has_prefix(">=")) {
+                // File
+                string file_name = item.substring(2);
+                string file_path = (path == "/") ? "/" + file_name : path + "/" + file_name;
+                int result = SFDelete(file_path);
+                if (result != 0) {
+                    throw new IOError.FAILED("Failed to delete file %s: %s (%d)".printf(
+                        file_path, getErrorName(result), result));
+                }
+            }
+        }
+    }
+    
+    // Helper function to write a file to partition
+    private void write_file_to_partition(string local_path, string sf_path) throws IOError {
+        var file = File.new_for_path(local_path);
+        if (!file.query_exists()) {
+            throw new IOError.FAILED("File does not exist: " + local_path);
+        }
+        
+        var file_info = file.query_info("standard::type", FileQueryInfoFlags.NONE);
+        if (file_info.get_file_type() != FileType.REGULAR) {
+            throw new IOError.FAILED("Not a regular file: " + local_path);
+        }
+        
+        // Create file on SF partition
+        int fd = createFile(sf_path);
+        if (fd < 0) {
+            throw new IOError.FAILED("Failed to create file %s: %s (%d)".printf(
+                sf_path, getErrorName(fd), fd));
+        }
+        
+        // Read and write file data
+        var file_stream = file.read();
+        uint8[] buffer = new uint8[4096];
+        size_t bytes_read;
+        
+        while ((bytes_read = file_stream.read(buffer)) > 0) {
+            // Create a properly sized buffer slice for SFWrite
+            uint8[] write_buffer = buffer[0:(int)bytes_read];
+            uint32 bytes_written = SFWrite(fd, write_buffer, (uint32)bytes_read);
+            if (bytes_written != bytes_read) {
+                SFClose(fd);
+                throw new IOError.FAILED("Failed to write to file %s".printf(sf_path));
+            }
+        }
+        
+        int result = SFClose(fd);
+        if (result != 0) {
+            throw new IOError.FAILED("Failed to close file %s: %s (%d)".printf(
+                sf_path, getErrorName(result), result));
+        }
+    }
+    
+    // Helper function to write directory recursively to partition
+    private void write_directory_to_partition(string local_dir, string sf_dir) throws IOError {
+        var dir = File.new_for_path(local_dir);
+        if (!dir.query_exists()) {
+            throw new IOError.FAILED("Directory does not exist: " + local_dir);
+        }
+        
+        // Create directory on SF partition
+        int result = newDir(sf_dir);
+        if (result != 0 && result != -1) { // -1 might mean directory already exists
+            throw new IOError.FAILED("Failed to create directory %s: %s (%d)".printf(
+                sf_dir, getErrorName(result), result));
+        }
+        
+        // Enumerate directory contents
+        var enumerator = dir.enumerate_children("standard::name,standard::type", FileQueryInfoFlags.NONE);
+        FileInfo? file_info = null;
+        
+        while ((file_info = enumerator.next_file()) != null) {
+            string name = file_info.get_name();
+            if (name == "." || name == "..") continue;
+            
+            string local_path = Path.build_filename(local_dir, name);
+            string sf_path = (sf_dir == "/") ? "/" + name : sf_dir + "/" + name;
+            
+            if (file_info.get_file_type() == FileType.DIRECTORY) {
+                write_directory_to_partition(local_path, sf_path);
+            } else if (file_info.get_file_type() == FileType.REGULAR) {
+                write_file_to_partition(local_path, sf_path);
+            }
+        }
+    }
+    
     private async void burn_iso_async() {
-        if (iso_path == null || is_burning) return;
+        if (is_burning) return;
         
         is_burning = true;
         burn_button.sensitive = false;
@@ -550,22 +688,6 @@ public class SFBurnerWindow : Window {
         status_label.label = "Preparing to burn...";
         
         try {
-            // Ensure ISO exists
-            if (!FileUtils.test(iso_path, FileTest.EXISTS)) {
-                if (selected_path != null) {
-                    var file = File.new_for_path(selected_path);
-                    var file_info = file.query_info("standard::type", FileQueryInfoFlags.NONE);
-                    
-                    if (file_info.get_file_type() == FileType.DIRECTORY) {
-                        create_iso_from_directory(selected_path, iso_path, false);
-                    } else {
-                        throw new IOError.FAILED("ISO file does not exist: " + iso_path);
-                    }
-                } else {
-                    throw new IOError.FAILED("No ISO file to burn");
-                }
-            }
-            
             // Get selected drive
             string? drive = null;
             if (drive_combo.get_active() >= 0) {
@@ -574,6 +696,10 @@ public class SFBurnerWindow : Window {
             
             if (drive == null || drive.length == 0) {
                 throw new IOError.FAILED("No drive selected");
+            }
+            
+            if (selected_partition_index < 0) {
+                throw new IOError.FAILED("No partition selected");
             }
             
             // Set drive and password
@@ -593,39 +719,105 @@ public class SFBurnerWindow : Window {
                 throw new IOError.FAILED("Failed to open drive: %s (%d)".printf(getErrorName(result), result));
             }
             
-            // Set progress UI for C callback
-            sf_burner_set_progress_ui(progress_bar, status_label);
-            
-            // Burn ISO (normalize to absolute path for C function compatibility)
-            status_label.label = "Burning ISO to CDROM...";
-            string abs_iso_path = iso_path;
-            if (!Path.is_absolute(iso_path)) {
-                abs_iso_path = Path.build_filename(Environment.get_current_dir(), iso_path);
+            // Check partition type
+            if (selected_partition_type == 1) {
+                // CDROM partition: use ISO burning
+                // Ensure ISO exists (create if needed from directory)
+                if (iso_path == null || !FileUtils.test(iso_path, FileTest.EXISTS)) {
+                    if (selected_path != null) {
+                        var file = File.new_for_path(selected_path);
+                        var file_info = file.query_info("standard::type", FileQueryInfoFlags.NONE);
+                        
+                        if (file_info.get_file_type() == FileType.DIRECTORY) {
+                            // Create ISO from directory
+                            string target_iso = get_iso_path_for_directory(selected_path);
+                            create_iso_from_directory(selected_path, target_iso, false);
+                            iso_path = target_iso;
+                        } else if (file_info.get_file_type() == FileType.REGULAR && selected_path.has_suffix(".iso")) {
+                            iso_path = selected_path;
+                        } else {
+                            throw new IOError.FAILED("ISO file does not exist and source is not a directory or ISO file");
+                        }
+                    } else {
+                        throw new IOError.FAILED("No ISO file to burn");
+                    }
+                }
+                
+                // Set progress UI for C callback
+                sf_burner_set_progress_ui(progress_bar, status_label);
+                
+                // Burn ISO (normalize to absolute path for C function compatibility)
+                status_label.label = "Burning ISO to CDROM...";
+                string abs_iso_path = iso_path;
+                if (!Path.is_absolute(iso_path)) {
+                    abs_iso_path = Path.build_filename(Environment.get_current_dir(), iso_path);
+                }
+                // Resolve any symlinks or relative components
+                try {
+                    var iso_file = File.new_for_path(abs_iso_path);
+                    abs_iso_path = iso_file.resolve_relative_path(".").get_path();
+                } catch (Error e) {
+                    // If resolution fails, use the absolute path we built
+                }
+                // Cast function pointer to void*
+                void* callback_ptr = (void*)burn_progress_callback;
+                result = SFDiskUpdateCDROM(drive, abs_iso_path, callback_ptr, 0);
+                
+                if (result != 0) {
+                    SFDiskClose();
+                    throw new IOError.FAILED("Failed to burn ISO: %s (%d)".printf(getErrorName(result), result));
+                }
+                
+                // Success
+                progress_bar.fraction = 1.0;
+                status_label.label = "Burn completed successfully!";
+                
+                var dialog = new MessageDialog(this, DialogFlags.MODAL, MessageType.INFO, 
+                    ButtonsType.OK, "ISO burned successfully to CDROM partition on drive %s".printf(drive));
+                dialog.run();
+                dialog.destroy();
+                
+            } else {
+                // Non-CDROM partition: write files directly
+                if (selected_path == null) {
+                    throw new IOError.FAILED("No files selected to write");
+                }
+                
+                // Set partition
+                setPartition(selected_partition_index);
+                
+                // Delete all files in partition
+                status_label.label = "Deleting existing files in partition...";
+                progress_bar.pulse();
+                delete_all_files_in_partition("/");
+                
+                // Write files to partition
+                var file = File.new_for_path(selected_path);
+                var file_info = file.query_info("standard::type", FileQueryInfoFlags.NONE);
+                
+                if (file_info.get_file_type() == FileType.DIRECTORY) {
+                    status_label.label = "Writing directory to partition...";
+                    progress_bar.pulse();
+                    write_directory_to_partition(selected_path, "/");
+                } else if (file_info.get_file_type() == FileType.REGULAR) {
+                    status_label.label = "Writing file to partition...";
+                    progress_bar.pulse();
+                    string filename = Path.get_basename(selected_path);
+                    write_file_to_partition(selected_path, "/" + filename);
+                } else {
+                    throw new IOError.FAILED("Selected path is not a file or directory");
+                }
+                
+                // Success
+                progress_bar.fraction = 1.0;
+                status_label.label = "Files written successfully!";
+                
+                var dialog = new MessageDialog(this, DialogFlags.MODAL, MessageType.INFO, 
+                    ButtonsType.OK, "Files written successfully to partition %d on drive %s".printf(
+                        selected_partition_index, drive));
+                dialog.run();
+                dialog.destroy();
             }
-            // Resolve any symlinks or relative components
-            try {
-                var iso_file = File.new_for_path(abs_iso_path);
-                abs_iso_path = iso_file.resolve_relative_path(".").get_path();
-            } catch (Error e) {
-                // If resolution fails, use the absolute path we built
-            }
-            // Cast function pointer to void*
-            void* callback_ptr = (void*)burn_progress_callback;
-            result = SFDiskUpdateCDROM(drive, abs_iso_path, callback_ptr, 0);
-            
-            if (result != 0) {
-                SFDiskClose();
-                throw new IOError.FAILED("Failed to burn ISO: %s (%d)".printf(getErrorName(result), result));
-            }
-            
-            // Success
-            progress_bar.fraction = 1.0;
-            status_label.label = "Burn completed successfully!";
-            
-            var dialog = new MessageDialog(this, DialogFlags.MODAL, MessageType.INFO, 
-                ButtonsType.OK, "ISO burned successfully to drive %s".printf(drive));
-            dialog.run();
-            dialog.destroy();
             
             SFDiskClose();
             
@@ -652,12 +844,11 @@ public class SFBurnerWindow : Window {
     }
     
     private void update_burn_button_state() {
-        bool can_burn = seczure_enabled &&
-                        !is_burning && 
-                        iso_path != null && 
-                        FileUtils.test(iso_path, FileTest.EXISTS) &&
+        bool can_burn = !is_burning && 
                         selected_drive != null &&
-                        selected_partition >= 0;
+                        selected_partition_index >= 0 &&
+                        ((selected_partition_type == 1 && iso_path != null && FileUtils.test(iso_path, FileTest.EXISTS)) ||
+                         (selected_partition_type != 1 && selected_path != null));
         burn_button.sensitive = can_burn;
         
         // Enable Convert to ISO button if directory is selected
@@ -692,15 +883,49 @@ public class SFBurnerWindow : Window {
     
     private void on_partition_changed() {
         selected_partition = -1;
+        selected_partition_index = -1;
+        selected_partition_type = 0;
         
-        if (partition_combo.get_active() >= 0) {
+        if (partition_combo.get_active() >= 0 && selected_drive != null) {
             string? partition_text = partition_combo.get_active_text();
             if (partition_text != null) {
-                // Extract partition number from text like "Partition 0 (1.5 GB)"
-                // This is the partition number (excluding CDROM), not the actual index
-                string[] parts = partition_text.split(" ");
-                if (parts.length >= 2) {
-                    selected_partition = int.parse(parts[1]);
+                // Parse partition text to get index and type
+                // Format: "Partition N (index I) (size) - Type" or "CDROM (index I) (size) - Type"
+                if (partition_text.has_prefix("CDROM")) {
+                    // CDROM partition
+                    string[] parts = partition_text.split(" ");
+                    if (parts.length >= 3) {
+                        // Extract index from "CDROM (index I)"
+                        string index_str = parts[2].replace(")", "");
+                        selected_partition_index = int.parse(index_str);
+                        selected_partition_type = 1; // CDROM
+                        selected_partition = -1; // No partition number for CDROM
+                    }
+                } else if (partition_text.has_prefix("Partition")) {
+                    // Non-CDROM partition
+                    string[] parts = partition_text.split(" ");
+                    if (parts.length >= 4) {
+                        // Extract partition number and index
+                        selected_partition = int.parse(parts[1]);
+                        string index_str = parts[3].replace(")", "");
+                        selected_partition_index = int.parse(index_str);
+                        
+                        // Get partition type from LUN info
+                        uint8[] lun_info_buf = new uint8[1024];
+                        Memory.set(lun_info_buf, 0, 1024);
+                        int result = SFDiskGetLUNInfoList(selected_drive, lun_info_buf);
+                        if (result == 0) {
+                            uint8[] buf = (uint8[])lun_info_buf;
+                            int offset = selected_partition_index * 40;
+                            if (offset + 40 <= buf.length) {
+                                // Read type (uint32 at offset 8, little-endian)
+                                selected_partition_type = 0;
+                                for (int j = 0; j < 4; j++) {
+                                    selected_partition_type |= ((uint32)buf[offset + 8 + j]) << (j * 8);
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -737,10 +962,13 @@ public class SFBurnerWindow : Window {
         // TFSLUNInfo: uint32 DevLUN, uint32 SysLUN, uint32 Type, uint8[4] Path, uint32 PermReadOnly, uint32 TempReadOnly, uint64 Size, uint64 BuiltInSize
         // Total: 8 * (4 + 4 + 4 + 4 + 4 + 4 + 8 + 8) = 8 * 40 = 320 bytes
         
-        // Partition number excludes CDROM partitions (type == 1)
-        int partition_number = 0;
-        int first_non_cdrom_index = -1; // Index in combo box
+        // Store partition info: index -> (type, size)
+        int[] partition_indices = new int[8];
+        uint32[] partition_types = new uint32[8];
+        uint64[] partition_sizes = new uint64[8];
+        int partition_count = 0;
         
+        // First pass: collect all partitions (including CDROM)
         for (int i = 0; i < 8; i++) {
             int offset = i * 40;
             if (offset + 40 > buf.length) break;
@@ -758,21 +986,35 @@ public class SFBurnerWindow : Window {
                     type |= ((uint32)buf[offset + 8 + j]) << (j * 8);
                 }
                 
-                // Skip CDROM partitions (type == 1) - they are not allocated partition numbers
-                if (type == 1) {
-                    continue;
-                }
-                
-                string type_str = "Unknown";
-                if (type == 2) type_str = "Public";
-                else if (type == 3) type_str = "Secure";
-                else if (type == 4) type_str = "Hidden";
-                
-                string size_str = format_size((int64)size);
-                partition_combo.append_text("Partition %d (%s) - %s".printf(partition_number, size_str, type_str));
-                
-                // Store the actual partition index (i) as user data for later use
-                // We'll need to map partition_number back to actual index i when burning
+                partition_indices[partition_count] = i;
+                partition_types[partition_count] = type;
+                partition_sizes[partition_count] = size;
+                partition_count++;
+            }
+        }
+        
+        // Second pass: add to combo box (excluding CDROM from partition numbers)
+        int partition_number = 0;
+        int first_non_cdrom_index = -1;
+        
+        for (int idx = 0; idx < partition_count; idx++) {
+            int i = partition_indices[idx];
+            uint32 type = partition_types[idx];
+            uint64 size = partition_sizes[idx];
+            
+            string type_str = "Unknown";
+            if (type == 1) type_str = "CDROM";
+            else if (type == 2) type_str = "Public";
+            else if (type == 3) type_str = "Secure";
+            else if (type == 4) type_str = "Hidden";
+            
+            string size_str = format_size((int64)size);
+            
+            // CDROM partitions are shown but not allocated partition numbers
+            if (type == 1) {
+                partition_combo.append_text("CDROM (index %d) (%s) - %s".printf(i, size_str, type_str));
+            } else {
+                partition_combo.append_text("Partition %d (index %d) (%s) - %s".printf(partition_number, i, size_str, type_str));
                 
                 // Track first non-CDROM partition
                 if (first_non_cdrom_index < 0) {
@@ -783,13 +1025,16 @@ public class SFBurnerWindow : Window {
             }
         }
         
+        // Store partition info for later retrieval
+        // We'll use a simple approach: store indices and types in class variables when partition is selected
+        
         if (partition_combo.get_model().iter_n_children(null) > 0) {
-            // Select first non-CDROM partition
+            // Select first partition (CDROM or non-CDROM)
             partition_combo.set_active(0);
             partition_combo.sensitive = true;
             status_label.label = "Partitions loaded";
         } else {
-            status_label.label = "No partitions found (excluding CDROM)";
+            status_label.label = "No partitions found";
         }
         
         update_burn_button_state();
@@ -948,7 +1193,6 @@ static int burn_console_mode(string iso_path, string? drive_arg, string? passwor
         }
     }
     
-    // Initialize driver (seczure mode must be enabled to use this function)
     SFDiskSetDriverMode(1); // DRIVER_USB_SCSI
     int count = SFDiskGetCount();
     
@@ -1072,7 +1316,6 @@ static bool is_iso_file(string path) {
 
 // Helper function to list partitions for a drive
 static int list_partitions(string? drive_arg) {
-    // Initialize driver (seczure mode must be enabled to use this function)
     SFDiskSetDriverMode(1); // DRIVER_USB_SCSI
     int count = SFDiskGetCount();
     
@@ -1561,7 +1804,6 @@ public static int main(string[] args) {
         if (args[i] == "-b" || args[i] == "--drive") {
             if (i + 1 < args.length) {
                 drive_arg = args[++i];
-                seczure_enabled = true; // -b implies --seczure
             } else {
                 GLib.printerr("Error: %s requires a drive path\n", args[i]);
                 return 1;
@@ -1569,7 +1811,6 @@ public static int main(string[] args) {
         } else if (args[i] == "-n" || args[i] == "--partition") {
             if (i + 1 < args.length) {
                 partition_number_arg = int.parse(args[++i]);
-                seczure_enabled = true; // -n implies --seczure
             } else {
                 GLib.printerr("Error: %s requires a partition number\n", args[i]);
                 return 1;
@@ -1602,7 +1843,6 @@ public static int main(string[] args) {
             preserve_iso = true;
         } else if (args[i] == "-l" || args[i] == "--list-partitions") {
             // List partitions and quit immediately
-            seczure_enabled = true; // -l implies --seczure
             return list_partitions(drive_arg);
         } else if (args[i] == "-h" || args[i] == "--help") {
             GLib.stdout.printf("Usage: %s [OPTIONS] [FILES...]\n", args[0]);

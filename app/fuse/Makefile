@@ -17,7 +17,7 @@ debug:
 	@echo PROJECT_ROOT = $(PROJECT_ROOT)
 
 # Filesystem driver
-$(TARGET): $(SF_FS_SRCS) $(COMMON_SRCS)
+$(TARGET): $(SF_FS_SRCS) $(COMMON_SRCS) $(srcdir)/util/string_list.c
 	$(CC) $(CFLAGS) -DFUSE_USE_VERSION=30 -o $@ $^ $(LIBS) $(FUSE_LIBS)
 
 # Clean target
