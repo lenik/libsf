@@ -3,9 +3,10 @@
 #include <string.h>
 
 int cmd_echo(int argc, char** argv) {
-    if (argc > 0) {
-        for (int i = 0; i < argc; i++) {
-            if (i > 0) printf(" ");
+    // argv[0] is command name, start from argv[1]
+    if (argc > 1) {
+        for (int i = 1; i < argc; i++) {
+            if (i > 1) printf(" ");
             printf("%s", argv[i]);
         }
         printf("\n");

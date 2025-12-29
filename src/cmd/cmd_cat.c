@@ -4,15 +4,15 @@
 #include <string.h>
 
 int cmd_cat(int argc, char** argv) {
-    if (argc == 0) {
+    if (argc < 2) {
         printf("Usage: cat <file> [file2] [file3] ...\n");
         return -1;
     }
     
     int error_count = 0;
     
-    // Process each file
-    for (int i = 0; i < argc; i++) {
+    // Process each file (argv[0] is command name, start from argv[1])
+    for (int i = 1; i < argc; i++) {
         if (check_sigint()) {
             return -1;  // Interrupted
         }
@@ -29,7 +29,7 @@ int cmd_cat(int argc, char** argv) {
         }
         
         // If multiple files, print filename header
-        if (argc > 1) {
+        if (argc > 2) {
             printf("==> %s <==\n", argv[i]);
         }
         
@@ -47,7 +47,7 @@ int cmd_cat(int argc, char** argv) {
         sfx_close(fd);
         
         // Add separator between files if multiple
-        if (i < argc - 1) {
+        if (i < argc - 1 && argc > 2) {
             printf("\n");
         }
     }

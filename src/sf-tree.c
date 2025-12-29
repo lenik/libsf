@@ -92,7 +92,7 @@ int main(int argc, char *argv[]) {
     }
     
     // Connect to drive
-    if (!SFStart()) {
+    if (!sfx_start()) {
         exit(EXIT_FAILURE);
     }
     
@@ -103,7 +103,7 @@ int main(int argc, char *argv[]) {
     tree_directory(path, "", 0, 1);
     
     // Disconnect
-    SFStop();
+    sfx_stop();
     
     return 0;
 }

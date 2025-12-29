@@ -56,8 +56,8 @@ extern "C"
     bool sfx_loadDefaults();
     
     // Connection management
-    bool SFStart();
-    bool SFStop();
+    bool sfx_start();
+    bool sfx_stop();
     void setFileListSeparators(const char *szDirHead, const char *szFileHead, const char *szHeadNameSeparator, const char *szItemSeparator);
 
     // Path manipulation functions
@@ -81,6 +81,8 @@ extern "C"
     int sfx_rename(const char* szOldName, const char* szNewName);
     uint32_t sfx_getAttrEx(const char* localPath);
     int64_t sfx_getSize(const char* localPath);
+    
+    // create/open functions return fd, need to be closed by sfx_close.
     int sfx_create(const char* filename);
     int sfx_open(const char* filename);
     int sfx_openReadOnly(const char* filename);

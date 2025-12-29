@@ -165,7 +165,7 @@ bool sfx_loadDefaults() {
     return true;
 }
 
-bool SFStart() {
+bool sfx_start() {
     int error = SFDiskSetDriverMode(DRIVER_USB_SCSI);
     if (error != 0) {
         fprintf(stderr, "Failed to set driver mode, error %d: %s\n", error, getErrorName(error));
@@ -188,7 +188,7 @@ bool SFStart() {
     return true;
 }
 
-bool SFStop() {
+bool sfx_stop() {
     int error = SFDiskClose();
     if (error != 0) {
         fprintf(stderr, "Failed to close drive, error %d: %s\n", error, getErrorName(error));
@@ -997,9 +997,10 @@ char* sfx_createTempFile(const char* prefix, const char* suffix) {
         uint32_t attr = sfx_getAttrEx(path);
         if (attr == FILE_ATTR_INVALID) {
             // File doesn't exist, try to create it
-            int result = sfx_create(path);
-            if (result == 0) {
-                // Successfully created
+            int fd = sfx_create(path);
+            if (sfx_is_valid_fd(fd)) {
+                // Successfully created (fd > 0 or fd < -1000)
+                sfx_close(fd);
                 char* result_path = strdup(path);
                 if (result_path) {
                     add_temp_item(result_path, 0);
@@ -1007,7 +1008,8 @@ char* sfx_createTempFile(const char* prefix, const char* suffix) {
                 }
                 return result_path;
             } else {
-                logwarn_fmt("Failed to create temp file %s: %s", path, getErrorName(result));
+                int error = SFGetLastError();
+                logwarn_fmt("Failed to create temp file %s: %s", path, getErrorName(error));
             }
         }
         // If file exists, try again with different random name
@@ -1057,6 +1059,7 @@ char* sfx_createTempDir(const char* prefix, const char* suffix) {
         if (attr == FILE_ATTR_INVALID) {
             // Directory doesn't exist, try to create it
             int result = sfx_newDir(path);
+            // Note: SFNewDir may use different convention than SFCreate (returns 0 on success)
             if (result == 0) {
                 // Successfully created
                 char* result_path = strdup(path);

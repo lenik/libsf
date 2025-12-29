@@ -256,37 +256,62 @@ int sf_removeDir(const char *szDir, ...) {
 
 int sf_create(const char *szFileName, ...) {
     LOG_BEGIN("%s", szFileName);
-    int ret = SFCreate(szFileName);
-    if (ret != 0) LOG_ERROR(ret, "%s", szFileName); else LOG_OK(ret);
-    return ret;
+    int fd = SFCreate(szFileName);
+    if (fd == 0 || fd == -1) {
+        int error = SFGetLastError();
+        LOG_ERROR(fd, "error %d, file %s", error, szFileName); 
+    } else {
+        LOG_OK(fd);
+    }
+    return fd;
 }
 
 int sf_openReadOnly(const char *szFileName, ...) {
     LOG_BEGIN("%s", szFileName);
-    int ret = SFOpenReadOnly(szFileName);
-    if (ret < 0) LOG_ERROR(ret, "%s", szFileName); else LOG_OK(ret);
-    return ret;
+    int fd = SFOpenReadOnly(szFileName);
+    if (fd == 0 || fd == -1) {
+        int error = SFGetLastError();
+        LOG_ERROR(fd, "error %d, file %s", error, szFileName); 
+    } else {
+        LOG_OK(fd);
+    }
+    return fd;
 }
 
 int sf_open(const char *szFileName, ...) {
     LOG_BEGIN("%s", szFileName);
-    int ret = SFOpen(szFileName);
-    if (ret < 0) LOG_ERROR(ret, "%s", szFileName); else LOG_OK(ret);
-    return ret;
+    int fd = SFOpen(szFileName);
+    if (fd == 0 || fd == -1) {
+        int error = SFGetLastError();
+        LOG_ERROR(fd, "error %d, file %s", error, szFileName); 
+    } else {
+        LOG_OK(fd);
+    }
+    return fd;
 }
 
 int sf_openW(const uint16_t *szFileName, ...) {
     LOG_BEGIN("%p", szFileName);
-    int ret = SFOpenW(szFileName);
-    if (ret < 0) LOG_ERROR(ret, "%p", szFileName); else LOG_OK(ret);
-    return ret;
+    int fd = SFOpenW(szFileName);
+    if (fd == 0 || fd == -1) {
+        int error = SFGetLastError();
+        LOG_ERROR(fd, "error %d, file %p", error, szFileName); 
+    } else {
+        LOG_OK(fd);
+    }
+    return fd;
 }
 
 int sf_openAsDir(const char *szDirName, ...) {
     LOG_BEGIN("%s", szDirName);
-    int ret = SFOpenAsDir(szDirName);
-    if (ret < 0) LOG_ERROR(ret, "%s", szDirName); else LOG_OK(ret);
-    return ret;
+    int fd = SFOpenAsDir(szDirName);
+    if (fd == 0 || fd == -1) {
+        int error = SFGetLastError();
+        LOG_ERROR(fd, "error %d, file %s", error, szDirName); 
+    } else {
+        LOG_OK(fd);
+    }
+    return fd;
 }
 
 int sf_close(int fd) {

@@ -23,7 +23,7 @@ static int recursive = 0;                 // -R option for recursive copy
 
 // Function prototypes
 
-// Use SFStart/SFStop from base for connection and defaults
+// Use sfx_start/sfx_stop from base for connection and defaults
 
 // Function to check device availability
 int check_device_availability() {
@@ -355,7 +355,7 @@ int main(int argc, char* argv[]) {
     logmesg_fmt("Number of source files: %d\n", source_count);
     
     // Open the drive with defaults
-    if (!SFStart()) {
+    if (!sfx_start()) {
         logmesg("Failed to open drive");
         return 1;
     }
@@ -365,7 +365,7 @@ int main(int argc, char* argv[]) {
     int result = export_files(source_files, source_count, local_dir);
     
     // Close the drive
-    SFStop();
+    sfx_stop();
     logmesg("Closed drive connection");
     
     return result == 0 ? 0 : 1;

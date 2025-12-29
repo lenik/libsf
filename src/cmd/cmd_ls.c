@@ -255,7 +255,9 @@ int cmd_ls(int argc, char** argv) {
     };
     
     int opt;
-    while ((opt = getopt_long(argc, argv, "alRrt1h", long_options, NULL)) != -1) {
+    // Only parse options if there are arguments (argc > 1, since argv[0] is command name)
+    // getopt_long stops at the first non-option argument (one that doesn't start with '-')
+    while (argc > 1 && (opt = getopt_long(argc, argv, "alRrt1h", long_options, NULL)) != -1) {
         switch (opt) {
             case 'a':
                 show_all = 1;

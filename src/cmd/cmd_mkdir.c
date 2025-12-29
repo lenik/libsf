@@ -3,13 +3,14 @@
 #include <string.h>
 
 int cmd_mkdir(int argc, char** argv) {
-    if (argc == 0) {
+    if (argc < 2) {
         printf("Usage: md <directory> or mkdir <directory> [directory2] ...\n");
         return -1;
     }
     
     int error_count = 0;
-    for (int i = 0; i < argc; i++) {
+    // Process each directory (argv[0] is command name, start from argv[1])
+    for (int i = 1; i < argc; i++) {
         char full_path[MAX_PATH];
         build_full_path(full_path, sizeof(full_path), argv[i]);
         loglog_fmt("Creating directory: %s", full_path);

@@ -78,7 +78,7 @@ int get_use_specific_partition() {
 // Try to read password from $HOME/.sfpass
 void read_default_password() { if (sfx_loadDefaultPassword()) {} }
 
-// Use SFStart/SFStop from base for connection and defaults
+// Use sfx_start/sfx_stop from base for connection and defaults
 
 int main(int argc, char* argv[]) {
     int opt;
@@ -170,7 +170,7 @@ int main(int argc, char* argv[]) {
 
     // Open the drive
     sfx_setDrive(drive);
-    if (!SFStart()) {
+    if (!sfx_start()) {
         fprintf(stderr, "Failed to open drive\n");
         // return 1;
     }
@@ -189,13 +189,13 @@ int main(int argc, char* argv[]) {
     // Set password if requested
     if (get_use_password()) {
         if (set_drive_password() != 0) {
-            SFStop();
+            sfx_stop();
             return 1;
         }
     }
     
     // Close the drive
-    SFStop();
+    sfx_stop();
     logmesg("Closed drive connection");
     printf("Format operation completed successfully\n");
     

@@ -16,7 +16,7 @@
 // Options
 static int recursive = 0;
 
-// Use SFStart/SFStop from base for connection and defaults
+// Use sfx_start/sfx_stop from base for connection and defaults
 
 // Function to copy a single file
 int copy_file(const char* src_path, const char* dest_path) {
@@ -284,14 +284,14 @@ int main(int argc, char* argv[]) {
     logmesg_fmt("Number of source files: %d\n", source_count);
     
     // Open the drive (loads defaults if not specified)
-    if (!SFStart()) return 1;
+    if (!sfx_start()) return 1;
     
     // Copy files
     char** source_files = &argv[source_start];
     int result = copy_files(source_files, source_count, dest_dir);
     
     // Close the drive
-    SFStop();
+    sfx_stop();
     logmesg("Closed drive connection");
     
     return result == 0 ? 0 : 1;

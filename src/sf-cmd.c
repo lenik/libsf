@@ -240,6 +240,17 @@ const CommandDescriptor* find_command(const char* name) {
 static int compare_commands(const void* a, const void* b) {
     const CommandDescriptor* cmd_a = *(const CommandDescriptor**)a;
     const CommandDescriptor* cmd_b = *(const CommandDescriptor**)b;
+    
+    // Handle NULL pointers
+    if (!cmd_a && !cmd_b) return 0;
+    if (!cmd_a) return -1;
+    if (!cmd_b) return 1;
+    
+    // Handle NULL names
+    if (!cmd_a->name && !cmd_b->name) return 0;
+    if (!cmd_a->name) return -1;
+    if (!cmd_b->name) return 1;
+    
     return strcmp(cmd_a->name, cmd_b->name);
 }
 
@@ -349,7 +360,7 @@ int get_first_drive(char* drive, size_t drive_size) {
     drive[drive_size-1]='\0'; 
     return 0; 
 }
-int open_drive(const char* drive) { sfx_setDrive(drive); return SFStart() ? 0 : -1; }
+int open_drive(const char* drive) { sfx_setDrive(drive); return sfx_start() ? 0 : -1; }
 
 // Global flag for Ctrl-C handling
 volatile int sigint_received = 0;
@@ -519,33 +530,61 @@ int main(int argc, char *argv[]) {
         }
         cmd_line[cmd_len] = '\0';
         
-        // Execute the command (reuse logic from interactive loop)
-        // Trim leading/trailing spaces
-        char* cmd_trim = cmd_line;
-        while (*cmd_trim == ' ' || *cmd_trim == '\t') cmd_trim++;
-        int trim_len = strlen(cmd_trim);
-        while (trim_len > 0 && (cmd_trim[trim_len - 1] == ' ' || cmd_trim[trim_len - 1] == '\t')) {
-            cmd_trim[trim_len - 1] = '\0';
-            trim_len--;
-        }
+        // Split commands by semicolon and execute each (similar to interactive loop)
+        char* cmd_start = cmd_line;
+        char* cmd_end;
         
-        if (strlen(cmd_trim) > 0) {
+        do {
+            // Find next semicolon or end of string
+            cmd_end = strchr(cmd_start, ';');
+            char single_cmd[512];
+            
+            if (cmd_end) {
+                // Found semicolon - extract command up to semicolon
+                int cmd_len = cmd_end - cmd_start;
+                if (cmd_len >= sizeof(single_cmd)) {
+                    cmd_len = sizeof(single_cmd) - 1;
+                }
+                strncpy(single_cmd, cmd_start, cmd_len);
+                single_cmd[cmd_len] = '\0';
+                cmd_start = cmd_end + 1;
+            } else {
+                // No more semicolons - use rest of command
+                strncpy(single_cmd, cmd_start, sizeof(single_cmd) - 1);
+                single_cmd[sizeof(single_cmd) - 1] = '\0';
+                cmd_start = NULL;
+            }
+            
+            // Trim leading/trailing spaces from command
+            char* cmd_trim = single_cmd;
+            while (*cmd_trim == ' ' || *cmd_trim == '\t') cmd_trim++;
+            int trim_len = strlen(cmd_trim);
+            while (trim_len > 0 && (cmd_trim[trim_len - 1] == ' ' || cmd_trim[trim_len - 1] == '\t')) {
+                cmd_trim[trim_len - 1] = '\0';
+                trim_len--;
+            }
+            
+            if (strlen(cmd_trim) == 0) {
+                // Empty command after trimming, skip
+                continue;
+            }
+            
             // Extract command name and arguments
             char cmd_name[256];
             char* args = NULL;
-            const char* cmd_start = cmd_trim;
-            while (*cmd_start == ' ') cmd_start++;
-            const char* cmd_end = cmd_start;
-            while (*cmd_end && *cmd_end != ' ') cmd_end++;
-            int cmd_name_len = cmd_end - cmd_start;
+            const char* cmd_name_start = cmd_trim;
+            while (*cmd_name_start == ' ') cmd_name_start++;
+            const char* cmd_name_end = cmd_name_start;
+            while (*cmd_name_end && *cmd_name_end != ' ') cmd_name_end++;
+            int cmd_name_len = cmd_name_end - cmd_name_start;
             if (cmd_name_len >= sizeof(cmd_name)) {
                 cmd_name_len = sizeof(cmd_name) - 1;
             }
-            strncpy(cmd_name, cmd_start, cmd_name_len);
+            strncpy(cmd_name, cmd_name_start, cmd_name_len);
             cmd_name[cmd_name_len] = '\0';
             
-            if (*cmd_end == ' ') {
-                args = (char*)(cmd_end + 1);
+            if (*cmd_name_end == ' ') {
+                args = (char*)(cmd_name_end + 1);
                 while (*args == ' ') args++;
                 if (*args == '\0') args = NULL;
             }
@@ -563,19 +602,19 @@ int main(int argc, char *argv[]) {
                 }
                 
                 // Re-extract from expanded command
-                cmd_start = expanded_cmd;
-                while (*cmd_start == ' ') cmd_start++;
-                cmd_end = cmd_start;
-                while (*cmd_end && *cmd_end != ' ') cmd_end++;
-                cmd_name_len = cmd_end - cmd_start;
+                cmd_name_start = expanded_cmd;
+                while (*cmd_name_start == ' ') cmd_name_start++;
+                cmd_name_end = cmd_name_start;
+                while (*cmd_name_end && *cmd_name_end != ' ') cmd_name_end++;
+                cmd_name_len = cmd_name_end - cmd_name_start;
                 if (cmd_name_len >= sizeof(cmd_name)) {
                     cmd_name_len = sizeof(cmd_name) - 1;
                 }
-                strncpy(cmd_name, cmd_start, cmd_name_len);
+                strncpy(cmd_name, cmd_name_start, cmd_name_len);
                 cmd_name[cmd_name_len] = '\0';
                 
-                if (*cmd_end == ' ') {
-                    args = (char*)(cmd_end + 1);
+                if (*cmd_name_end == ' ') {
+                    args = (char*)(cmd_name_end + 1);
                     while (*args == ' ') args++;
                     if (*args == '\0') args = NULL;
                 } else {
@@ -627,7 +666,7 @@ int main(int argc, char *argv[]) {
             if (parsed_argv != NULL) {
                 args_free_parsed(parsed_argv, parsed_argc);
             }
-        }
+        } while (cmd_start != NULL);
         
         // Close drive and exit
         SFDiskClose();

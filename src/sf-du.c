@@ -296,7 +296,7 @@ int main(int argc, char *argv[]) {
         path_count = 1;
         
         // Connect to drive
-        if (!SFStart()) {
+        if (!sfx_start()) {
             exit(EXIT_FAILURE);
         }
         
@@ -306,7 +306,7 @@ int main(int argc, char *argv[]) {
         if (result != 0) {
             fprintf(stderr, "Error accessing / (error code: %d, %s)\n", 
                     result, getErrorName(result));
-            SFStop();
+            sfx_stop();
             exit(EXIT_FAILURE);
         }
         
@@ -322,7 +322,7 @@ int main(int argc, char *argv[]) {
         }
     } else {
         // Connect to drive
-        if (!SFStart()) {
+        if (!sfx_start()) {
             exit(EXIT_FAILURE);
         }
         
@@ -361,7 +361,7 @@ int main(int argc, char *argv[]) {
     }
     
     // Disconnect
-    SFStop();
+    sfx_stop();
     
     return result == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }

@@ -16,8 +16,8 @@ A collection of base functions for SF applications to provide consistent behavio
 ## Connection Management
 
 ```c
-bool SFStart();      // Open connection to drive
-bool SFStop();    // Close connection to drive
+bool sfx_start();      // Open connection to drive
+bool sfx_stop();    // Close connection to drive
 
 ## Path Manipulation
 

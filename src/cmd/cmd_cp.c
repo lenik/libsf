@@ -85,9 +85,16 @@ int cmd_cp(int argc, char** argv) {
     int interactive = 0; // -i flag
     int verbose_count = 0;  // -v flag count
     
-    // Reset getopt
+    // Reset getopt - must reset before each use to avoid interference from previous commands
+    // CRITICAL: optind must be reset to 1 (not 0) because argv[0] is the command name
+    // and we want to start parsing from argv[1]
     optind = 1;
     opterr = 0;
+    optopt = 0;
+#ifdef __GLIBC__
+    // On glibc systems, we might need to reset optreset if available
+    // But optreset is not standard, so we just ensure optind is correct
+#endif
     
     static struct option long_options[] = {
         {"recursive", no_argument, 0, 'r'},
@@ -99,7 +106,10 @@ int cmd_cp(int argc, char** argv) {
     };
     
     int opt;
-    while ((opt = getopt_long(argc, argv, "rfivh", long_options, NULL)) != -1) {
+    // Only parse options if there are arguments (argc > 1, since argv[0] is command name)
+    // Note: getopt_long expects argv[0] to be program name, but we pass command name.
+    // We set optind=1 to start parsing from argv[1] (first option/argument).
+    while (argc > 1 && (opt = getopt_long(argc, argv, "rfivh", long_options, NULL)) != -1) {
         switch (opt) {
             case 'r':
                 recursive = 1;
@@ -129,7 +139,10 @@ int cmd_cp(int argc, char** argv) {
         }
     }
     
-    if (optind + 2 > argc) {
+    // Need at least 2 arguments: source and destination (optind points to first non-option arg)
+    // After getopt, optind points to first non-option argument
+    // We need: optind (source) and at least one more (dest), so optind + 1 < argc
+    if (optind + 1 >= argc) {
         printf("Usage: cp [OPTION]... SOURCE... DEST\n");
         printf("Try 'cp --help' for more information.\n");
         return -1;

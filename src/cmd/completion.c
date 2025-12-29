@@ -5,6 +5,8 @@
 #include <string.h>
 #include <unistd.h>
 #include <sys/types.h>
+#include <sys/stat.h>
+#include <pwd.h>
 #include <termios.h>
 #include <ctype.h>
 #ifdef HAVE_READLINE
@@ -23,6 +25,10 @@ void completion_set_rlwrap(int value) { use_rlwrap = value; }
 int completion_get_rlwrapped(void) { return is_rlwrapped; }
 int completion_get_rledit(void) { return use_rledit; }
 int completion_get_rlwrap(void) { return use_rlwrap; }
+
+// Forward declarations for history functions
+static void load_history(void);
+static void save_history(void);
 
 // Function to check if parent process is rlwrap or readline-editor
 static int check_parent_process(void) {
@@ -76,6 +82,12 @@ static int check_parent_process(void) {
 // Initialize completion system (detect rlwrap, etc.)
 void completion_init(void) {
     is_rlwrapped = check_parent_process();
+    
+    // Load history from file
+    load_history();
+    
+    // Register save_history to be called on exit
+    atexit(save_history);
 }
 
 // Auto-exec with rlwrap if needed
@@ -191,7 +203,8 @@ static void get_sysvar_completions(const char* prefix, char completions[][256], 
         "io_slowdown", "loglevel", "drive", "partition", "password", NULL
     };
     
-    size_t prefix_len = strlen(prefix);
+    // Handle NULL prefix
+    size_t prefix_len = prefix ? strlen(prefix) : 0;
     for (int i = 0; sysvars[i] && *count < 16; i++) {
         if (prefix_len == 0 || strncmp(sysvars[i], prefix, prefix_len) == 0) {
             strncpy(completions[*count], sysvars[i], 255);
@@ -333,51 +346,90 @@ static void get_path_completions(const char* prefix, char completions[][256], in
     string_list_free(list);
 }
 
+// Structure to pass completion data to callbacks
+typedef struct {
+    const char* prefix;
+    size_t prefix_len;
+    char (*completions)[256];
+    int* count;
+} completion_data_t;
+
+// Command enumeration callback
+static void command_callback(const CommandDescriptor* cmd, void* user_data) {
+    completion_data_t* data = (completion_data_t*)user_data;
+    if (!data) return;
+    
+    if (*(data->count) >= 16) return;
+    
+    // Validate cmd and cmd->name
+    if (!cmd || !cmd->name) return;
+    
+    // Check if command name matches prefix
+    if (data->prefix_len == 0 || strncmp(cmd->name, data->prefix, data->prefix_len) == 0) {
+        size_t name_len = strlen(cmd->name);
+        if (name_len > 255) name_len = 255;
+        strncpy(data->completions[*(data->count)], cmd->name, name_len);
+        data->completions[*(data->count)][name_len] = '\0';
+        (*(data->count))++;
+    }
+    
+    // Check aliases
+    if (cmd->aliases) {
+        for (int i = 0; cmd->aliases[i] && *(data->count) < 16; i++) {
+            if (!cmd->aliases[i]) continue;
+            if (data->prefix_len == 0 || strncmp(cmd->aliases[i], data->prefix, data->prefix_len) == 0) {
+                size_t alias_len = strlen(cmd->aliases[i]);
+                if (alias_len > 255) alias_len = 255;
+                strncpy(data->completions[*(data->count)], cmd->aliases[i], alias_len);
+                data->completions[*(data->count)][alias_len] = '\0';
+                (*(data->count))++;
+            }
+        }
+    }
+}
+
+// Alias enumeration callback
+static void alias_callback(const char* name, const char* value, void* user_data) {
+    (void)value;
+    completion_data_t* data = (completion_data_t*)user_data;
+    if (!data) return;
+    
+    if (*(data->count) >= 16) return;
+    
+    // Validate name
+    if (!name) return;
+    
+    if (data->prefix_len == 0 || strncmp(name, data->prefix, data->prefix_len) == 0) {
+        size_t name_len = strlen(name);
+        if (name_len > 255) name_len = 255;
+        strncpy(data->completions[*(data->count)], name, name_len);
+        data->completions[*(data->count)][name_len] = '\0';
+        (*(data->count))++;
+    }
+}
+
 // Get command completions
 static void get_completions(const char* prefix, char completions[][256], int* count) {
     *count = 0;
     
-    // Enumerate commands and find matches
-    void callback(const CommandDescriptor* cmd, void* user_data) {
-        (void)user_data;
-        if (*count >= 16) return;
-        
-        // Check if command name matches prefix
-        if (strncmp(cmd->name, prefix, strlen(prefix)) == 0) {
-            strncpy(completions[*count], cmd->name, 255);
-            completions[*count][255] = '\0';
-            (*count)++;
-        }
-        
-        // Check aliases
-        if (cmd->aliases) {
-            for (int i = 0; cmd->aliases[i] && *count < 16; i++) {
-                if (strncmp(cmd->aliases[i], prefix, strlen(prefix)) == 0) {
-                    strncpy(completions[*count], cmd->aliases[i], 255);
-                    completions[*count][255] = '\0';
-                    (*count)++;
-                }
-            }
-        }
-    }
+    // Validate prefix
+    if (!prefix) return;
+    size_t prefix_len = strlen(prefix);
     
-    enumerate_commands(callback, NULL);
+    // Prepare data structure for callbacks
+    completion_data_t data = {
+        .prefix = prefix,
+        .prefix_len = prefix_len,
+        .completions = completions,
+        .count = count
+    };
+    
+    // Enumerate commands
+    enumerate_commands(command_callback, &data);
     
     // Also check user-defined aliases
     extern void alias_enumerate(void (*callback)(const char* name, const char* value, void* user_data), void* user_data);
-    void alias_callback(const char* name, const char* value, void* user_data) {
-        (void)value;
-        (void)user_data;
-        if (*count >= 16) return;
-        
-        if (strncmp(name, prefix, strlen(prefix)) == 0) {
-            strncpy(completions[*count], name, 255);
-            completions[*count][255] = '\0';
-            (*count)++;
-        }
-    }
-    
-    alias_enumerate(alias_callback, NULL);
+    alias_enumerate(alias_callback, &data);
 }
 
 // Handle TAB completion
@@ -442,14 +494,27 @@ static int handle_tab_completion(char* line, int* cursor_pos, int max_len) {
         // Single completion - complete it
         const char* completion = completions[0];
         int completion_len = strlen(completion);
-        int remaining = max_len - *cursor_pos;
+        int current_line_len = strlen(line);
         
-        if (completion_len > prefix_len && remaining >= (completion_len - prefix_len)) {
-            // Insert the rest of the completion
+        // Calculate the new line length after completion
+        int chars_to_insert = completion_len - prefix_len;
+        int new_line_len = current_line_len + chars_to_insert;
+        
+        // Check bounds: ensure we don't exceed buffer and have room for null terminator
+        if (completion_len > prefix_len && 
+            word_start + completion_len < max_len &&
+            new_line_len < max_len) {
+            // Calculate how many characters need to be moved
+            int chars_after_cursor = current_line_len - *cursor_pos;
+            
+            // Move the text after cursor to make room for completion (including null terminator)
             memmove(line + word_start + completion_len, 
                    line + *cursor_pos, 
-                   strlen(line + *cursor_pos) + 1);
+                   chars_after_cursor + 1);  // +1 for null terminator
+            
+            // Insert the completion
             memcpy(line + word_start, completion, completion_len);
+            
             *cursor_pos = word_start + completion_len;
             return 1;
         }
@@ -473,12 +538,24 @@ static int handle_tab_completion(char* line, int* cursor_pos, int max_len) {
         }
         
         if (common_len > prefix_len) {
-            int remaining = max_len - *cursor_pos;
-            if (remaining >= (common_len - prefix_len)) {
+            int current_line_len = strlen(line);
+            int chars_to_insert = common_len - prefix_len;
+            int new_line_len = current_line_len + chars_to_insert;
+            
+            // Check bounds: ensure we don't exceed buffer and have room for null terminator
+            if (word_start + common_len < max_len &&
+                new_line_len < max_len) {
+                // Calculate how many characters need to be moved
+                int chars_after_cursor = current_line_len - *cursor_pos;
+                
+                // Move the text after cursor to make room for common prefix (including null terminator)
                 memmove(line + word_start + common_len,
                        line + *cursor_pos,
-                       strlen(line + *cursor_pos) + 1);
+                       chars_after_cursor + 1);  // +1 for null terminator
+                
+                // Insert the common prefix
                 memcpy(line + word_start, completions[0], common_len);
+                
                 *cursor_pos = word_start + common_len;
                 return 1;
             }
@@ -540,6 +617,92 @@ static void redraw_line(const char* line, int cursor_pos) {
     }
     
     fflush(stdout);
+}
+
+// Get history file path
+static const char* get_history_file_path(void) {
+    static char history_path[512] = {0};
+    if (history_path[0] != '\0') {
+        return history_path;
+    }
+    
+    const char* home = getenv("HOME");
+    if (!home) {
+        struct passwd* pw = getpwuid(getuid());
+        if (pw && pw->pw_dir) {
+            home = pw->pw_dir;
+        }
+    }
+    
+    if (home) {
+        snprintf(history_path, sizeof(history_path), "%s/.sf-cmd-history", home);
+    } else {
+        // Fallback to current directory if HOME is not available
+        snprintf(history_path, sizeof(history_path), ".sf-cmd-history");
+    }
+    
+    return history_path;
+}
+
+// Load history from file
+static void load_history(void) {
+    const char* history_file = get_history_file_path();
+    FILE* f = fopen(history_file, "r");
+    if (!f) {
+        return;  // No history file exists yet, that's okay
+    }
+    
+    char line[1024];
+    while (fgets(line, sizeof(line), f) && history_count < MAX_HISTORY) {
+        // Remove trailing newline
+        size_t len = strlen(line);
+        if (len > 0 && line[len - 1] == '\n') {
+            line[len - 1] = '\0';
+        }
+        if (len > 0 && line[len - 1] == '\r') {
+            line[len - 1] = '\0';
+        }
+        
+        // Skip empty lines
+        if (strlen(line) == 0) {
+            continue;
+        }
+        
+        // Don't add duplicate consecutive entries
+        if (history_count > 0 && history[history_count - 1] && 
+            strcmp(history[history_count - 1], line) == 0) {
+            continue;
+        }
+        
+        history[history_count] = strdup(line);
+        if (history[history_count]) {
+            history_count++;
+        }
+    }
+    
+    fclose(f);
+}
+
+// Save history to file
+static void save_history(void) {
+    if (history_count == 0) {
+        return;  // Nothing to save
+    }
+    
+    const char* history_file = get_history_file_path();
+    FILE* f = fopen(history_file, "w");
+    if (!f) {
+        return;  // Can't write history file, that's okay
+    }
+    
+    // Write history entries (oldest first)
+    for (int i = 0; i < history_count; i++) {
+        if (history[i]) {
+            fprintf(f, "%s\n", history[i]);
+        }
+    }
+    
+    fclose(f);
 }
 
 // Add command to history
@@ -617,19 +780,23 @@ int read_line_with_completion(char* line, size_t size) {
             }
         } else if (c == 27) {  // ESC - might be arrow key
             int arrow = read_escape_sequence();
-            if (arrow == 1) {  // Up arrow - previous history
+            if (arrow == 1) {  // Up arrow - previous history (go to older commands)
                 if (history_count > 0) {
                     if (history_index == -1) {
                         // Save current line if we're starting history browsing
                         current_line[cursor_pos] = '\0';
                         strncpy(saved_current_line, current_line, sizeof(saved_current_line) - 1);
                         saved_current_line[sizeof(saved_current_line) - 1] = '\0';
-                    }
-                    history_index++;
-                    if (history_index >= history_count) {
+                        // Start from most recent command (history_count - 1)
                         history_index = history_count - 1;
+                    } else {
+                        // Go to older command (decrement index)
+                        history_index--;
+                        if (history_index < 0) {
+                            history_index = 0;  // Stay at oldest command
+                        }
                     }
-                    if (history_index >= 0 && history[history_index]) {
+                    if (history_index >= 0 && history_index < history_count && history[history_index]) {
                         strncpy(current_line, history[history_index], size - 1);
                         current_line[size - 1] = '\0';
                         cursor_pos = strlen(current_line);
@@ -637,11 +804,11 @@ int read_line_with_completion(char* line, size_t size) {
                         redraw_line(current_line, cursor_pos);
                     }
                 }
-            } else if (arrow == 2) {  // Down arrow - next history
+            } else if (arrow == 2) {  // Down arrow - next history (go to newer commands)
                 if (history_index >= 0) {
-                    history_index--;
-                    if (history_index < 0) {
-                        // Back to saved current line
+                    history_index++;
+                    if (history_index >= history_count) {
+                        // Back to saved current line (beyond most recent)
                         strncpy(current_line, saved_current_line, size - 1);
                         current_line[size - 1] = '\0';
                         cursor_pos = strlen(current_line);
@@ -694,19 +861,23 @@ int read_line_with_completion(char* line, size_t size) {
                 cursor_pos++;
                 redraw_line(current_line, cursor_pos);
             }
-        } else if (c == 16) { // Ctrl-P - previous history (UP)
+        } else if (c == 16) { // Ctrl-P - previous history (UP - go to older commands)
             if (history_count > 0) {
                 if (history_index == -1) {
                     // Save current line if we're starting history browsing
                     current_line[cursor_pos] = '\0';
                     strncpy(saved_current_line, current_line, sizeof(saved_current_line) - 1);
                     saved_current_line[sizeof(saved_current_line) - 1] = '\0';
-                }
-                history_index++;
-                if (history_index >= history_count) {
+                    // Start from most recent command (history_count - 1)
                     history_index = history_count - 1;
+                } else {
+                    // Go to older command (decrement index)
+                    history_index--;
+                    if (history_index < 0) {
+                        history_index = 0;  // Stay at oldest command
+                    }
                 }
-                if (history_index >= 0 && history[history_index]) {
+                if (history_index >= 0 && history_index < history_count && history[history_index]) {
                     strncpy(current_line, history[history_index], size - 1);
                     current_line[size - 1] = '\0';
                     cursor_pos = strlen(current_line);
@@ -714,11 +885,11 @@ int read_line_with_completion(char* line, size_t size) {
                     redraw_line(current_line, cursor_pos);
                 }
             }
-        } else if (c == 14) { // Ctrl-N - next history (DOWN)
+        } else if (c == 14) { // Ctrl-N - next history (DOWN - go to newer commands)
             if (history_index >= 0) {
-                history_index--;
-                if (history_index < 0) {
-                    // Back to saved current line
+                history_index++;
+                if (history_index >= history_count) {
+                    // Back to saved current line (beyond most recent)
                     strncpy(current_line, saved_current_line, size - 1);
                     current_line[size - 1] = '\0';
                     cursor_pos = strlen(current_line);

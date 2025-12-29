@@ -173,6 +173,22 @@ int args_parse(const char* line, int* argc, char*** argv) {
         args[count++] = arg;
     }
     
+    // Add null terminator after last argument (required for functions like getopt_long)
+    // Ensure we have space for the null terminator
+    if (count >= capacity) {
+        capacity += 1;
+        char** new_args = realloc(args, capacity * sizeof(char*));
+        if (!new_args) {
+            for (size_t i = 0; i < count; i++) {
+                free(args[i]);
+            }
+            free(args);
+            return -1;
+        }
+        args = new_args;
+    }
+    args[count] = NULL;  // Null terminator
+    
     *argc = (int)count;
     *argv = args;
     

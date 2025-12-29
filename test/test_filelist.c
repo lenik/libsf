@@ -92,7 +92,7 @@ int main(int argc, char *argv[]) {
     }
     
     // Connect to drive
-    if (!SFStart()) {
+    if (!sfx_start()) {
         logerror_fmt("Failed to start SF connection");
         exit(EXIT_FAILURE);
     }
@@ -115,7 +115,7 @@ int main(int argc, char *argv[]) {
         uint32_t error = SFGetLastError();
         logerror_fmt("SFGetFileList failed: returned %d, error code: %d (%s)", 
             cc, error, getErrorName(error));
-        SFStop();
+        sfx_stop();
         exit(EXIT_FAILURE);
     }
     
@@ -141,7 +141,7 @@ int main(int argc, char *argv[]) {
         file_list = malloc(cc);
         if (!file_list) {
             logerror_fmt("Failed to allocate %d bytes", cc);
-            SFStop();
+            sfx_stop();
             exit(EXIT_FAILURE);
         }
         
@@ -151,7 +151,7 @@ int main(int argc, char *argv[]) {
             logerror_fmt("SFGetFileList failed on second call: returned %d, error code: %d (%s)", 
                 cc, error, getErrorName(error));
             free(file_list);
-            SFStop();
+            sfx_stop();
             exit(EXIT_FAILURE);
         }
         file_list[cc] = '\0';
@@ -195,7 +195,7 @@ int main(int argc, char *argv[]) {
     
     // Cleanup
     free(file_list);
-    SFStop();
+    sfx_stop();
     
     return 0;
 }

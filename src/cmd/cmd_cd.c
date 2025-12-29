@@ -3,7 +3,8 @@
 #include <string.h>
 
 int cmd_cd(int argc, char** argv) {
-    const char* path = (argc > 0 && argv[0]) ? argv[0] : "/";
+    // argv[0] is command name, argv[1] is the path argument
+    const char* path = (argc > 1 && argv[1]) ? argv[1] : "/";
     
     // Handle special cases: "cd ." and "cd .."
     if (strcmp(path, ".") == 0) {

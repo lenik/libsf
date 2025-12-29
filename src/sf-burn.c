@@ -94,7 +94,7 @@ int get_first_drive(char* drive, size_t drive_size) {
 
 int open_drive(const char* drive) {
     sfx_setDrive(drive);
-    return SFStart() ? 0 : -1;
+    return sfx_start() ? 0 : -1;
 }
 
 // Callback function for burning progress
@@ -213,7 +213,7 @@ int main(int argc, char* argv[]) {
     }
     
     // Close the drive
-    SFStop();
+    sfx_stop();
     logmesg("Closed drive connection");
     printf("ISO burn operation completed successfully\n");
     

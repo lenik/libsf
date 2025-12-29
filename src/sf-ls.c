@@ -95,7 +95,7 @@ int main(int argc, char *argv[]) {
     }
     
     // Connect to drive
-    if (!SFStart()) {
+    if (!sfx_start()) {
         exit(EXIT_FAILURE);
     }
     
@@ -103,7 +103,7 @@ int main(int argc, char *argv[]) {
     int result = list_directory(path);
     
     // Disconnect
-    SFStop();
+    sfx_stop();
     
     return result;
 }

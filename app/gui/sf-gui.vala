@@ -51,11 +51,11 @@ extern static bool loadDefaultPartition();
 [CCode (cname = "sfx_loadDefaults", cheader_filename = "sf-base.h")]
 extern static bool loadDefaults();
 
-[CCode (cname = "SFStart", cheader_filename = "sf-base.h")]
-extern static bool SFStart();
+[CCode (cname = "sfx_start", cheader_filename = "sf-base.h")]
+extern static bool sfx_start();
 
-[CCode (cname = "SFStop", cheader_filename = "sf-base.h")]
-extern static bool SFStop();
+[CCode (cname = "sfx_stop", cheader_filename = "sf-base.h")]
+extern static bool sfx_stop();
 
 [CCode (cname = "setFileListSeparators", cheader_filename = "sf-base.h")]
 extern static void setFileListSeparators(string szDirHead, string szFileHead, 

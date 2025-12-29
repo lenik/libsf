@@ -23,7 +23,7 @@
 // Options
 static int delete_extras = 0; // --delete option
 
-// Use SFStart/SFStop from base for connection and defaults
+// Use sfx_start/sfx_stop from base for connection and defaults
 
 // Function to check device availability
 int check_device_availability() {
@@ -412,7 +412,7 @@ int main(int argc, char* argv[]) {
     
     // Check device availability
     // Open the drive
-    if (!SFStart()) {
+    if (!sfx_start()) {
         logmesg("Failed to open drive");
         return 1;
     }
@@ -429,7 +429,7 @@ int main(int argc, char* argv[]) {
     }
     
     // Close the drive
-    SFStop();
+    sfx_stop();
     logmesg("Closed drive connection");
     
     return result == 0 ? 0 : 1;
