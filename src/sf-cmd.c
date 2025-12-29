@@ -632,7 +632,7 @@ int main(int argc, char *argv[]) {
     
     // Main command loop
     char command[512];
-    printf("SF Storage Explorer (Text Mode). Type 'help' for available commands.\n");
+    printf("SF Shell (Text Mode). Type 'help' for available commands.\n");
     
     while (1) {
         // Update current path from drive CWD (in case drive/partition changed)
@@ -1072,7 +1072,7 @@ int main(int argc, char *argv[]) {
     // Close the drive
     SFDiskClose();
     logmesg("Closed drive connection");
-    printf("Exited SF Storage Explorer\n");
+    printf("Exited SF Shell\n");
     
     return 0;
 }

@@ -1,0 +1,11 @@
+sf-sdk (1.0.0) unstable; urgency=medium
+
+  * Initial release
+  * Command-line tools (sf-cmd, sf-ls, sf-tree, sf-du, etc.)
+  * GUI applications (sf-gui, sf-burner)
+  * FUSE filesystem driver
+  * Core libraries with API wrappers
+  * Utility modules (string_list, wstring_list, args)
+
+ -- Lenik (谢继雷) <lenik@bodz.net>  Mon, 29 Dec 2025 21:30:00 +0800
+

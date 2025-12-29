@@ -1,0 +1,35 @@
+#!/usr/bin/make -f
+
+%:
+	dh $@
+
+override_dh_auto_build:
+	$(MAKE) -C src
+	$(MAKE) -C app/gui
+	$(MAKE) -C app/burner
+	$(MAKE) -C app/fuse
+
+override_dh_auto_install:
+	# Install binaries
+	mkdir -p debian/sf-sdk/usr/bin
+	cp bin/sf-* debian/sf-sdk/usr/bin/
+	cp app/gui/sf-gui debian/sf-sdk/usr/bin/
+	cp app/burner/sf-burner debian/sf-sdk/usr/bin/
+	cp app/fuse/sf-fs debian/sf-sdk/usr/bin/
+	
+	# Install headers
+	mkdir -p debian/sf-sdk-dev/usr/include/sf-sdk
+	cp include/*.h debian/sf-sdk-dev/usr/include/sf-sdk/
+	
+	# Install documentation
+	mkdir -p debian/sf-sdk/usr/share/doc/sf-sdk
+	cp README.md debian/sf-sdk/usr/share/doc/sf-sdk/
+	cp sfx-status.md debian/sf-sdk/usr/share/doc/sf-sdk/
+	cp src/*.md debian/sf-sdk/usr/share/doc/sf-sdk/ 2>/dev/null || true
+
+override_dh_auto_clean:
+	$(MAKE) -C src clean
+	$(MAKE) -C app/gui clean
+	$(MAKE) -C app/burner clean
+	$(MAKE) -C app/fuse clean
+

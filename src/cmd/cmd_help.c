@@ -9,7 +9,7 @@ static void print_command_info(const CommandDescriptor* cmd, void* user_data) {
 
 void show_help(const char* prog_name) {
     (void)prog_name;
-    printf("SF Storage Explorer (Text Mode)\n");
+    printf("SF Shell (Text Mode)\n");
     printf("Available commands:\n");
     enumerate_commands(print_command_info, NULL);
     printf("\n");
@@ -97,7 +97,7 @@ const CommandDescriptor cmd_quit_desc = {
     .min_prefix_len = 1,
     .description = "Exit the program",
     .usage = "quit or exit",
-    .help_text = "Exits the SF Storage Explorer.",
+    .help_text = "Exits the SF Shell.",
     .execute = cmd_quit
 };
 

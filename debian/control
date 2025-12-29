@@ -1,0 +1,28 @@
+Source: sf-sdk
+Section: utils
+Priority: optional
+Maintainer: Lenik <sfsdk@bodz.net>
+Build-Depends: debhelper (>= 13), gcc, make, valac, libgtk-3-dev, libfuse3-dev, libmagic-dev
+Standards-Version: 4.6.0
+Homepage: https://github.com/yourusername/sf-sdk
+
+Package: sf-sdk
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}, libfuse3-3, libmagic1
+Description: SF Storage Device SDK
+ A comprehensive SDK for interacting with SF (seczure) storage devices.
+ Provides command-line tools, GUI applications, and a FUSE filesystem driver.
+ .
+ Features:
+  - Interactive command shell (sf-cmd) with 30+ built-in commands
+  - GTK3 file manager (sf-gui)
+  - ISO creation and burning utility (sf-burner)
+  - FUSE filesystem driver for mounting devices
+  - Various command-line utilities (ls, tree, du, push, pull, etc.)
+
+Package: sf-sdk-dev
+Architecture: any
+Depends: sf-sdk (= ${binary:Version}), ${misc:Depends}
+Description: Development files for SF Storage Device SDK
+ Headers and libraries for developing applications using the SF SDK.
+
