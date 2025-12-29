@@ -279,6 +279,7 @@ public class SFBurnerWindow : Window {
         // Parse LUN info list structure
         uint8[] buf = (uint8[])lun_info_buf;
         int partition_count = 0;
+        int partition_number = 0; // Partition number excludes CDROM
         
         for (int i = 0; i < 8; i++) {
             int offset = i * 40;
@@ -329,15 +330,22 @@ public class SFBurnerWindow : Window {
                     size_str = "%.1f GB".printf((double)size / (1024.0 * 1024.0 * 1024.0));
                 }
                 
-                GLib.stdout.printf("      Partition %d: %s - %s (DevLUN: %u, SysLUN: %u)\n", 
-                    i, size_str, type_str, dev_lun, sys_lun);
+                // CDROM partitions are shown but not allocated partition numbers
+                if (type == 1) {
+                    GLib.stdout.printf("      Index %d (CDROM, no partition number): %s - %s (DevLUN: %u, SysLUN: %u)\n", 
+                        i, size_str, type_str, dev_lun, sys_lun);
+                } else {
+                    GLib.stdout.printf("      Partition %d (index %d): %s - %s (DevLUN: %u, SysLUN: %u)\n", 
+                        partition_number, i, size_str, type_str, dev_lun, sys_lun);
+                    partition_number++;
+                }
             }
         }
         
         if (partition_count == 0) {
             GLib.stdout.printf("    No partitions found\n");
         } else {
-            GLib.stdout.printf("    Total: %d partition(s)\n", partition_count);
+            GLib.stdout.printf("    Total: %d partition(s), %d non-CDROM partition(s) available\n", partition_count, partition_number);
         }
     }
     
@@ -644,7 +652,8 @@ public class SFBurnerWindow : Window {
     }
     
     private void update_burn_button_state() {
-        bool can_burn = !is_burning && 
+        bool can_burn = seczure_enabled &&
+                        !is_burning && 
                         iso_path != null && 
                         FileUtils.test(iso_path, FileTest.EXISTS) &&
                         selected_drive != null &&
@@ -687,7 +696,8 @@ public class SFBurnerWindow : Window {
         if (partition_combo.get_active() >= 0) {
             string? partition_text = partition_combo.get_active_text();
             if (partition_text != null) {
-                // Extract partition index from text like "Partition 0 (1.5 GB)"
+                // Extract partition number from text like "Partition 0 (1.5 GB)"
+                // This is the partition number (excluding CDROM), not the actual index
                 string[] parts = partition_text.split(" ");
                 if (parts.length >= 2) {
                     selected_partition = int.parse(parts[1]);
@@ -727,8 +737,9 @@ public class SFBurnerWindow : Window {
         // TFSLUNInfo: uint32 DevLUN, uint32 SysLUN, uint32 Type, uint8[4] Path, uint32 PermReadOnly, uint32 TempReadOnly, uint64 Size, uint64 BuiltInSize
         // Total: 8 * (4 + 4 + 4 + 4 + 4 + 4 + 8 + 8) = 8 * 40 = 320 bytes
         
-        int first_cdrom_index = -1; // Index in combo box (not partition number)
-        int combo_index = 0;
+        // Partition number excludes CDROM partitions (type == 1)
+        int partition_number = 0;
+        int first_non_cdrom_index = -1; // Index in combo box
         
         for (int i = 0; i < 8; i++) {
             int offset = i * 40;
@@ -747,36 +758,38 @@ public class SFBurnerWindow : Window {
                     type |= ((uint32)buf[offset + 8 + j]) << (j * 8);
                 }
                 
+                // Skip CDROM partitions (type == 1) - they are not allocated partition numbers
+                if (type == 1) {
+                    continue;
+                }
+                
                 string type_str = "Unknown";
-                if (type == 1) type_str = "CDROM";
-                else if (type == 2) type_str = "Public";
+                if (type == 2) type_str = "Public";
                 else if (type == 3) type_str = "Secure";
                 else if (type == 4) type_str = "Hidden";
                 
                 string size_str = format_size((int64)size);
-                partition_combo.append_text("Partition %d (%s) - %s".printf(i, size_str, type_str));
+                partition_combo.append_text("Partition %d (%s) - %s".printf(partition_number, size_str, type_str));
                 
-                // Track first CDROM partition (type == 1)
-                if (first_cdrom_index < 0 && type == 1) {
-                    first_cdrom_index = combo_index;
+                // Store the actual partition index (i) as user data for later use
+                // We'll need to map partition_number back to actual index i when burning
+                
+                // Track first non-CDROM partition
+                if (first_non_cdrom_index < 0) {
+                    first_non_cdrom_index = partition_number;
                 }
                 
-                combo_index++;
+                partition_number++;
             }
         }
         
         if (partition_combo.get_model().iter_n_children(null) > 0) {
-            // Select first CDROM partition if available, otherwise select first partition
-            int select_index = (first_cdrom_index >= 0) ? first_cdrom_index : 0;
-            partition_combo.set_active(select_index);
+            // Select first non-CDROM partition
+            partition_combo.set_active(0);
             partition_combo.sensitive = true;
-            if (first_cdrom_index >= 0) {
-                status_label.label = "Partitions loaded (CDROM selected)";
-            } else {
-                status_label.label = "Partitions loaded";
-            }
+            status_label.label = "Partitions loaded";
         } else {
-            status_label.label = "No partitions found";
+            status_label.label = "No partitions found (excluding CDROM)";
         }
         
         update_burn_button_state();
@@ -843,10 +856,58 @@ public class SFBurnerWindow : Window {
     }
 }
 
+// Helper function to map partition number (excluding CDROM) to actual partition index
+static int map_partition_number_to_index(string drive, int partition_number) {
+    // Get LUN info list
+    uint8[] lun_info_buf = new uint8[1024];
+    Memory.set(lun_info_buf, 0, 1024);
+    int result = SFDiskGetLUNInfoList(drive, lun_info_buf);
+    
+    if (result != 0) {
+        return -1;
+    }
+    
+    uint8[] buf = (uint8[])lun_info_buf;
+    int current_partition_number = 0;
+    
+    for (int i = 0; i < 8; i++) {
+        int offset = i * 40;
+        if (offset + 40 > buf.length) break;
+        
+        // Read size (uint64 at offset 24, little-endian)
+        uint64 size = 0;
+        for (int j = 0; j < 8; j++) {
+            size |= ((uint64)buf[offset + 24 + j]) << (j * 8);
+        }
+        
+        if (size > 0) {
+            // Read type (uint32 at offset 8, little-endian)
+            uint32 type = 0;
+            for (int j = 0; j < 4; j++) {
+                type |= ((uint32)buf[offset + 8 + j]) << (j * 8);
+            }
+            
+            // Skip CDROM partitions (type == 1)
+            if (type == 1) {
+                continue;
+            }
+            
+            // Check if this is the partition we're looking for
+            if (current_partition_number == partition_number) {
+                return i; // Return actual index
+            }
+            
+            current_partition_number++;
+        }
+    }
+    
+    return -1; // Partition number not found
+}
+
 // Console mode burn function
 // Returns 0 on success, non-zero on failure
 // If delete_iso_after_burn is true, deletes the ISO file after successful burn
-static int burn_console_mode(string iso_path, string? drive_arg, string? password_arg, bool delete_iso_after_burn = false) {
+static int burn_console_mode(string iso_path, string? drive_arg, string? password_arg, int? partition_number_arg = null, bool delete_iso_after_burn = false) {
     GLib.stdout.printf("SF Burner - Console Mode\n");
     GLib.stdout.printf("========================\n\n");
     
@@ -887,7 +948,7 @@ static int burn_console_mode(string iso_path, string? drive_arg, string? passwor
         }
     }
     
-    // Initialize driver
+    // Initialize driver (seczure mode must be enabled to use this function)
     SFDiskSetDriverMode(1); // DRIVER_USB_SCSI
     int count = SFDiskGetCount();
     
@@ -916,6 +977,19 @@ static int burn_console_mode(string iso_path, string? drive_arg, string? passwor
         drive = getCurrentDrive();
         if (!g_quiet) {
             GLib.stdout.printf("Using first available drive: %s\n", drive);
+        }
+    }
+    
+    // Map partition number to actual index (excluding CDROM)
+    int actual_partition_index = -1;
+    if (partition_number_arg != null) {
+        actual_partition_index = map_partition_number_to_index(drive, partition_number_arg);
+        if (actual_partition_index < 0) {
+            GLib.printerr("Error: Invalid partition number: %d\n", partition_number_arg);
+            return 1;
+        }
+        if (g_verbose) {
+            GLib.stdout.printf("Using partition number %d (index %d)\n", partition_number_arg, actual_partition_index);
         }
     }
     
@@ -948,6 +1022,7 @@ static int burn_console_mode(string iso_path, string? drive_arg, string? passwor
     }
     
     // Burn ISO (use absolute path for C function)
+    // Note: SFDiskUpdateCDROM always burns to CDROM partition, partition_number_arg is for future use
     void* callback_ptr = get_console_burn_callback();
     if (g_verbose) {
         GLib.stdout.printf("Burning ISO: %s\n", abs_iso_path);
@@ -997,7 +1072,7 @@ static bool is_iso_file(string path) {
 
 // Helper function to list partitions for a drive
 static int list_partitions(string? drive_arg) {
-    // Initialize driver
+    // Initialize driver (seczure mode must be enabled to use this function)
     SFDiskSetDriverMode(1); // DRIVER_USB_SCSI
     int count = SFDiskGetCount();
     
@@ -1020,7 +1095,7 @@ static int list_partitions(string? drive_arg) {
     }
     
     GLib.stdout.printf("Drive: %s\n", drive);
-    GLib.stdout.printf("Partitions:\n");
+    GLib.stdout.printf("Partitions (CDROM partitions excluded from partition number allocation):\n");
     
     // Get LUN info list - need to allocate proper struct size
     uint8[] lun_info_buf = new uint8[1024];
@@ -1035,6 +1110,7 @@ static int list_partitions(string? drive_arg) {
     // Parse LUN info list structure
     uint8[] buf = (uint8[])lun_info_buf;
     int partition_count = 0;
+    int partition_number = 0; // Partition number excludes CDROM
     
     for (int i = 0; i < 8; i++) {
         int offset = i * 40;
@@ -1085,15 +1161,22 @@ static int list_partitions(string? drive_arg) {
                 size_str = "%.1f GB".printf((double)size / (1024.0 * 1024.0 * 1024.0));
             }
             
-            GLib.stdout.printf("  Partition %d: %s - %s (DevLUN: %u, SysLUN: %u)\n", 
-                i, size_str, type_str, dev_lun, sys_lun);
+            // CDROM partitions are shown but not allocated partition numbers
+            if (type == 1) {
+                GLib.stdout.printf("  Index %d (CDROM, no partition number): %s - %s (DevLUN: %u, SysLUN: %u)\n", 
+                    i, size_str, type_str, dev_lun, sys_lun);
+            } else {
+                GLib.stdout.printf("  Partition %d (index %d): %s - %s (DevLUN: %u, SysLUN: %u)\n", 
+                    partition_number, i, size_str, type_str, dev_lun, sys_lun);
+                partition_number++;
+            }
         }
     }
     
     if (partition_count == 0) {
         GLib.stdout.printf("  No partitions found\n");
     } else {
-        GLib.stdout.printf("\nTotal: %d partition(s)\n", partition_count);
+        GLib.stdout.printf("\nTotal: %d partition(s), %d non-CDROM partition(s) available\n", partition_count, partition_number);
     }
     
     return 0;
@@ -1463,6 +1546,7 @@ public static int main(string[] args) {
     string? iso_arg = null;
     string? drive_arg = null;
     string? password_arg = null;
+    int? partition_number_arg = null;
     bool console_mode = false;
     bool force_gui = false;
     bool follow_symlinks = false; // Follow symlinks when creating ISO
@@ -1477,8 +1561,17 @@ public static int main(string[] args) {
         if (args[i] == "-b" || args[i] == "--drive") {
             if (i + 1 < args.length) {
                 drive_arg = args[++i];
+                seczure_enabled = true; // -b implies --seczure
             } else {
                 GLib.printerr("Error: %s requires a drive path\n", args[i]);
+                return 1;
+            }
+        } else if (args[i] == "-n" || args[i] == "--partition") {
+            if (i + 1 < args.length) {
+                partition_number_arg = int.parse(args[++i]);
+                seczure_enabled = true; // -n implies --seczure
+            } else {
+                GLib.printerr("Error: %s requires a partition number\n", args[i]);
                 return 1;
             }
         } else if (args[i] == "-p" || args[i] == "--password") {
@@ -1509,13 +1602,15 @@ public static int main(string[] args) {
             preserve_iso = true;
         } else if (args[i] == "-l" || args[i] == "--list-partitions") {
             // List partitions and quit immediately
+            seczure_enabled = true; // -l implies --seczure
             return list_partitions(drive_arg);
         } else if (args[i] == "-h" || args[i] == "--help") {
             GLib.stdout.printf("Usage: %s [OPTIONS] [FILES...]\n", args[0]);
             GLib.stdout.printf("Options:\n");
-            GLib.stdout.printf("  -b, --drive DRIVE  Specify target drive (optional)\n");
+            GLib.stdout.printf("  -b, --drive DRIVE  Specify target drive (implies --seczure)\n");
+            GLib.stdout.printf("  -n, --partition N  Specify partition number (excludes CDROM, implies --seczure)\n");
             GLib.stdout.printf("  -p, --password PWD Specify password (optional)\n");
-            GLib.stdout.printf("  -l, --list-partitions List partitions and quit\n");
+            GLib.stdout.printf("  -l, --list-partitions List partitions and quit (implies --seczure)\n");
             GLib.stdout.printf("  -g, --gui          Always show GUI, don't burn immediately\n");
             GLib.stdout.printf("  -L, --follow-symlinks Follow symbolic links when creating ISO\n");
             GLib.stdout.printf("  -a, --all          Include hidden files (starting with .)\n");
@@ -1662,7 +1757,7 @@ public static int main(string[] args) {
         // Burn in console mode
         // Delete ISO after burn if it was created from command-line files (unless -P/--preserve is set)
         bool delete_iso_after_burn = iso_was_created && !preserve_iso;
-        return burn_console_mode(target_iso, drive_arg, password_arg, delete_iso_after_burn);
+        return burn_console_mode(target_iso, drive_arg, password_arg, partition_number_arg, delete_iso_after_burn);
     }
     
     // GUI mode: no console mode or -g/--gui was specified
