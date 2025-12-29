@@ -37,7 +37,7 @@ int copy_file(const char* src_path, const char* dest_path) {
     }
     
     // Create destination file on SF (partition-prefixed internally)
-    dest_fd = SFCreate_rp(dest_path);
+    dest_fd = sfx_create(dest_path);
     if (dest_fd < 0) {
         printf("Error: Cannot create destination file %s (error code: %d, %s)\n", dest_path, dest_fd, getErrorName(dest_fd));
         fclose(src_file);
@@ -77,7 +77,7 @@ int copy_file(const char* src_path, const char* dest_path) {
 // Function to create directory on SF storage
 int create_directory(const char* dir_path) {
     logmesg_fmt("Creating directory: %s", dir_path);
-    int result = SFNewDir_rp(dir_path);
+    int result = sfx_newDir(dir_path);
     if (result != 0) {
         printf("Warning: Failed to create directory %s (error code: %d, %s)\n", dir_path, result, getErrorName(result));
         return -1;
@@ -235,13 +235,13 @@ int main(int argc, char* argv[]) {
                 recursive = 1;
                 break;
             case 'P':
-                setPassword(optarg);
+                sfx_setPassword(optarg);
                 break;
             case 'p':
-                setPartition(atoi(optarg));
+                sfx_setPartition(atoi(optarg));
                 break;
             case 'b':
-                setDrive(optarg);
+                sfx_setDrive(optarg);
                 break;
             case 'v':
                 log_more();

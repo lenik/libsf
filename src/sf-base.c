@@ -2,8 +2,12 @@
 #include <string.h>
 #include <stdlib.h>
 #include <linux/limits.h>
+#include <unistd.h>
+#include <time.h>
 #include "sf-base.h"
 #include "logging.h"
+
+#define N_ATTEMPTS 10
 
 // Constants for file list parsing
 char DIR_HEAD[20] = "/";
@@ -31,36 +35,36 @@ int use_password = 0;
 int use_specific_drive = 0;
 int use_specific_partition = 0;
 
-void setDrive(const char* drive) {
+void sfx_setDrive(const char* drive) {
     strncpy(drive_name, drive, sizeof(drive_name) - 1);
     drive_name[sizeof(drive_name) - 1] = '\0';
     use_specific_drive = 1;
 }
 
-void setPartition(int partition) {
+void sfx_setPartition(int partition) {
     partition_number = partition;
     use_specific_partition = 1;
 }
 
-void setPassword(const char* pwd) {
+void sfx_setPassword(const char* pwd) {
     strncpy(password, pwd, sizeof(password) - 1);
     password[sizeof(password) - 1] = '\0';
     use_password = 1;
 }
 
-const char* getCurrentDrive() {
+const char* sfx_getCurrentDrive() {
     return drive_name;
 }
 
-int getCurrentPartition() {
+int sfx_getCurrentPartition() {
     return partition_number;
 }
 
-const char* getCurrentPassword() {
+const char* sfx_getCurrentPassword() {
     return password;
 }
 
-bool loadDefaultPassword() {
+bool sfx_loadDefaultPassword() {
     char* home_dir = getenv("HOME");
     if (!home_dir) {
         return false;
@@ -86,7 +90,7 @@ bool loadDefaultPassword() {
     return true;
 }
 
-bool loadDefaultDrive() {
+bool sfx_loadDefaultDrive() {
     // Get drive count
     int count = SFDiskGetCount();
     if (count <= 0) {
@@ -117,7 +121,7 @@ bool loadDefaultDrive() {
     return true;
 }
 
-bool loadDefaultPartition() {
+bool sfx_loadDefaultPartition() {
     struct TFSLUNInfoList list;
     int err = SFDiskGetLUNInfoList(drive_name, &list);
     if (err != 0) {
@@ -135,19 +139,19 @@ bool loadDefaultPartition() {
     return false;
 }
 
-bool loadDefaults() {
+bool sfx_loadDefaults() {
     if (!use_password) {
-        if (!loadDefaultPassword()) {
+        if (!sfx_loadDefaultPassword()) {
             return false;
         }
     }
     if (!use_specific_drive) {
-        if (!loadDefaultDrive()) {
+        if (!sfx_loadDefaultDrive()) {
             return false;
         }
     }
     if (!use_specific_partition) {
-        if (!loadDefaultPartition()) {
+        if (!sfx_loadDefaultPartition()) {
             return false;
         }
     }
@@ -161,7 +165,7 @@ bool SFStart() {
         return false;
     }
 
-    if (!loadDefaults()) {
+    if (!sfx_loadDefaults()) {
         fprintf(stderr, "Failed to load defaults, error %d: %s\n", error, getErrorName(error));
         return false;
     }
@@ -247,7 +251,7 @@ char* toQPath(char *buf, int buf_size, const char* drive, int partition, const c
 }
 
 // Drive and partition management
-int getAvailablePartitions(const char* drive, int* partitions, int max_partitions) {
+int sfx_getAvailablePartitions(const char* drive, int* partitions, int max_partitions) {
     struct TFSLUNInfoList list;
     int err = SFDiskGetLUNInfoList(drive, &list);
     if (err != 0) {
@@ -264,7 +268,7 @@ int getAvailablePartitions(const char* drive, int* partitions, int max_partition
     return count;
 }
 
-int getPartitionCount(const char* drive) {
+int sfx_getPartitionCount(const char* drive) {
     struct TFSLUNInfoList list;
     int err = SFDiskGetLUNInfoList(drive, &list);
     if (err != 0) {
@@ -281,7 +285,7 @@ int getPartitionCount(const char* drive) {
     return count;
 }
 
-bool isValidPartition(const char* drive, int partition) {
+bool sfx_isValidPartition(const char* drive, int partition) {
     struct TFSLUNInfoList list;
     int err = SFDiskGetLUNInfoList(drive, &list);
     if (err != 0) {
@@ -296,7 +300,7 @@ bool isValidPartition(const char* drive, int partition) {
     return list.m_List[partition].m_Size != 0;
 }
 
-uint64_t getPartitionSize(const char* drive, int type, int partition) {
+uint64_t sfx_getPartitionSize(const char* drive, int type, int partition) {
     struct TFSLUNInfoList list;
     int err = SFDiskGetLUNInfoList(drive, &list);
     if (err != 0) {
@@ -338,7 +342,7 @@ uint64_t getPartitionSize(const char* drive, int type, int partition) {
 }
 
 // File operations with partition prefix
-char *SFGetFileList_rp(const char* path, int *count, int *errorCode) {
+char *sfx_getFileList(const char* path, int *count, int *errorCode) {
     char path_buf[PATH_MAX];
     // Use the correct local buffer size when building the full path
     char* full_path = toRealPath(path_buf, sizeof(path_buf), path);
@@ -430,13 +434,13 @@ char *SFGetFileList_rp(const char* path, int *count, int *errorCode) {
 //     return file_list;
 // }
 
-int SFDelete_rp(const char* localPath) {
+int sfx_delete(const char* localPath) {
     char buf[PATH_MAX];
     char* full_path = toRealPath(buf, sizeof(buf), localPath);
     return SFDelete(full_path);
 }
 
-int SFRename_rp(const char* szOldName, const char* szNewName) {
+int sfx_rename(const char* szOldName, const char* szNewName) {
     char old_path[PATH_MAX];
     char new_path[PATH_MAX];
     toRealPath(old_path, sizeof(old_path), szOldName);
@@ -444,13 +448,13 @@ int SFRename_rp(const char* szOldName, const char* szNewName) {
     return SFRename(old_path, new_path);
 }
 
-uint32_t SFGetAttrEx_rp(const char* localPath) {
+uint32_t sfx_getAttrEx(const char* localPath) {
     char buf[PATH_MAX];
     char* full_path = toRealPath(buf, sizeof(buf), localPath);
     return SFGetAttrEx(full_path);
 }
 
-int64_t SFGetSize_rp(const char* localPath) {
+int64_t sfx_getSize(const char* localPath) {
     char buf[PATH_MAX];
     char* full_path = toRealPath(buf, sizeof(buf), localPath);
 
@@ -480,25 +484,25 @@ bool checkError(int error_code, const char* operation) {
     return true;
 }
 
-int SFCreate_rp(const char* localPath) {
+int sfx_create(const char* localPath) {
     char buf[PATH_MAX];
     char* full_path = toRealPath(buf, sizeof(buf), localPath);
     return SFCreate(full_path);
 }
 
-int SFOpen_rp(const char* localPath) {
+int sfx_open(const char* localPath) {
     char buf[PATH_MAX];
     char* full_path = toRealPath(buf, sizeof(buf), localPath);
     return SFOpen(full_path);
 }
 
-int SFOpenReadOnly_rp(const char* localPath) {
+int sfx_openReadOnly(const char* localPath) {
     char buf[PATH_MAX];
     char* full_path = toRealPath(buf, sizeof(buf), localPath);
     return SFOpenReadOnly(full_path);
 }
 
-int SFOpenW_rp(const uint16_t* localPath) {
+int sfx_openW(const uint16_t* localPath) {
     uint16_t buf[PATH_MAX];
     uint16_t *full_path = toRealPathW(buf, sizeof(buf) / sizeof(uint16_t), localPath);
     return SFOpenW(full_path);
@@ -534,23 +538,246 @@ char *SFReadFileHeader(const char* localPath, int bytes) {
     return buffer;
 }
 
-int SFNewDir_rp(const char* localPath) {
+int sfx_newDir(const char* localPath) {
     char buf[PATH_MAX];
     char* full_path = toRealPath(buf, sizeof(buf), localPath);
     return SFNewDir(full_path);
 }
 
-int SFRemoveDir_rp(const char* localPath) {
+int sfx_removeDir(const char* localPath) {
     char buf[PATH_MAX];
     char* full_path = toRealPath(buf, sizeof(buf), localPath);
     return SFRemoveDir(full_path);
 }
 
-int SFFormat_rp(const char* localPath) {
+int sfx_format(const char* localPath) {
     char buf[PATH_MAX];
     char* full_path = toRealPath(buf, sizeof(buf), localPath);
     fprintf(stderr, "SFFormat [%s]\n", full_path);
     int ret = SFFormat(full_path);
     fprintf(stderr, "Result = %d\n", ret);
     return ret;
+}
+
+// Temporary file/directory management
+typedef struct TempItem {
+    char* path;
+    int is_dir;  // 1 for directory, 0 for file
+    struct TempItem* next;
+} TempItem;
+
+static TempItem* temp_list = NULL;
+static int cleanup_registered = 0;
+
+// Generate random string for temp file name
+static void generate_random_string(char* buf, size_t len) {
+    const char charset[] = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+    size_t charset_size = sizeof(charset) - 1;
+    
+    // Seed random number generator
+    static int seeded = 0;
+    if (!seeded) {
+        srand((unsigned int)(time(NULL) ^ getpid()));
+        seeded = 1;
+    }
+    
+    for (size_t i = 0; i < len - 1; i++) {
+        buf[i] = charset[rand() % charset_size];
+    }
+    buf[len - 1] = '\0';
+}
+
+// Ensure /tmp directory exists on SF storage
+static bool ensure_tmp_dir(void) {
+    // Check if /tmp exists
+    uint32_t attr = sfx_getAttrEx("/tmp");
+    if (attr == FILE_ATTR_INVALID) {
+        // /tmp doesn't exist, create it
+        int result = sfx_newDir("/tmp");
+        if (result != 0) {
+            logwarn_fmt("Failed to create /tmp directory on SF storage: %s", getErrorName(result));
+            return false;
+        } else {
+            loginfo("Created /tmp directory on SF storage");
+        }
+    } else if ((attr & FILE_ATTR_DIR) != FILE_ATTR_DIR) {
+        logwarn("/tmp exists but is not a directory");
+        return false;
+    }
+    return true;
+}
+
+// Add temp item to list
+static void add_temp_item(const char* path, int is_dir) {
+    TempItem* item = malloc(sizeof(TempItem));
+    if (!item) {
+        return;
+    }
+    
+    item->path = strdup(path);
+    if (!item->path) {
+        free(item);
+        return;
+    }
+    
+    item->is_dir = is_dir;
+    item->next = temp_list;
+    temp_list = item;
+}
+
+// Cleanup all temporary files and directories
+void sfx_cleanupTempFiles(void) {
+    TempItem* current = temp_list;
+    while (current) {
+        TempItem* next = current->next;
+        
+        if (current->is_dir) {
+            // Remove directory using sfx_removeDir
+            int result = sfx_removeDir(current->path);
+            if (result != 0) {
+                logwarn_fmt("Failed to remove temp directory: %s (%s)", current->path, getErrorName(result));
+            } else {
+                loginfo_fmt("Removed temp directory: %s", current->path);
+            }
+        } else {
+            // Remove file using sfx_delete
+            int result = sfx_delete(current->path);
+            if (result != 0) {
+                logwarn_fmt("Failed to remove temp file: %s (%s)", current->path, getErrorName(result));
+            } else {
+                loginfo_fmt("Removed temp file: %s", current->path);
+            }
+        }
+        
+        free(current->path);
+        free(current);
+        current = next;
+    }
+    temp_list = NULL;
+}
+
+// Register cleanup handler (called once)
+static void register_cleanup(void) {
+    if (!cleanup_registered) {
+        atexit(sfx_cleanupTempFiles);
+        cleanup_registered = 1;
+    }
+}
+
+// Create temporary file
+char* sfx_createTempFile(const char* prefix, const char* suffix) {
+    if (!prefix) {
+        prefix = "/tmp/tmp-";
+    }
+    if (!suffix) {
+        suffix = "";
+    }
+    
+    if (!ensure_tmp_dir())
+        return NULL;
+    
+    register_cleanup();
+    
+    // Generate random name and try to create file
+    char path[PATH_MAX];
+    size_t prefix_len = strlen(prefix);
+    size_t suffix_len = strlen(suffix);
+    const size_t random_len = 8;  // Length of random string
+    
+    if (prefix_len + random_len + suffix_len + 1 >= sizeof(path)) {
+        fprintf(stderr, "Error: Template path too long\n");
+        return NULL;
+    }
+    
+    // Try up to some times to find a unique name
+    for (int attempts = 0; attempts < N_ATTEMPTS; attempts++) {
+        strcpy(path, prefix);
+        
+        // Generate random string
+        char random_str[random_len + 1];
+        generate_random_string(random_str, sizeof(random_str));
+        strcat(path, random_str);
+        strcat(path, suffix);
+        
+        // Check if file already exists
+        uint32_t attr = sfx_getAttrEx(path);
+        if (attr == FILE_ATTR_INVALID) {
+            // File doesn't exist, try to create it
+            int result = sfx_create(path);
+            if (result == 0) {
+                // Successfully created
+                char* result_path = strdup(path);
+                if (result_path) {
+                    add_temp_item(result_path, 0);
+                    loginfo_fmt("Created temp file: %s", result_path);
+                }
+                return result_path;
+            } else {
+                logwarn_fmt("Failed to create temp file %s: %s", path, getErrorName(result));
+            }
+        }
+        // If file exists, try again with different random name
+    }
+    
+    fprintf(stderr, "Error: Failed to create temp file after 100 attempts\n");
+    return NULL;
+}
+
+// Create temporary directory
+char* sfx_createTempDir(const char* prefix, const char* suffix) {
+    if (!prefix) {
+        prefix = "/tmp/tmp-";
+    }
+    if (!suffix) {
+        suffix = "";
+    }
+    
+    if (!ensure_tmp_dir())
+        return NULL;
+    
+    register_cleanup();
+    
+    // Generate random name and try to create directory
+    char path[PATH_MAX];
+    size_t prefix_len = strlen(prefix);
+    size_t suffix_len = strlen(suffix);
+    const size_t random_len = 8;  // Length of random string
+    
+    if (prefix_len + random_len + suffix_len + 1 >= sizeof(path)) {
+        fprintf(stderr, "Error: Template path too long\n");
+        return NULL;
+    }
+    
+    // Try up to some times to find a unique name
+    for (int attempts = 0; attempts < N_ATTEMPTS; attempts++) {
+        strcpy(path, prefix);
+        
+        // Generate random string
+        char random_str[random_len + 1];
+        generate_random_string(random_str, sizeof(random_str));
+        strcat(path, random_str);
+        strcat(path, suffix);
+        
+        // Check if directory already exists
+        uint32_t attr = sfx_getAttrEx(path);
+        if (attr == FILE_ATTR_INVALID) {
+            // Directory doesn't exist, try to create it
+            int result = sfx_newDir(path);
+            if (result == 0) {
+                // Successfully created
+                char* result_path = strdup(path);
+                if (result_path) {
+                    add_temp_item(result_path, 1);
+                    loginfo_fmt("Created temp directory: %s", result_path);
+                }
+                return result_path;
+            } else {
+                logwarn_fmt("Failed to create temp directory %s: %s", path, getErrorName(result));
+            }
+        }
+        // If directory exists, try again with different random name
+    }
+    
+    fprintf(stderr, "Error: Failed to create temp directory after 100 attempts\n");
+    return NULL;
 }

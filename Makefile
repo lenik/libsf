@@ -1,7 +1,7 @@
 # Root Makefile - builds all components
 include Makefile.inc
 
-.PHONY: all clean install
+.PHONY: all clean install test
 
 # Default target - build everything
 all:
@@ -46,4 +46,9 @@ debug:
 	@echo ""
 	@echo "=== test/Makefile ==="
 	$(MAKE) -C test debug
+
+# Test target - build and run tests
+test:
+	$(MAKE) -C test all
+	bin/test_sf_base
 

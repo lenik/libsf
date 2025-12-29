@@ -86,14 +86,14 @@ void read_default_password() {
 // Get first available drive
 int get_first_drive(char* drive, size_t drive_size) {
     // Delegate to base helpers
-    if (!loadDefaultDrive()) return -1;
-    strncpy(drive, getCurrentDrive(), drive_size - 1);
+    if (!sfx_loadDefaultDrive()) return -1;
+    strncpy(drive, sfx_getCurrentDrive(), drive_size - 1);
     drive[drive_size - 1] = '\0';
     return 0;
 }
 
 int open_drive(const char* drive) {
-    setDrive(drive);
+    sfx_setDrive(drive);
     return SFStart() ? 0 : -1;
 }
 

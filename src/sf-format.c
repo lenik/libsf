@@ -51,32 +51,32 @@ int set_drive_password() {
     return 0;
 }
 
-void set_password_value(const char *pwd) { setPassword(pwd); }
+void set_password_value(const char *pwd) { sfx_setPassword(pwd); }
 
-void set_drive_name(const char *drive) { setDrive(drive); }
+void set_drive_name(const char *drive) { sfx_setDrive(drive); }
 
-void set_partition_number(int num) { setPartition(num); }
+void set_partition_number(int num) { sfx_setPartition(num); }
 
-const char* get_password() { return getCurrentPassword(); }
+const char* get_password() { return sfx_getCurrentPassword(); }
 
 int get_use_password() {
     return use_password;
 }
 
-const char* get_drive_name() { return getCurrentDrive(); }
+const char* get_drive_name() { return sfx_getCurrentDrive(); }
 
 int get_use_specific_drive() {
     return use_specific_drive;
 }
 
-int get_partition_number() { return getCurrentPartition(); }
+int get_partition_number() { return sfx_getCurrentPartition(); }
 
 int get_use_specific_partition() {
     return use_specific_partition;
 }
 
 // Try to read password from $HOME/.sfpass
-void read_default_password() { if (loadDefaultPassword()) {} }
+void read_default_password() { if (sfx_loadDefaultPassword()) {} }
 
 // Use SFStart/SFStop from base for connection and defaults
 
@@ -127,11 +127,11 @@ int main(int argc, char* argv[]) {
         strncpy(drive, get_drive_name(), sizeof(drive) - 1);
         drive[sizeof(drive) - 1] = '\0';
     } else {
-        if (!loadDefaultDrive()) {
+        if (!sfx_loadDefaultDrive()) {
             fprintf(stderr, "Failed to find available drive\n");
             return 1;
         }
-        strncpy(drive, getCurrentDrive(), sizeof(drive) - 1);
+        strncpy(drive, sfx_getCurrentDrive(), sizeof(drive) - 1);
         drive[sizeof(drive) - 1] = '\0';
     }
 
@@ -169,13 +169,13 @@ int main(int argc, char* argv[]) {
     }
 
     // Open the drive
-    setDrive(drive);
+    sfx_setDrive(drive);
     if (!SFStart()) {
         fprintf(stderr, "Failed to open drive\n");
         // return 1;
     }
     
-    int result = SFFormat_rp("");
+    int result = sfx_format("");
     if (result != 0) {
         const char *name = getErrorName(result);
         if (name == 0) name = "?";

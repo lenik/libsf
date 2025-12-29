@@ -2,8 +2,8 @@
 #include <stdio.h>
 #include <stdarg.h>
 
-static int loglevel_default = 2;
-static int loglevel = 2;
+static int loglevel_default = 1;
+static int loglevel = 1;
 
 // logmore/less/reset:
 void log_more() {

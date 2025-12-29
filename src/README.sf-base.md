@@ -32,26 +32,26 @@ char* toQPath(char *buf, int buf_size, const char* drive, int partition, const c
 
 ```c
 // Get available partitions for a drive
-int getAvailablePartitions(const char* drive, int* partitions, int max_partitions);
+int sfx_getAvailablePartitions(const char* drive, int* partitions, int max_partitions);
 
 // Check if a partition is valid (non-zero size)
-bool isValidPartition(const char* drive, int partition);
+bool sfx_isValidPartition(const char* drive, int partition);
 
 // Get partition size
-uint64_t getPartitionSize(const char* drive, int partition);
+uint64_t sfx_getPartitionSize(const char* drive, int type, int partition);
 
 // Count available partitions
-int getPartitionCount(const char* drive);
+int sfx_getPartitionCount(const char* drive);
 
 ## File Operations
 
 ```c
 // All file operations automatically use partition-prefixed paths
-int result = SFGetFileList_rp("/", file_list, 4096);
-int result = SFDelete_rp("/oldfile.txt");
-int result = SFRename_rp("/oldfile.txt", "/newfile.txt");
-int result = SFGetSize_rp("/file.txt", &size);
-uint32_t attr = SFGetAttrEx_rp("/file.txt");
+int result = sfx_getFileList("/", file_list, 4096);
+int result = sfx_delete("/oldfile.txt");
+int result = sfx_rename("/oldfile.txt", "/newfile.txt");
+int result = sfx_getSize("/file.txt", &size);
+uint32_t attr = sfx_getAttrEx("/file.txt");
 
 ## List Formatting
 
@@ -102,29 +102,29 @@ extern int use_specific_partition;
 
 ```c
 // Set drive, partition, and password
-void setDrive(const char* drive);
-void setPartition(int partition);
-void setPassword(const char* pwd);
+void sfx_setDrive(const char* drive);
+void sfx_setPartition(int partition);
+void sfx_setPassword(const char* pwd);
 
 // Get current configuration
-const char* getCurrentDrive();
-int getCurrentPartition();
-const char* getCurrentPassword();
+const char* sfx_getCurrentDrive();
+int sfx_getCurrentPartition();
+const char* sfx_getCurrentPassword();
 
 // Load default values
-bool loadDefaultPassword();     // From ~/.sfpass
-bool loadDefaultDrive();        // First available drive
-bool loadDefaultPartition();    // First non-zero size partition
-bool loadDefaults();            // Load all defaults
+bool sfx_loadDefaultPassword();     // From ~/.sfpass
+bool sfx_loadDefaultDrive();        // First available drive
+bool sfx_loadDefaultPartition();    // First non-zero size partition
+bool sfx_loadDefaults();            // Load all defaults
 ```
 
 ### File Operations
 
 ```c
 // All file operations automatically use partition prefix
-int result = SFGetFileList_rp("/", file_list, 4096);
-int result = SFDelete_rp("/oldfile.txt");
-int result = SFRename_rp("/oldfile.txt", "/newfile.txt");
+int result = sfx_getFileList("/", file_list, 4096);
+int result = sfx_delete("/oldfile.txt");
+int result = sfx_rename("/oldfile.txt", "/newfile.txt");
 ```
 
 ## GUI Integration

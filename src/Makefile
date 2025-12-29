@@ -4,6 +4,13 @@ include ../Makefile.inc
 # All command line tool targets
 TARGETS = sf-ls sf-tree sf-push sf-pull sf-format sf-burn sf-cmd sf-rsync
 
+# Command source files for sf-cmd
+CMD_SRCS = util/prefix_map.c \
+           cmd/cmd_ls.c cmd/cmd_cd.c cmd/cmd_mkdir.c cmd/cmd_rm.c cmd/cmd_rmdir.c \
+           cmd/cmd_mv.c cmd/cmd_cat.c cmd/cmd_echo.c cmd/cmd_sort.c cmd/cmd_mktemp.c \
+           cmd/cmd_partition.c cmd/cmd_password.c cmd/cmd_pwd.c cmd/cmd_format.c \
+           cmd/cmd_loglevel.c cmd/cmd_help.c cmd/cmd_df.c cmd/cmd_tree.c cmd/cmd_alias.c
+
 # Default target
 all: $(TARGETS)
 
@@ -12,6 +19,10 @@ debug:
 	@echo includedir = $(includedir)
 	@echo srcdir = $(srcdir)
 	@echo PROJECT_ROOT = $(PROJECT_ROOT)
+
+# Special rule for sf-cmd (includes command modules)
+sf-cmd: sf-cmd.c ../include/sf-cmd.h $(CMD_SRCS) $(COMMON_SRCS)
+	$(CC) $(CFLAGS) -o $@ $^ $(LIBS)
 
 # Command line tools - build from .c files in this directory
 %: %.c $(COMMON_SRCS)

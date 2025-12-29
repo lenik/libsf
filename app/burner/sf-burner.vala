@@ -37,22 +37,22 @@ extern static void sf_burner_clear_progress_ui();
 [CCode (cname = "getErrorName", cheader_filename = "sf-api.h")]
 extern static unowned string getErrorName(int code);
 
-[CCode (cname = "setDrive", cheader_filename = "sf-base.h")]
+[CCode (cname = "sfx_setDrive", cheader_filename = "sf-base.h")]
 extern static void setDrive(string drive);
 
-[CCode (cname = "setPassword", cheader_filename = "sf-base.h")]
+[CCode (cname = "sfx_setPassword", cheader_filename = "sf-base.h")]
 extern static void setPassword(string password);
 
-[CCode (cname = "loadDefaultDrive", cheader_filename = "sf-base.h")]
+[CCode (cname = "sfx_loadDefaultDrive", cheader_filename = "sf-base.h")]
 extern static bool loadDefaultDrive();
 
-[CCode (cname = "loadDefaultPassword", cheader_filename = "sf-base.h")]
+[CCode (cname = "sfx_loadDefaultPassword", cheader_filename = "sf-base.h")]
 extern static bool loadDefaultPassword();
 
-[CCode (cname = "getCurrentDrive", cheader_filename = "sf-base.h")]
+[CCode (cname = "sfx_getCurrentDrive", cheader_filename = "sf-base.h")]
 extern static unowned string getCurrentDrive();
 
-[CCode (cname = "getCurrentPassword", cheader_filename = "sf-base.h")]
+[CCode (cname = "sfx_getCurrentPassword", cheader_filename = "sf-base.h")]
 extern static unowned string getCurrentPassword();
 
 [CCode (cname = "SFDiskGetLUNInfoList", cheader_filename = "sf-api.h")]

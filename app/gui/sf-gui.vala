@@ -33,7 +33,7 @@ extern static void set_loglevel(int value);
 extern static int get_loglevel();
 
 // External C function declarations from sf-base.h
-[CCode (cname = "loadDefaultPassword", cheader_filename = "sf-base.h")]
+[CCode (cname = "sfx_loadDefaultPassword", cheader_filename = "sf-base.h")]
 extern static bool loadDefaultPassword();
 
 [CCode (cname = "SFReadFileHeader", cheader_filename = "sf-base.h")]
@@ -42,13 +42,13 @@ extern static string SFReadFileHeader(string path, int bytes);
 [CCode (cname = "detect_file_type", cheader_filename = "file_type.h")]
 extern static unowned string detect_file_type(string path, [CCode (array_length = false)] uint8[] header, size_t header_len);
 
-[CCode (cname = "loadDefaultDrive", cheader_filename = "sf-base.h")]
+[CCode (cname = "sfx_loadDefaultDrive", cheader_filename = "sf-base.h")]
 extern static bool loadDefaultDrive();
 
-[CCode (cname = "loadDefaultPartition", cheader_filename = "sf-base.h")]
+[CCode (cname = "sfx_loadDefaultPartition", cheader_filename = "sf-base.h")]
 extern static bool loadDefaultPartition();
 
-[CCode (cname = "loadDefaults", cheader_filename = "sf-base.h")]
+[CCode (cname = "sfx_loadDefaults", cheader_filename = "sf-base.h")]
 extern static bool loadDefaults();
 
 [CCode (cname = "SFStart", cheader_filename = "sf-base.h")]
@@ -61,41 +61,41 @@ extern static bool SFStop();
 extern static void setFileListSeparators(string szDirHead, string szFileHead, 
                                         string szHeadNameSeparator, string szItemSeparator);
 
-[CCode (cname = "getAvailablePartitions", cheader_filename = "sf-base.h", array_length_pos = 2)]
+[CCode (cname = "sfx_getAvailablePartitions", cheader_filename = "sf-base.h", array_length_pos = 2)]
 extern static int getAvailablePartitions(string drive, int[] partitions);
 
-[CCode (cname = "setDrive", cheader_filename = "sf-base.h")]
+[CCode (cname = "sfx_setDrive", cheader_filename = "sf-base.h")]
 extern static void setDrive(string drive);
 
-[CCode (cname = "setPartition", cheader_filename = "sf-base.h")]
+[CCode (cname = "sfx_setPartition", cheader_filename = "sf-base.h")]
 extern static void setPartition(int partition);
 
-[CCode (cname = "setPassword", cheader_filename = "sf-base.h")]
+[CCode (cname = "sfx_setPassword", cheader_filename = "sf-base.h")]
 extern static void setPassword(string password);
 
-[CCode (cname = "getCurrentDrive", cheader_filename = "sf-base.h")]
+[CCode (cname = "sfx_getCurrentDrive", cheader_filename = "sf-base.h")]
 extern static unowned string getCurrentDrive();
 
-[CCode (cname = "getCurrentPartition", cheader_filename = "sf-base.h")]
+[CCode (cname = "sfx_getCurrentPartition", cheader_filename = "sf-base.h")]
 extern static int getCurrentPartition();
 
-[CCode (cname = "getCurrentPassword", cheader_filename = "sf-base.h")]
+[CCode (cname = "sfx_getCurrentPassword", cheader_filename = "sf-base.h")]
 extern static unowned string getCurrentPassword();
 
-[CCode (cname = "SFGetFileList_rp", cheader_filename = "sf-base.h")]
-extern static string SFGetFileList_rp(string path, out int count, out int error);
+[CCode (cname = "sfx_getFileList", cheader_filename = "sf-base.h")]
+extern static string sfx_getFileList(string path, out int count, out int error);
 
-[CCode (cname = "SFOpenReadOnly_rp", cheader_filename = "sf-base.h")]
-extern static int SFOpenReadOnly_rp(string filename);
+[CCode (cname = "sfx_openReadOnly", cheader_filename = "sf-base.h")]
+extern static int sfx_openReadOnly(string filename);
 
-[CCode (cname = "SFDelete_rp", cheader_filename = "sf-base.h")]
-extern static int SFDelete_rp(string localPath);
+[CCode (cname = "sfx_delete", cheader_filename = "sf-base.h")]
+extern static int sfx_delete(string localPath);
 
-[CCode (cname = "SFRename_rp", cheader_filename = "sf-base.h")]
-extern static int SFRename_rp(string szOldName, string szNewName);
+[CCode (cname = "sfx_rename", cheader_filename = "sf-base.h")]
+extern static int sfx_rename(string szOldName, string szNewName);
 
-[CCode (cname = "SFGetAttrEx_rp", cheader_filename = "sf-base.h")]
-extern static uint SFGetAttrEx_rp(string localPath);
+[CCode (cname = "sfx_getAttrEx", cheader_filename = "sf-base.h")]
+extern static uint sfx_getAttrEx(string localPath);
 
 [CCode (cname = "printError", cheader_filename = "sf-base.h")]
 extern static void printError(string operation, int error_code);
@@ -628,7 +628,7 @@ public class SFStorageGUIModular : Gtk.Window {
         // Use the partition-aware file list function
         int count = 0;
         int error = 0;
-        string file_list = SFGetFileList_rp(path, out count, out error);
+        string file_list = sfx_getFileList(path, out count, out error);
         
         if (file_list == null) {
             logerror_fmt("Failed to get file list for path %s: %d", path, error);
@@ -708,7 +708,7 @@ public class SFStorageGUIModular : Gtk.Window {
         
         try {
             // Open source file
-            int src_fd = SFOpenReadOnly_rp(source);
+            int src_fd = sfx_openReadOnly(source);
             if (src_fd < 0) {
                 logwarn_fmt("Failed to open source file for copy: %s", source);
                 return;

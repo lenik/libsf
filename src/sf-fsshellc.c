@@ -1,12 +1,98 @@
 #define SF_NO_WRAP 1
 
+#include <string.h>
+#include <stdio.h>
 #include "fsshellc_lib.h"
 #include "logging.h"
 #include "sf-api.h"
 
 #define LOG_BEGIN(fmt, ...) loglog_fmt("Invoke %s(" fmt ")", __func__, ##__VA_ARGS__)
+#define LOG_BEGIN2(fmt, ...) logdebug_fmt("Invoke %s(" fmt ")", __func__, ##__VA_ARGS__)
 #define LOG_ERROR(ret, fmt, ...) logerror_fmt("    error %s(" fmt ") => %d (%s)", __func__, ##__VA_ARGS__, (ret), getErrorName(ret))
 #define LOG_OK(ret) loglog_fmt("    %s => %d", __func__, (ret))
+#define LOG_OK2(ret) logdebug_fmt("    %s => %d", __func__, (ret))
+
+// Helper function to convert attribute flags to flag names separated by '|'
+static const char* getAttrFlagNames(uint32_t attr) {
+    static char buf[256];
+    buf[0] = '\0';
+    
+    if (attr == FILE_ATTR_INVALID) {
+        return "INVALID";
+    }
+    
+    int first = 1;
+    if (attr & FILE_ATTR_DIR) {
+        if (!first) {
+            strcat(buf, "|");
+        }
+        strcat(buf, "DIR");
+        first = 0;
+    }
+    
+    // Handle any other unknown bits
+    uint32_t remaining = attr & ~FILE_ATTR_DIR;
+    if (remaining != 0) {
+        if (!first) {
+            strcat(buf, "|");
+        }
+        char hex[16];
+        sprintf(hex, "0x%08X", remaining);
+        strcat(buf, hex);
+    }
+    
+    if (buf[0] == '\0') {
+        return "0x00000000";
+    }
+    
+    return buf;
+}
+
+// Helper function to format first 40 bytes of data buffer with escaped characters
+static const char* formatBufferPreview(const uint8_t *p_buffer, uint32_t i_len) {
+    static char buf[256];
+    if (p_buffer == NULL) {
+        return "(null)";
+    }
+    
+    uint32_t preview_len = (i_len < 40) ? i_len : 40;
+    char *p = buf;
+    *p = '\0';
+    
+    for (uint32_t i = 0; i < preview_len; i++) {
+        uint8_t c = p_buffer[i];
+        if (c == '\0') {
+            strcpy(p, "\\0");
+            p += 2;
+        } else if (c == '\n') {
+            strcpy(p, "\\n");
+            p += 2;
+        } else if (c == '\r') {
+            strcpy(p, "\\r");
+            p += 2;
+        } else if (c == '\t') {
+            strcpy(p, "\\t");
+            p += 2;
+        } else if (c == '\\') {
+            strcpy(p, "\\\\");
+            p += 2;
+        } else if (c >= 32 && c < 127) {
+            // Printable ASCII character
+            *p++ = c;
+            *p = '\0';
+        } else {
+            // Non-printable, show as hex
+            sprintf(p, "\\x%02X", c);
+            p += 4;
+        }
+    }
+    
+    if (i_len > 40) {
+        strcpy(p, "...");
+    }
+    
+    return buf;
+}
 
 int sf_diskSetDriverMode(int nDriverMode) {
     LOG_BEGIN("%d", nDriverMode);
@@ -122,6 +208,9 @@ int sf_diskUpdateCDROM(const char *szDrive, const char *szISOFile, void *pCallBa
 
 int sf_commonAreaReadBuffer(const char *szDrive, int64_t nOffset, uint8_t *p_buffer, uint32_t i_len, uint32_t* i_retlen) {
     LOG_BEGIN("%s, %lld, %p, %u, %p", szDrive, (long long)nOffset, p_buffer, i_len, i_retlen);
+    if (p_buffer != NULL) {
+        loglog_fmt("    buffer[%u]: \"%s\"", i_len, formatBufferPreview(p_buffer, i_len));
+    }
     int ret = SFCommonAreaReadBuffer(szDrive, nOffset, p_buffer, i_len, i_retlen);
     if (ret != 0) LOG_ERROR(ret, "%s, %lld, %p, %u, %p", szDrive, (long long)nOffset, p_buffer, i_len, i_retlen); else LOG_OK(ret);
     return ret;
@@ -129,6 +218,9 @@ int sf_commonAreaReadBuffer(const char *szDrive, int64_t nOffset, uint8_t *p_buf
 
 int sf_commonAreaWriteBuffer(const char *szDrive, int64_t nOffset, uint8_t *p_buffer, uint32_t i_len, uint32_t* i_retlen) {
     LOG_BEGIN("%s, %lld, %p, %u, %p", szDrive, (long long)nOffset, p_buffer, i_len, i_retlen);
+    if (p_buffer != NULL) {
+        loglog_fmt("    buffer[%u]: \"%s\"", i_len, formatBufferPreview(p_buffer, i_len));
+    }
     int ret = SFCommonAreaWriteBuffer(szDrive, nOffset, p_buffer, i_len, i_retlen);
     if (ret != 0) LOG_ERROR(ret, "%s, %lld, %p, %u, %p", szDrive, (long long)nOffset, p_buffer, i_len, i_retlen); else LOG_OK(ret);
     return ret;
@@ -219,16 +311,16 @@ int sf_rename(const char *szOldName, const char *szNewName) {
 }
 
 uint32_t sf_getAttr(int fd) {
-    LOG_BEGIN("%d", fd);
+    LOG_BEGIN2("%d", fd);
     uint32_t ret = SFGetAttr(fd);
-    loginfo_fmt("    %s => %u", __func__, ret);
+    logdebug_fmt("    %s => %u (%s)", __func__, ret, getAttrFlagNames(ret));
     return ret;
 }
 
 uint32_t sf_getAttrEx(const char *szFileName) {
     LOG_BEGIN("%s", szFileName);
     uint32_t ret = SFGetAttrEx(szFileName);
-    loginfo_fmt("    %s => %u", __func__, ret);
+    loginfo_fmt("    %s => %u (%s)", __func__, ret, getAttrFlagNames(ret));
     return ret;
 }
 
@@ -256,7 +348,11 @@ int64_t sf_seek64(int fd, int64_t i_pos, int nMode) {
 uint32_t sf_read(int fd, uint8_t *p_buffer, uint32_t i_len) {
     LOG_BEGIN("%d, %p, %u", fd, p_buffer, i_len);
     uint32_t ret = SFRead(fd, p_buffer, i_len);
-    loginfo_fmt("    %s => %u", __func__, ret);
+    if (p_buffer != NULL && ret > 0) {
+        loginfo_fmt("    %s => %u, buffer[%u]: \"%s\"", __func__, ret, ret, formatBufferPreview(p_buffer, ret));
+    } else {
+        loginfo_fmt("    %s => %u", __func__, ret);
+    }
     return ret;
 }
 
@@ -269,6 +365,9 @@ uint32_t sf_read(int fd, uint8_t *p_buffer, uint32_t i_len) {
 
 uint32_t sf_write(int fd, uint8_t *p_buffer, uint32_t i_len) {
     LOG_BEGIN("%d, %p, %u", fd, p_buffer, i_len);
+    if (p_buffer != NULL) {
+        loglog_fmt("    buffer[%u]: \"%s\"", i_len, formatBufferPreview(p_buffer, i_len));
+    }
     uint32_t ret = SFWrite(fd, p_buffer, i_len);
     loginfo_fmt("    %s => %u", __func__, ret);
     return ret;
