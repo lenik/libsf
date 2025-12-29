@@ -5,13 +5,14 @@
 #include <fcntl.h>
 #include <unistd.h>
 
-#include <fuse.h>
+#define FUSE_USE_VERSION 30
+#include <fuse3/fuse.h>
 
 #include "logging.h"
-#include "sf-fs.h"
+#include "sf-fuse3.h"
 
-// External state from sf-fs.c
-extern struct sf_fs_state fs_state;
+// External state from sf-fuse3.c
+extern struct sf_fuse3_state fs_state;
 
 // Try to read password from $HOME/.sfpass
 void read_default_password() {
@@ -42,25 +43,25 @@ void read_default_password() {
 }
 
 // FUSE operations structure
-static struct fuse_operations sf_fs_ops = {
-    .init = sf_fs_init,
-    .destroy = sf_fs_destroy,
-    .getattr = sf_fs_getattr,
-    .readdir = sf_fs_readdir,
-    .open = sf_fs_open,
-    .release = sf_fs_rpease,
-    .read = sf_fs_read,
-    .write = sf_fs_write,
-    .mkdir = sf_fs_mkdir,
-    .unlink = sf_fs_unlink,
-    .rmdir = sf_fs_rmdir,
-    .rename = sf_fs_rename,
-    .truncate = sf_fs_truncate,
-    .utimens = sf_fs_utimens,
-    .statfs = sf_fs_statfs,
-    .create = sf_fs_create,
-    .mknod = sf_fs_mknod,
-    .flush = sf_fs_flush,
+static struct fuse_operations sf_fuse3_ops = {
+    .init = sf_fuse3_init,
+    .destroy = sf_fuse3_destroy,
+    .getattr = sf_fuse3_getattr,
+    .readdir = sf_fuse3_readdir,
+    .open = sf_fuse3_open,
+    .release = sf_fuse3_rpease,
+    .read = sf_fuse3_read,
+    .write = sf_fuse3_write,
+    .mkdir = sf_fuse3_mkdir,
+    .unlink = sf_fuse3_unlink,
+    .rmdir = sf_fuse3_rmdir,
+    .rename = sf_fuse3_rename,
+    .truncate = sf_fuse3_truncate,
+    .utimens = sf_fuse3_utimens,
+    .statfs = sf_fuse3_statfs,
+    .create = sf_fuse3_create,
+    .mknod = sf_fuse3_mknod,
+    .flush = sf_fuse3_flush,
 };
 
 // Print usage information
@@ -213,7 +214,7 @@ int main(int argc, char *argv[]) {
     printf("Using password: %s\n", (fs_state.use_password || use_password) ? "yes" : "no");
     
     // Run FUSE event loop
-    int result = fuse_main(fuse_argc, fuse_argv, &sf_fs_ops, NULL);
+    int result = fuse_main(fuse_argc, fuse_argv, &sf_fuse3_ops, NULL);
     
     free(fuse_argv);
     return result;

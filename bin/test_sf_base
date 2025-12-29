@@ -2,4 +2,4 @@
 bindir=$(readlink -f "${0%/*}")
 projectdir=$(readlink -f "${bindir%/*}")
 LD_LIBRARY_PATH=${LD_LIBRARY_PATH}:"$projectdir/lib/linux/x86_64"
-exec "$projectdir/test/test_sf_base" "$@"
+exec "$projectdir/build/test/test_sf_base" "$@"

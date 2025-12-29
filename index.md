@@ -147,8 +147,10 @@ Each command is a separate module with:
 - **Features**: ISO generation, CDROM burning, GUI/console modes
 
 #### `app/fuse/` (C)
-- **Purpose**: FUSE filesystem driver
-- **Files**: `sf-fs.c`, `sf-fs-main.c`
+- **Purpose**: FUSE filesystem driver (supports both FUSE 2.x and 3.x)
+- **Files**: 
+  - FUSE 2.x: `sf-fuse.c`, `sf-fuse-impl.c`
+  - FUSE 3.x: `sf-fuse3.c`, `sf-fuse3-impl.c`
 - **Features**: Mount SF devices as regular filesystems
 
 ## Build System

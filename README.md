@@ -31,7 +31,8 @@ This SDK provides a complete set of tools and libraries for managing SF storage 
 
 ### Filesystem Driver
 
-- **sf-fs**: FUSE-based filesystem driver for mounting SF devices
+- **sf-fuse**: FUSE 2.x based filesystem driver for mounting SF devices
+- **sf-fuse3**: FUSE 3.x based filesystem driver for mounting SF devices
 
 ## Building
 
@@ -130,7 +131,7 @@ sf-burner
 ```bash
 # Mount drive 0
 mkdir /mnt/sf
-./app/fuse/sf-fs -d 0 /mnt/sf
+./app/fuse/sf-fuse3 -d 0 /mnt/sf
 
 # Unmount
 fusermount3 -u /mnt/sf

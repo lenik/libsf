@@ -15,7 +15,8 @@ override_dh_auto_install:
 	cp bin/sf-* debian/libsf/usr/bin/
 	cp app/gui/sf-gui debian/libsf/usr/bin/
 	cp app/burner/sf-burner debian/libsf/usr/bin/
-	cp app/fuse/sf-fs debian/libsf/usr/bin/
+	cp app/fuse/sf-fuse debian/libsf/usr/bin/ 2>/dev/null || true
+	cp app/fuse/sf-fuse3 debian/libsf/usr/bin/ 2>/dev/null || true
 	
 	# Install headers
 	mkdir -p debian/libsf-dev/usr/include/sf

@@ -1,6 +1,6 @@
 #define FUSE_USE_VERSION 30
 
-#include <fuse.h>
+#include <fuse3/fuse.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -14,16 +14,16 @@
 
 #include "logging.h"
 #include "sf-base.h"
-#include "sf-fs.h"
+#include "sf-fuse3.h"
 #include "string_list.h"
 
 #define BUFFER_SIZE 4096
 
 // Global state
-struct sf_fs_state fs_state;
+struct sf_fuse3_state fs_state;
 
 // Initialize filesystem
-void* sf_fs_init(struct fuse_conn_info *conn) {
+void* sf_fuse3_init(struct fuse_conn_info *conn, struct fuse_config *cfg) {
     logmesg("Initializing SF filesystem driver");
     
     // Open the drive
@@ -50,13 +50,13 @@ void* sf_fs_init(struct fuse_conn_info *conn) {
 }
 
 // Clean up filesystem
-void sf_fs_destroy(void *data) {
+void sf_fuse3_destroy(void *data) {
     logmesg("Destroying SF filesystem driver\n");
     SFDiskClose();
 }
 
 // Get file attributes
-int sf_fs_getattr(const char *path, struct stat *stbuf) {
+int sf_fuse3_getattr(const char *path, struct stat *stbuf, struct fuse_file_info *fi) {
     // Clear the stat buffer
     memset(stbuf, 0, sizeof(struct stat));
     
@@ -102,11 +102,11 @@ int sf_fs_getattr(const char *path, struct stat *stbuf) {
 }
 
 // Read directory
-int sf_fs_readdir(const char *path, void *buf, fuse_fill_dir_t filler, off_t offset, struct fuse_file_info *fi) {
+int sf_fuse3_readdir(const char *path, void *buf, fuse_fill_dir_t filler, off_t offset, struct fuse_file_info *fi, enum fuse_readdir_flags flags) {
     // Special case for root directory
     if (strcmp(path, "/") == 0) {
-        filler(buf, ".", NULL, 0);
-        filler(buf, "..", NULL, 0);
+        filler(buf, ".", NULL, 0, 0);
+        filler(buf, "..", NULL, 0, 0);
     }
     
     // Set separators for the file list format
@@ -154,7 +154,7 @@ int sf_fs_readdir(const char *path, void *buf, fuse_fill_dir_t filler, off_t off
             name[name_len] = '\0';
             
             // Add the entry
-            filler(buf, name, NULL, 0);
+            filler(buf, name, NULL, 0, 0);
         }
     }
     
@@ -163,7 +163,7 @@ int sf_fs_readdir(const char *path, void *buf, fuse_fill_dir_t filler, off_t off
 }
 
 // Open file
-int sf_fs_open(const char *path, struct fuse_file_info *fi) {
+int sf_fuse3_open(const char *path, struct fuse_file_info *fi) {
     
     // Allocate file handle
     struct sf_file_handle *fh = malloc(sizeof(struct sf_file_handle));
@@ -185,7 +185,7 @@ int sf_fs_open(const char *path, struct fuse_file_info *fi) {
 }
 
 // Release file
-int sf_fs_rpease(const char *path, struct fuse_file_info *fi) {
+int sf_fuse3_rpease(const char *path, struct fuse_file_info *fi) {
     logmesg_fmt("Releasing file: %s\n", path);
     
     // Clean up file handle if allocated
@@ -203,7 +203,7 @@ int sf_fs_rpease(const char *path, struct fuse_file_info *fi) {
 }
 
 // Read file
-int sf_fs_read(const char *path, char *buf, size_t size, off_t offset,
+int sf_fuse3_read(const char *path, char *buf, size_t size, off_t offset,
                struct fuse_file_info *fi) {
     logmesg_fmt("Reading file: %s, size: %zu, offset: %ld\n", path, size, offset);
     
@@ -232,7 +232,7 @@ int sf_fs_read(const char *path, char *buf, size_t size, off_t offset,
 }
 
 // Write file
-int sf_fs_write(const char *path, const char *buf, size_t size, off_t offset,
+int sf_fuse3_write(const char *path, const char *buf, size_t size, off_t offset,
                 struct fuse_file_info *fi) {
     logmesg_fmt("Writing file: %s, size: %zu, offset: %ld\n", path, size, offset);
     
@@ -265,7 +265,7 @@ int sf_fs_write(const char *path, const char *buf, size_t size, off_t offset,
 }
 
 // Create directory
-int sf_fs_mkdir(const char *path, mode_t mode) {
+int sf_fuse3_mkdir(const char *path, mode_t mode) {
     // Create directory
     int result = sfx_newDir(path);
     if (result != 0) {
@@ -276,7 +276,7 @@ int sf_fs_mkdir(const char *path, mode_t mode) {
 }
 
 // Remove file
-int sf_fs_unlink(const char *path) {
+int sf_fuse3_unlink(const char *path) {
     // Delete file
     int result = sfx_delete(path);
     if (result != 0) {
@@ -287,7 +287,7 @@ int sf_fs_unlink(const char *path) {
 }
 
 // Remove directory
-int sf_fs_rmdir(const char *path) {
+int sf_fuse3_rmdir(const char *path) {
     // Delete directory
     int result = sfx_removeDir(path);
     if (result != 0) {
@@ -298,7 +298,7 @@ int sf_fs_rmdir(const char *path) {
 }
 
 // Rename file or directory
-int sf_fs_rename(const char *old_path, const char *new_path) {
+int sf_fuse3_rename(const char *old_path, const char *new_path, unsigned int flags) {
     // Rename file or directory
     int result = sfx_rename(old_path, new_path);
     if (result != 0) {
@@ -309,7 +309,7 @@ int sf_fs_rename(const char *old_path, const char *new_path) {
 }
 
 // Truncate file
-int sf_fs_truncate(const char *path, off_t size) {
+int sf_fuse3_truncate(const char *path, off_t size, struct fuse_file_info *fi) {
     logmesg_fmt("Truncating file: %s to size: %ld\n", path, size);
     
     // Open file for writing
@@ -332,7 +332,7 @@ int sf_fs_truncate(const char *path, off_t size) {
 }
 
 // Update file timestamps
-int sf_fs_utimens(const char *path, const struct timespec ts[2]) {
+int sf_fuse3_utimens(const char *path, const struct timespec ts[2], struct fuse_file_info *fi) {
     logmesg_fmt("Updating timestamps for: %s\n", path);
     
     // Open file for timestamp modification
@@ -376,7 +376,7 @@ int sf_fs_utimens(const char *path, const struct timespec ts[2]) {
 }
 
 // Get filesystem statistics
-int sf_fs_statfs(const char *path, struct statvfs *stbuf) {
+int sf_fuse3_statfs(const char *path, struct statvfs *stbuf) {
     logmesg_fmt("Getting filesystem stats for: %s\n", path);
     
     // Get partition size information
@@ -410,7 +410,7 @@ int sf_fs_statfs(const char *path, struct statvfs *stbuf) {
 }
 
 // Create file
-int sf_fs_create(const char *path, mode_t mode, struct fuse_file_info *fi) {
+int sf_fuse3_create(const char *path, mode_t mode, struct fuse_file_info *fi) {
     logmesg_fmt("Creating file: %s with mode: %o", path, mode);
     
     // Create the file
@@ -441,7 +441,7 @@ int sf_fs_create(const char *path, mode_t mode, struct fuse_file_info *fi) {
 }
 
 // Make node (create file or device)
-int sf_fs_mknod(const char *path, mode_t mode, dev_t rdev) {
+int sf_fuse3_mknod(const char *path, mode_t mode, dev_t rdev) {
     logmesg_fmt("Making node: %s with mode: %o", path, mode);
     
     // Only support regular files
@@ -463,7 +463,7 @@ int sf_fs_mknod(const char *path, mode_t mode, dev_t rdev) {
 }
 
 // Flush file data
-int sf_fs_flush(const char *path, struct fuse_file_info *fi) {
+int sf_fuse3_flush(const char *path, struct fuse_file_info *fi) {
     logmesg_fmt("Flushing file: %s", path);
     
     // If we have a file handle, flush it

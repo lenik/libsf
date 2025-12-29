@@ -1,7 +1,7 @@
 #!/bin/bash
 
 echo Test fuse mount
-./sf-fs -o debug -f mount/ &
+./sf-fuse3 -o debug -f mount/ &
 
 sleep 1
 
