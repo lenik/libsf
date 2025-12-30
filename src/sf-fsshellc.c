@@ -2,6 +2,7 @@
 
 #include <string.h>
 #include <stdio.h>
+#include <stdbool.h>
 #include "fsshellc_lib.h"
 #include "logging.h"
 #include "sf-api.h"
@@ -94,6 +95,68 @@ static const char* formatBufferPreview(const uint8_t *p_buffer, uint32_t i_len) 
     }
     
     return buf;
+}
+
+// Tracking state for consecutive sf_read() calls
+static struct {
+    int fd;
+    uint8_t *buffer;
+    uint32_t total_read;
+    uint32_t call_count;
+    uint8_t first_buffer_preview[40];
+    uint32_t first_read_size;
+} read_stats = {-1, NULL, 0, 0, {0}, 0};
+
+// Tracking state for consecutive sf_write() calls
+static struct {
+    int fd;
+    uint8_t *buffer;
+    uint32_t total_written;
+    uint32_t call_count;
+    uint8_t first_buffer_preview[40];
+    uint32_t first_write_size;
+} write_stats = {-1, NULL, 0, 0, {0}, 0};
+
+// Dump accumulated read statistics
+static void dump_read_stats(void) {
+    if (read_stats.call_count > 0) {
+        if (read_stats.buffer != NULL && read_stats.first_read_size > 0) {
+            loginfo_fmt("    sf_read => %u (accumulated from %u calls), buffer[%u]: \"%s\"", 
+                       read_stats.total_read, read_stats.call_count, 
+                       read_stats.first_read_size, 
+                       formatBufferPreview(read_stats.first_buffer_preview, read_stats.first_read_size));
+        } else {
+            loginfo_fmt("    sf_read => %u (accumulated from %u calls)", 
+                       read_stats.total_read, read_stats.call_count);
+        }
+    }
+    // Reset stats
+    read_stats.fd = -1;
+    read_stats.buffer = NULL;
+    read_stats.total_read = 0;
+    read_stats.call_count = 0;
+    read_stats.first_read_size = 0;
+}
+
+// Dump accumulated write statistics
+static void dump_write_stats(void) {
+    if (write_stats.call_count > 0) {
+        if (write_stats.buffer != NULL && write_stats.first_write_size > 0) {
+            loginfo_fmt("    sf_write => %u (accumulated from %u calls), buffer[%u]: \"%s\"", 
+                       write_stats.total_written, write_stats.call_count, 
+                       write_stats.first_write_size, 
+                       formatBufferPreview(write_stats.first_buffer_preview, write_stats.first_write_size));
+        } else {
+            loginfo_fmt("    sf_write => %u (accumulated from %u calls)", 
+                       write_stats.total_written, write_stats.call_count);
+        }
+    }
+    // Reset stats
+    write_stats.fd = -1;
+    write_stats.buffer = NULL;
+    write_stats.total_written = 0;
+    write_stats.call_count = 0;
+    write_stats.first_write_size = 0;
 }
 
 int sf_diskSetDriverMode(int nDriverMode) {
@@ -326,6 +389,17 @@ int sf_openAsDir(const char *szDirName, ...) {
 
 int sf_close(int fd) {
     LOG_BEGIN("%d", fd);
+    
+    // Dump accumulated read stats if this fd was being tracked
+    if (read_stats.fd == fd && read_stats.call_count > 0) {
+        dump_read_stats();
+    }
+    
+    // Dump accumulated write stats if this fd was being tracked
+    if (write_stats.fd == fd && write_stats.call_count > 0) {
+        dump_write_stats();
+    }
+    
     int ret = SFClose(fd);
     if (ret != 0) LOG_ERROR(ret, "%d", fd); else LOG_RET(ret);
     return ret;
@@ -381,13 +455,56 @@ int64_t sf_seek64(int fd, int64_t i_pos, int nMode) {
 }
 
 uint32_t sf_read(int fd, uint8_t *p_buffer, uint32_t i_len) {
-    LOG_BEGIN("%d, %p, %u", fd, p_buffer, i_len);
+    // Check if this is a consecutive call (same fd, regardless of buffer pointer)
+    bool is_consecutive = (read_stats.fd == fd);
+
+    if (! is_consecutive)
+        LOG_BEGIN("%d, %p, %u", fd, p_buffer, i_len);
+    
     uint32_t ret = SFRead(fd, p_buffer, i_len);
-    if (p_buffer != NULL && ret > 0) {
-        loginfo_fmt("    %s => %u, buffer[%u]: \"%s\"", __func__, ret, ret, formatBufferPreview(p_buffer, ret));
-    } else {
+    
+    if (is_consecutive && ret > 0) {
+        // Consecutive call with success: accumulate stats, don't log
+        read_stats.total_read += ret;
+        read_stats.call_count++;
+    } else if (is_consecutive && ret == 0) {
+        // Consecutive call but EOF: dump accumulated stats, then log EOF
+        if (read_stats.call_count > 0) {
+            dump_read_stats();
+        }
         loginfo_fmt("    %s => %u", __func__, ret);
+    } else {
+        // Not consecutive (different fd): dump previous stats (if any) and start new tracking
+        if (read_stats.call_count > 0) {
+            dump_read_stats();
+        }
+        
+        // Start new tracking
+        if (ret > 0) {
+            read_stats.fd = fd;
+            read_stats.buffer = p_buffer;  // Store buffer for preview, but don't use for tracking
+            read_stats.total_read = ret;
+            read_stats.call_count = 1;
+            if (p_buffer != NULL) {
+                // Save first buffer preview
+                uint32_t preview_len = (ret < 40) ? ret : 40;
+                memcpy(read_stats.first_buffer_preview, p_buffer, preview_len);
+                read_stats.first_read_size = ret;
+            } else {
+                read_stats.first_read_size = 0;
+            }
+            // Log first call
+            if (p_buffer != NULL && ret > 0) {
+                loginfo_fmt("    %s => %u, buffer[%u]: \"%s\"", __func__, ret, ret, formatBufferPreview(p_buffer, ret));
+            } else {
+                loginfo_fmt("    %s => %u", __func__, ret);
+            }
+        } else {
+            // Failed read (ret == 0): log immediately and don't track
+            loginfo_fmt("    %s => %u", __func__, ret);
+        }
     }
+    
     return ret;
 }
 
@@ -399,12 +516,58 @@ uint32_t sf_read(int fd, uint8_t *p_buffer, uint32_t i_len) {
 // }
 
 uint32_t sf_write(int fd, uint8_t *p_buffer, uint32_t i_len) {
-    LOG_BEGIN("%d, %p, %u", fd, p_buffer, i_len);
-    if (p_buffer != NULL) {
-        loglog_fmt("    buffer[%u]: \"%s\"", i_len, formatBufferPreview(p_buffer, i_len));
-    }
+    // Check if this is a consecutive call (same fd, regardless of buffer pointer)
+    bool is_consecutive = (write_stats.fd == fd);
+
+    if (! is_consecutive)
+        LOG_BEGIN("%d, %p, %u", fd, p_buffer, i_len);
+    
     uint32_t ret = SFWrite(fd, p_buffer, i_len);
-    loginfo_fmt("    %s => %u", __func__, ret);
+    
+    if (is_consecutive && ret > 0) {
+        // Consecutive call with success: accumulate stats, don't log
+        write_stats.total_written += ret;
+        write_stats.call_count++;
+    } else if (is_consecutive && ret == 0) {
+        // Consecutive call but failed: dump accumulated stats, then log failure
+        if (write_stats.call_count > 0) {
+            dump_write_stats();
+        }
+        loginfo_fmt("    %s => %u", __func__, ret);
+    } else {
+        // Not consecutive (different fd): dump previous stats (if any) and start new tracking
+        if (write_stats.call_count > 0) {
+            dump_write_stats();
+        }
+
+        // Start new tracking
+        if (ret > 0) {
+            write_stats.fd = fd;
+            write_stats.buffer = p_buffer;  // Store buffer for preview, but don't use for tracking
+            write_stats.total_written = ret;
+            write_stats.call_count = 1;
+            if (p_buffer != NULL && ret > 0) {
+                // Save first buffer preview
+                uint32_t preview_len = (ret < 40) ? ret : 40;
+                memcpy(write_stats.first_buffer_preview, p_buffer, preview_len);
+                write_stats.first_write_size = ret;
+            } else {
+                write_stats.first_write_size = 0;
+            }
+            // Log first call
+            if (p_buffer != NULL) {
+                loglog_fmt("    buffer[%u]: \"%s\"", i_len, formatBufferPreview(p_buffer, i_len));
+            }
+            loginfo_fmt("    %fs => %u", __func__, ret);
+        } else {
+            // Failed write (ret == 0): log immediately and don't track
+            if (p_buffer != NULL) {
+                loglog_fmt("    buffer[%u]: \"%s\"", i_len, formatBufferPreview(p_buffer, i_len));
+            }
+            loginfo_fmt("    %s => %u", __func__, ret);
+        }
+    }
+    
     return ret;
 }
 

@@ -20,9 +20,9 @@ typedef struct {
 } list_options;
 
 // Function to print file attributes in long format
-static void print_file_info(const char* filename, int is_dir, int long_format) {
+static void print_file_info(const char* full_path, const char* filename, int is_dir, int long_format) {
     if (long_format) {
-        (void)sfx_getAttrEx(filename); // Check file exists but don't use attributes
+        (void)sfx_getAttrEx(full_path); // Check file exists but don't use attributes
         
         // Print file type
         if (is_dir) {
@@ -37,11 +37,15 @@ static void print_file_info(const char* filename, int is_dir, int long_format) {
         // Print owner, group (using default values)
         printf(" 1 user group ");
         
-        // Print size (using default value)
+        // Print size (get actual size for files)
         if (is_dir) {
             printf("   0 ");
         } else {
-            printf("1024 ");
+            int64_t size = sfx_getSize(full_path);
+            if (size < 0) {
+                size = 0;  // Handle error case
+            }
+            printf("%8lld ", (long long)size);
         }
         
         // Print date (using current date)
@@ -150,6 +154,19 @@ static void list_directory(const char* path, const list_options* opts, int depth
         int item_is_dir = ent->is_dir;
         const char* name = ent->name;
         
+        // Build full path for the item
+        char item_path[MAX_PATH];
+        if (strcmp(path, "/") == 0) {
+            snprintf(item_path, sizeof(item_path), "/%s", name);
+        } else {
+            // Normalize path - remove trailing / if present, then add /name
+            size_t path_len = strlen(path);
+            while (path_len > 1 && path[path_len - 1] == '/') {
+                path_len--;
+            }
+            snprintf(item_path, sizeof(item_path), "%.*s/%s", (int)path_len, path, name);
+        }
+        
         // Print indentation for recursive listing
         if (opts->recursive && depth > 0) {
             for (int j = 0; j < depth; j++) {
@@ -158,7 +175,7 @@ static void list_directory(const char* path, const list_options* opts, int depth
         }
         
         // Print the file info
-        print_file_info(name, item_is_dir, opts->long_format);
+        print_file_info(item_path, name, item_is_dir, opts->long_format);
         
         // Recursively list subdirectories if -r is specified
         if (opts->recursive && item_is_dir) {
@@ -210,7 +227,7 @@ static void list_file(const char* path, int long_format, int show_all, int test_
         filename = path;
     }
     
-    print_file_info(filename, 0, long_format);
+    print_file_info(path, filename, 0, long_format);
 }
 
 int cmd_ls(int argc, char** argv) {

@@ -75,6 +75,7 @@ common_link_args = [
 
 # Common source files
 common_sources = files(
+  'src/logger.c',
   'src/logging.c',
   'src/sf-api.c',
   'src/sf-base.c',
@@ -225,6 +226,7 @@ install_headers(
   'include/sf-base.h',
   'include/sf-cmd.h',
   'include/fsshellc_lib.h',
+  'include/logger.h',
   'include/logging.h',
   'include/prefix_map.h',
   'include/args.h',

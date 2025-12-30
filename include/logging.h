@@ -1,36 +1,41 @@
 #ifndef LOGGING_H
 #define LOGGING_H
 
-#include <stdio.h>
-#include <stdarg.h>
+#include "logger.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-// Function to increase logging level
-void set_loglevel(int value);
-int get_loglevel();
+// Default to sf_logger if LOGGER is not defined
+#ifndef LOGGER
+#define LOGGER sf_logger
+// Forward declaration of default logger instance
+extern logger_t sf_logger;
+#endif
 
-void log_more();
-void log_less();
-void log_reset();
+// Level control macros that use LOGGER instance
+#define set_loglevel(value) logger_set_level(&LOGGER, value)
+#define get_loglevel() logger_get_level(&LOGGER)
+#define log_more() logger_more(&LOGGER)
+#define log_less() logger_less(&LOGGER)
+#define log_reset() logger_reset(&LOGGER)
 
-// Logging functions (without format specifiers)
-void logerror(const char* message);
-void logwarn(const char* message);
-void logmesg(const char* message);
-void loginfo(const char* message);
-void loglog(const char* message);
-void logdebug(const char* message);
+// Logging macros that use LOGGER instance
+#define logerror(msg) logger_error(&LOGGER, msg)
+#define logwarn(msg) logger_warn(&LOGGER, msg)
+#define logmesg(msg) logger_mesg(&LOGGER, msg)
+#define loginfo(msg) logger_info(&LOGGER, msg)
+#define loglog(msg) logger_log(&LOGGER, msg)
+#define logdebug(msg) logger_debug(&LOGGER, msg)
 
 // Format versions (with format specifiers)
-void logerror_fmt(const char* format, ...);
-void logwarn_fmt(const char* format, ...);
-void logmesg_fmt(const char* format, ...);
-void loginfo_fmt(const char* format, ...);
-void loglog_fmt(const char* format, ...);
-void logdebug_fmt(const char* format, ...);
+#define logerror_fmt(...) logger_error_fmt(&LOGGER, __VA_ARGS__)
+#define logwarn_fmt(...) logger_warn_fmt(&LOGGER, __VA_ARGS__)
+#define logmesg_fmt(...) logger_mesg_fmt(&LOGGER, __VA_ARGS__)
+#define loginfo_fmt(...) logger_info_fmt(&LOGGER, __VA_ARGS__)
+#define loglog_fmt(...) logger_log_fmt(&LOGGER, __VA_ARGS__)
+#define logdebug_fmt(...) logger_debug_fmt(&LOGGER, __VA_ARGS__)
 
 #ifdef __cplusplus
 }
