@@ -1,0 +1,135 @@
+\chapter{快速开始}
+
+\section{基本操作流程}
+
+\subsection{1. 启动 Shell}
+
+\begin{lstlisting}[language=bash]
+$ sf-cmd
+A:0:/> 
+\end{lstlisting}
+
+\subsection{2. 查看当前目录}
+
+\begin{lstlisting}
+A:0:/> pwd
+/
+\end{lstlisting}
+
+\subsection{3. 列出目录内容}
+
+\begin{lstlisting}
+A:0:/> ls
+drwxr-xr-x 1 user group    0 Dec 30 14:43 sheet
+drwxr-xr-x 1 user group    0 Dec 30 14:43 video
+-rw-r--r-- 1 user group 1024 Dec 30 14:45 file.txt
+\end{lstlisting}
+
+\subsection{4. 切换目录}
+
+\begin{lstlisting}
+A:0:/> cd sheet
+A:0:/sheet> 
+\end{lstlisting}
+
+\subsection{5. 查看文件内容}
+
+\begin{lstlisting}
+A:0:/> cat file.txt
+Hello, SF!
+\end{lstlisting}
+
+\subsection{6. 退出 Shell}
+
+\begin{lstlisting}
+A:0:/> quit
+\end{lstlisting}
+
+\section{常用命令速查}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{|l|l|}
+\hline
+\textbf{命令} & \textbf{说明} \\
+\hline
+\texttt{ls} & 列出目录内容 \\
+\texttt{cd} & 切换目录 \\
+\texttt{pwd} & 显示当前目录 \\
+\texttt{cat} & 显示文件内容 \\
+\texttt{help} & 显示帮助信息 \\
+\texttt{quit} & 退出 Shell \\
+\hline
+\end{tabular}
+\caption{常用命令速查表}
+\end{table}
+
+\section{命令语法}
+
+SF Shell 命令的基本语法：
+
+\begin{lstlisting}
+命令 [选项] [参数]
+\end{lstlisting}
+
+例如：
+
+\begin{lstlisting}
+A:0:/> ls -al /path/to/dir
+\end{lstlisting}
+
+\section{路径表示}
+
+\subsection{绝对路径}
+
+以 \texttt{/} 开头的路径是绝对路径：
+
+\begin{lstlisting}
+A:0:/> ls /sheet/video
+\end{lstlisting}
+
+\subsection{相对路径}
+
+不以 \texttt{/} 开头的路径是相对路径：
+
+\begin{lstlisting}
+A:0:/sheet> ls video
+\end{lstlisting}
+
+\subsection{特殊路径}
+
+\begin{itemize}
+    \item \texttt{.}：当前目录
+    \item \texttt{..}：父目录
+    \item \texttt{/}：根目录
+\end{itemize}
+
+\section{命令选项}
+
+大多数命令支持选项，使用 \texttt{-} 或 \texttt{--} 前缀：
+
+\begin{lstlisting}
+A:0:/> ls -a -l
+A:0:/> ls --all --long
+\end{lstlisting}
+
+某些命令支持组合选项：
+
+\begin{lstlisting}
+A:0:/> ls -al
+\end{lstlisting}
+
+\section{获取命令帮助}
+
+每个命令都有内置帮助，使用 \texttt{help} 命令查看：
+
+\begin{lstlisting}
+A:0:/> help ls
+\end{lstlisting}
+
+或者使用命令的 \texttt{-h} 或 \texttt{--help} 选项（如果支持）：
+
+\begin{lstlisting}
+A:0:/> ls --help
+\end{lstlisting}
+

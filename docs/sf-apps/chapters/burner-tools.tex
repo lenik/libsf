@@ -1,0 +1,234 @@
+\chapter{刻录工具}
+
+\section{sf-burn - 简单 ISO 刻录工具}
+
+\subsection{简介}
+
+\texttt{sf-burn} 是一个简单的命令行工具，用于将 ISO 文件刻录到 SF 存储设备的 CDROM 分区。它专注于单一任务：刻录现有的 ISO 文件。
+
+\subsection{使用方法}
+
+\begin{lstlisting}[language=bash]
+sf-burn [选项] <iso_file>
+\end{lstlisting}
+
+\subsection{命令行选项}
+
+\begin{description}
+    \item[\texttt{-b <drive>}] 指定目标驱动器（默认：自动检测第一个可用驱动器）
+    \item[\texttt{-p <password>}] 指定设备密码（默认：从 \texttt{\textasciitilde/.sfpass} 读取）
+    \item[\texttt{-v}] 启用详细输出
+    \item[\texttt{-q}] 启用安静模式
+    \item[\texttt{-h}] 显示帮助信息
+\end{description}
+
+\subsection{工作原理}
+
+\texttt{sf-burn} 执行以下步骤：
+
+\begin{enumerate}
+    \item \textbf{初始化}：
+    \begin{itemize}
+        \item 设置驱动模式为 \texttt{DRIVER\_USB\_SCSI}
+        \item 解析命令行参数
+        \item 验证 ISO 文件存在
+    \end{itemize}
+    
+    \item \textbf{密码处理}：
+    \begin{itemize}
+        \item 如果未指定密码，尝试从 \texttt{\$HOME/.sfpass} 读取
+        \item 如果文件不存在或读取失败，某些操作可能需要用户输入
+    \end{itemize}
+    
+    \item \textbf{设备检测}：
+    \begin{itemize}
+        \item 调用 \texttt{SFDiskGetCount()} 获取可用设备数量
+        \item 如果指定了驱动器，使用指定的驱动器
+        \item 否则自动选择第一个可用驱动器
+    \end{itemize}
+    
+    \item \textbf{打开设备}：
+    \begin{itemize}
+        \item 调用 \texttt{open\_drive()} 打开设备连接
+        \item 使用配置的密码进行认证
+    \end{itemize}
+    
+    \item \textbf{刻录 ISO}：
+    \begin{itemize}
+        \item 调用 \texttt{SFDiskUpdateCDROM()} API 函数
+        \item 使用进度回调函数显示刻录进度
+        \item 进度以百分比形式显示
+    \end{itemize}
+    
+    \item \textbf{完成}：
+    \begin{itemize}
+        \item 关闭设备连接
+        \item 显示成功或错误消息
+    \end{itemize}
+\end{enumerate}
+
+\subsection{进度回调}
+
+\texttt{sf-burn} 使用进度回调函数显示刻录进度：
+
+\begin{lstlisting}[language=C]
+void burn_progress_callback(size_t nCustomData, 
+                           size_t nPos, 
+                           size_t nMax) {
+    int percent = (int)((nPos * 100) / nMax);
+    printf("\r进度: %d%%", percent);
+    fflush(stdout);
+}
+\end{lstlisting}
+
+回调函数在刻录过程中定期调用，更新进度显示。
+
+\subsection{使用示例}
+
+\begin{lstlisting}[language=bash]
+# 刻录 ISO 到第一个可用驱动器
+sf-burn image.iso
+
+# 指定驱动器和密码
+sf-burn -b A: -p mypassword image.iso
+
+# 详细模式
+sf-burn -v image.iso
+\end{lstlisting}
+
+\section{sf-burner - 完整刻录工具（命令行模式）}
+
+\subsection{简介}
+
+\texttt{sf-burner} 是一个功能完整的 ISO 创建和刻录工具，支持从文件或目录创建 ISO 并刻录到设备。它可以在命令行模式和 GUI 模式之间切换。
+
+\subsection{命令行模式使用方法}
+
+\begin{lstlisting}[language=bash]
+# 从目录创建 ISO 并刻录
+sf-burner /path/to/directory
+
+# 从多个文件创建 ISO 并刻录
+sf-burner /path/to/file1 /path/to/file2 /path/to/dir
+
+# 刻录现有 ISO
+sf-burner /path/to/image.iso
+
+# 指定驱动器和密码
+sf-burner /path/to/directory -b A: -p password
+\end{lstlisting}
+
+\subsection{命令行选项}
+
+\begin{description}
+    \item[\texttt{-b, --drive DRIVE}] 指定目标驱动器
+    \item[\texttt{-p, --password PWD}] 指定设备密码
+    \item[\texttt{-l, --list-partitions}] 列出分区并退出
+    \item[\texttt{-g, --gui}] 强制使用 GUI 模式
+    \item[\texttt{-L, --follow-symlinks}] 创建 ISO 时跟随符号链接
+    \item[\texttt{-a, --all}] 包含隐藏文件（以 \texttt{.} 开头）
+    \item[\texttt{-v, --verbose}] 详细输出
+    \item[\texttt{-q, --quiet}] 安静模式
+    \item[\texttt{-P, --preserve}] 保留 ISO 文件（刻录后不删除）
+    \item[\texttt{-h, --help}] 显示帮助信息
+\end{description}
+
+\subsection{工作原理}
+
+\texttt{sf-burner} 的命令行模式执行以下步骤：
+
+\begin{enumerate}
+    \item \textbf{参数解析}：
+    \begin{itemize}
+        \item 解析命令行选项
+        \item 确定运行模式（GUI 或命令行）
+        \item 识别输入类型（ISO 文件或文件/目录列表）
+    \end{itemize}
+    
+    \item \textbf{ISO 创建}（如果需要）：
+    \begin{itemize}
+        \item 如果输入是文件或目录，创建临时 ISO 文件
+        \item 使用 \texttt{genisoimage} 或 \texttt{mkisofs} 创建 ISO
+        \item ISO 创建选项：
+        \begin{itemize}
+            \item 文件排序：目录在前，然后按字母顺序
+            \item 路径规范化：转换为绝对路径
+            \item 符号链接处理：根据 \texttt{-L} 选项决定
+        \end{itemize}
+    \end{itemize}
+    
+    \item \textbf{ISO 验证}：
+    \begin{itemize}
+        \item 检查 ISO 文件是否存在
+        \item 验证 ISO 格式（如果可能）
+        \item 确保路径是绝对路径（\texttt{SFDiskUpdateCDROM} 要求）
+    \end{itemize}
+    
+    \item \textbf{设备连接}：
+    \begin{itemize}
+        \item 检测可用设备
+        \item 打开指定或默认设备
+        \item 使用密码认证
+    \end{itemize}
+    
+    \item \textbf{刻录过程}：
+    \begin{itemize}
+        \item 调用 \texttt{SFDiskUpdateCDROM()} API
+        \item 显示刻录进度
+        \item 处理错误和完成状态
+    \end{itemize}
+    
+    \item \textbf{清理}：
+    \begin{itemize}
+        \item 如果未使用 \texttt{-P} 选项，删除临时 ISO 文件
+        \item 关闭设备连接
+    \end{itemize}
+\end{enumerate}
+
+\subsection{ISO 创建细节}
+
+\texttt{sf-burner} 创建 ISO 时使用以下策略：
+
+\begin{itemize}
+    \item \textbf{文件排序}：确保目录在文件之前创建，避免引用未创建的目录
+    \item \textbf{路径处理}：所有路径转换为绝对路径，解析符号链接
+    \item \textbf{文件名限制}：处理不符合 ISO 9660 级别 1 的文件名
+    \item \textbf{临时文件}：ISO 创建在临时目录中，刻录完成后可选择删除
+\end{itemize}
+
+\subsection{行为模式}
+
+\begin{itemize}
+    \item \textbf{单个 ISO 文件}：如果只提供一个参数且是 ISO 文件，直接刻录
+    \item \textbf{文件/目录列表}：如果提供多个参数或单个目录，创建 ISO 后刻录
+    \item \textbf{GUI 模式}：如果使用 \texttt{-g} 选项或未指定文件，启动 GUI
+\end{itemize}
+
+\subsection{使用示例}
+
+\begin{lstlisting}[language=bash]
+# 从目录创建并刻录
+sf-burner /home/user/documents
+
+# 从多个文件创建并刻录
+sf-burner file1.txt file2.txt dir1
+
+# 刻录现有 ISO
+sf-burner backup.iso
+
+# 保留 ISO 文件
+sf-burner -P /path/to/directory
+
+# 包含隐藏文件
+sf-burner -a /path/to/directory
+\end{lstlisting}
+
+\subsection{故障排除}
+
+\begin{itemize}
+    \item \textbf{ISO 格式错误}：确保使用正确的 ISO 创建选项
+    \item \textbf{缺少 genisoimage}：安装 \texttt{genisoimage} 包
+    \item \textbf{权限错误}：确保有权限访问设备和文件
+    \item \textbf{路径错误}：确保所有路径都是有效的
+\end{itemize}
+

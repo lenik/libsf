@@ -1,0 +1,157 @@
+\chapter{图形界面应用程序}
+
+\section{sf-gui - 图形界面文件管理器}
+
+\subsection{简介}
+
+\texttt{sf-gui} 是一个功能完整的图形界面文件管理器，用于浏览和管理 SF 存储设备上的文件和目录。它使用 GTK+ 3.0 构建，提供了直观的用户界面。
+
+\subsection{主要功能}
+
+\begin{itemize}
+    \item \textbf{文件浏览}：树形和列表视图浏览文件系统
+    \item \textbf{文件操作}：复制、移动、删除、重命名文件
+    \item \textbf{目录管理}：创建、删除目录
+    \item \textbf{文件查看}：内置文本编辑器查看文件内容
+    \item \textbf{文件传输}：在本地文件系统和 SF 设备之间传输文件
+    \item \textbf{设备管理}：选择驱动器、分区，设置密码
+\end{itemize}
+
+\subsection{启动方式}
+
+\begin{lstlisting}[language=bash]
+sf-gui
+\end{lstlisting}
+
+\subsection{工作原理}
+
+\texttt{sf-gui} 使用 Vala 语言编写，通过以下方式工作：
+
+\begin{enumerate}
+    \item \textbf{初始化}：
+    \begin{itemize}
+        \item 加载 GTK+ 界面
+        \item 初始化 SF 库连接
+        \item 设置默认驱动器（如果可用）
+    \end{itemize}
+    
+    \item \textbf{文件系统访问}：
+    \begin{itemize}
+        \item 使用 \texttt{sfx\_readDir()} 读取目录内容
+        \item 使用 \texttt{fileent\_list} 结构存储文件信息
+        \item 在 GUI 线程中异步更新文件列表
+    \end{itemize}
+    
+    \item \textbf{文件操作}：
+    \begin{itemize}
+        \item 所有文件操作通过 SF 库 API 执行
+        \item 操作结果通过回调函数更新界面
+        \item 错误信息显示在状态栏或对话框中
+    \end{itemize}
+    
+    \item \textbf{界面更新}：
+    \begin{itemize}
+        \item 使用 GTK+ 信号机制响应用户操作
+        \item 文件列表使用 \texttt{Gtk.TreeStore} 和 \texttt{Gtk.TreeView} 显示
+        \item 支持拖放操作（如果实现）
+    \end{itemize}
+\end{enumerate}
+
+\subsection{界面组件}
+
+\begin{description}
+    \item[\textbf{设备栏}] 显示当前连接的设备和分区信息
+    \item[\textbf{文件树}] 左侧树形视图显示目录结构
+    \item[\textbf{文件列表}] 右侧列表视图显示当前目录内容
+    \item[\textbf{工具栏}] 常用操作的快捷按钮
+    \item[\textbf{状态栏}] 显示操作状态和错误信息
+\end{description}
+
+\section{sf-burner - ISO 创建和刻录工具（GUI 模式）}
+
+\subsection{简介}
+
+\texttt{sf-burner} 是一个多功能的 ISO 创建和刻录工具，支持 GUI 和命令行两种模式。GUI 模式提供了直观的界面来选择文件、创建 ISO 并刻录到设备。
+
+\subsection{GUI 模式功能}
+
+\begin{itemize}
+    \item \textbf{文件选择}：通过文件选择对话框选择要刻录的文件或目录
+    \item \textbf{ISO 创建}：自动从选定的文件创建 ISO 9660 映像
+    \item \textbf{进度显示}：实时显示刻录进度
+    \item \textbf{设备选择}：从可用设备列表中选择目标设备
+    \item \textbf{选项配置}：设置 ISO 创建选项（包含隐藏文件、跟随符号链接等）
+\end{itemize}
+
+\subsection{启动 GUI 模式}
+
+\begin{lstlisting}[language=bash]
+# 直接启动 GUI
+sf-burner
+
+# 指定初始文件或目录
+sf-burner /path/to/directory
+sf-burner /path/to/image.iso
+
+# 强制 GUI 模式（即使指定了文件）
+sf-burner -g /path/to/directory
+\end{lstlisting}
+
+\subsection{GUI 模式工作原理}
+
+\begin{enumerate}
+    \item \textbf{界面初始化}：
+    \begin{itemize}
+        \item 创建主窗口和控件
+        \item 初始化文件选择器
+        \item 扫描可用设备
+    \end{itemize}
+    
+    \item \textbf{ISO 创建}：
+    \begin{itemize}
+        \item 用户选择文件或目录后，调用 \texttt{create\_iso\_from\_directory()} 或 \texttt{create\_iso\_from\_files()}
+        \item 使用 \texttt{genisoimage} 或 \texttt{mkisofs} 创建 ISO
+        \item 显示创建进度
+    \end{itemize}
+    
+    \item \textbf{刻录过程}：
+    \begin{itemize}
+        \item 调用 \texttt{SFDiskUpdateCDROM()} API
+        \item 使用进度回调函数更新进度条
+        \item 显示刻录状态和完成信息
+    \end{itemize}
+    
+    \item \textbf{进度更新}：
+    \begin{itemize}
+        \item C 回调函数接收刻录进度
+        \item 通过全局变量更新 GTK+ 进度条
+        \item 使用 \texttt{g\_idle\_add()} 在 GUI 线程中更新界面
+    \end{itemize}
+\end{enumerate}
+
+\subsection{ISO 格式要求}
+
+\texttt{sf-burner} 创建的 ISO 必须符合特定格式要求：
+
+\begin{itemize}
+    \item \texttt{-iso-level 3}：ISO 9660 级别 3 格式
+    \item \texttt{-R}：Rock Ridge 扩展
+    \item \texttt{-J}：Joliet 扩展
+    \item \texttt{-U}：允许未翻译的文件名
+    \item \texttt{-l}：允许完整的 31 字符文件名
+    \item \texttt{-L}：允许文件名中的点
+    \item \texttt{-d}：省略文件尾随句点
+    \item \texttt{-N}：省略文件名版本号
+\end{itemize}
+
+这些选项确保 ISO 与 SF 设备的 CDROM 分区格式兼容。不符合格式的 ISO 会导致错误码 1125（\texttt{FSSHELL\_UPDATE\_CDROM\_ISO\_FORMAT\_ERROR}）。
+
+\subsection{故障排除}
+
+\begin{itemize}
+    \item \textbf{ISO 格式错误（1125）}：确保使用正确的 ISO 创建选项
+    \item \textbf{缺少 genisoimage}：安装 \texttt{genisoimage} 或 \texttt{mkisofs} 包
+    \item \textbf{设备未找到}：检查设备连接和权限
+    \item \textbf{密码错误}：确认设备密码正确
+\end{itemize}
+

@@ -1,0 +1,112 @@
+\chapter{目录操作工具}
+
+\section{sf-tree - 树形目录显示}
+
+\subsection{简介}
+
+\texttt{sf-tree} 以树形结构显示 SF 存储设备上的目录层次结构，类似于 Unix 的 \texttt{tree} 命令。
+
+\subsection{使用方法}
+
+\begin{lstlisting}[language=bash]
+sf-tree [选项] [路径...]
+\end{lstlisting}
+
+\subsection{命令行选项}
+
+\begin{description}
+    \item[\texttt{-a}] 显示隐藏文件
+    \item[\texttt{-L <深度>}] 限制显示深度
+    \item[\texttt{-d, --drive <drive>}] 指定驱动器
+    \item[\texttt{-p, --partition <n>}] 指定分区号
+    \item[\texttt{-P, --password <pwd>}] 指定密码
+    \item[\texttt{-v, --verbose}] 详细输出
+    \item[\texttt{-q, --quiet}] 安静模式
+    \item[\texttt{-h, --help}] 显示帮助
+\end{description}
+
+\subsection{工作原理}
+
+\texttt{sf-tree} 执行以下步骤：
+
+\begin{enumerate}
+    \item \textbf{初始化}：
+    \begin{itemize}
+        \item 解析命令行选项
+        \item 配置设备连接
+        \item 设置显示选项（隐藏文件、深度限制）
+    \end{itemize}
+    
+    \item \textbf{连接设备}：
+    \begin{itemize}
+        \item 调用 \texttt{sfx\_start()} 建立连接
+    \end{itemize}
+    
+    \item \textbf{递归遍历}：
+    \begin{itemize}
+        \item 从指定路径（或根目录）开始
+        \item 使用 \texttt{sfx\_readDir()} 读取目录内容
+        \item 对每个子目录递归调用遍历函数
+        \item 跟踪当前深度，如果超过限制则停止
+    \end{itemize}
+    
+    \item \textbf{格式化输出}：
+    \begin{itemize}
+        \item 使用树形字符（\texttt{├──}, \texttt{│}, \texttt{└──}）显示层次
+        \item 为每个级别维护前缀字符串
+        \item 目录和文件使用不同符号或颜色区分
+    \end{itemize}
+    
+    \item \textbf{排序}：
+    \begin{itemize}
+        \item 目录条目按名称排序
+        \item 目录通常显示在文件之前
+    \end{itemize}
+    
+    \item \textbf{过滤}：
+    \begin{itemize}
+        \item 如果未使用 \texttt{-a} 选项，过滤隐藏文件
+        \item 根据深度限制过滤深层目录
+    \end{itemize}
+\end{enumerate}
+
+\subsection{输出格式}
+
+\texttt{sf-tree} 的输出格式示例：
+
+\begin{lstlisting}
+.
+├── file1.txt
+├── dir1
+│   ├── file2.txt
+│   └── subdir
+│       └── file3.txt
+└── dir2
+    └── file4.txt
+\end{lstlisting}
+
+\subsection{使用示例}
+
+\begin{lstlisting}[language=bash]
+# 显示整个目录树
+sf-tree
+
+# 显示指定目录
+sf-tree /sheet
+
+# 限制深度
+sf-tree -L 2
+
+# 显示隐藏文件
+sf-tree -a
+\end{lstlisting}
+
+\subsection{实现细节}
+
+\begin{itemize}
+    \item 使用递归函数 \texttt{print\_tree\_recursive()} 遍历目录
+    \item 维护前缀字符串数组来构建树形结构
+    \item 使用 \texttt{fileent\_list} 结构存储目录条目
+    \item 支持中断信号（Ctrl+C）安全退出
+\end{itemize}
+

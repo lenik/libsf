@@ -1,0 +1,187 @@
+\chapter{高级用法}
+
+\section{命令补全}
+
+SF Shell 支持 Tab 键自动补全：
+
+\begin{itemize}
+    \item 输入命令名的一部分，按 Tab 键补全命令名
+    \item 输入路径的一部分，按 Tab 键补全路径
+    \item 如果多个匹配，按 Tab 键两次显示所有匹配项
+\end{itemize}
+
+\textbf{示例：}
+
+\begin{lstlisting}
+AB:0:/> l<Tab>
+ls
+AB:0:/> ls /sh<Tab>
+/sheet
+AB:0:/> cd /v<Tab><Tab>
+video  video_backup
+\end{lstlisting}
+
+\section{命令历史}
+
+虽然 SF Shell 本身不提供命令历史功能，但可以通过以下方式实现：
+
+\begin{itemize}
+    \item 使用外部工具（如 \texttt{rlwrap}）包装 \texttt{sf-cmd}
+    \item 手动保存命令到文件
+    \item 使用输出重定向记录操作
+\end{itemize}
+
+\textbf{使用 rlwrap 示例：}
+
+\begin{lstlisting}[language=bash]
+$ rlwrap sf-cmd
+\end{lstlisting}
+
+\section{批量操作}
+
+\subsection{使用 find 批量处理}
+
+\begin{lstlisting}
+AB:0:/> find / -name "*.txt"
+AB:0:/> find /sheet -type f
+\end{lstlisting}
+
+\subsection{使用通配符}
+
+某些命令支持通配符（如果实现）：
+
+\begin{lstlisting}
+AB:0:/> ls *.txt
+AB:0:/> rm temp_*
+\end{lstlisting}
+
+\section{脚本化}
+
+虽然 SF Shell 不直接支持脚本，但可以通过以下方式实现自动化：
+
+\subsection{使用输入重定向}
+
+创建命令文件：
+
+\begin{lstlisting}[language=bash]
+# commands.txt
+ls
+pwd
+df
+quit
+\end{lstlisting}
+
+然后执行：
+
+\begin{lstlisting}[language=bash]
+$ sf-cmd < commands.txt
+\end{lstlisting}
+
+\subsection{使用 echo 和管道}
+
+\begin{lstlisting}[language=bash]
+$ echo -e "ls\npwd\nquit" | sf-cmd
+\end{lstlisting}
+
+\section{性能优化}
+
+\subsection{减少 I/O 操作}
+
+对于大量文件操作，考虑：
+
+\begin{itemize}
+    \item 使用 \texttt{tree} 而不是多次 \texttt{ls}
+    \item 使用 \texttt{find} 进行批量查找
+    \item 避免在循环中频繁切换目录
+\end{itemize}
+
+\subsection{设置 I/O 延迟}
+
+如果需要模拟慢速设备进行测试：
+
+\begin{lstlisting}
+AB:0:/> set io_slowdown 10
+\end{lstlisting}
+
+\section{错误处理}
+
+\subsection{检查命令返回值}
+
+虽然 SF Shell 不直接显示命令返回值，但可以通过以下方式检查：
+
+\begin{itemize}
+    \item 查看错误消息
+    \item 检查命令输出
+    \item 使用 \texttt{status} 命令检查连接状态
+\end{itemize}
+
+\section{最佳实践}
+
+\subsection{目录管理}
+
+\begin{itemize}
+    \item 使用有意义的目录名
+    \item 保持目录结构清晰
+    \item 定期使用 \texttt{du} 检查空间使用
+\end{itemize}
+
+\subsection{文件操作}
+
+\begin{itemize}
+    \item 重要操作前先查看文件列表
+    \item 使用 \texttt{stat} 检查文件信息
+    \item 删除前确认文件路径
+\end{itemize}
+
+\subsection{别名使用}
+
+\begin{itemize}
+    \item 为常用命令创建别名
+    \item 使用描述性的别名名
+    \item 定期清理不需要的别名
+\end{itemize}
+
+\section{故障排除}
+
+\subsection{连接问题}
+
+如果无法连接设备：
+
+\begin{enumerate}
+    \item 检查设备是否已连接
+    \item 确认驱动器路径正确
+    \item 验证密码是否正确
+    \item 检查分区号是否正确
+\end{enumerate}
+
+\subsection{命令不工作}
+
+如果命令不按预期工作：
+
+\begin{enumerate}
+    \item 使用 \texttt{help} 查看命令用法
+    \item 检查命令拼写
+    \item 确认参数格式正确
+    \item 查看错误消息
+\end{enumerate}
+
+\subsection{性能问题}
+
+如果遇到性能问题：
+
+\begin{enumerate}
+    \item 检查 \texttt{io\_slowdown} 设置
+    \item 使用 \texttt{perf} 进行性能测试
+    \item 检查设备连接状态
+    \item 考虑减少并发操作
+\end{enumerate}
+
+\section{安全注意事项}
+
+\begin{itemize}
+    \item 不要在共享系统上保存密码
+    \item 谨慎使用 \texttt{format} 命令
+    \item 删除操作不可恢复，请确认后再执行
+    \item 定期备份重要数据
+\end{itemize}
+

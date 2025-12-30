@@ -1,0 +1,149 @@
+\chapter{目录操作命令}
+
+\section{目录创建和删除}
+
+\subsection{mkdir - 创建目录}
+
+创建新目录。
+
+\begin{lstlisting}[language=bash]
+mkdir [目录...]
+\end{lstlisting}
+
+\textbf{示例：}
+
+\begin{lstlisting}
+A:0:/> mkdir newdir
+A:0:/> mkdir dir1 dir2 dir3
+A:0:/> mkdir /path/to/newdir
+\end{lstlisting}
+
+\subsection{rmdir - 删除空目录}
+
+删除空目录。
+
+\begin{lstlisting}[language=bash]
+rmdir [目录...]
+\end{lstlisting}
+
+\textbf{说明：}
+只能删除空目录。要删除非空目录，使用 \texttt{rm -r}。
+
+\textbf{示例：}
+
+\begin{lstlisting}
+A:0:/> rmdir emptydir
+\end{lstlisting}
+
+\section{目录浏览}
+
+\subsection{tree - 显示目录树}
+
+以树形结构显示目录。
+
+\begin{lstlisting}[language=bash]
+tree [选项] [目录...]
+\end{lstlisting}
+
+\textbf{选项：}
+\begin{itemize}
+    \item \texttt{-a}：显示隐藏文件
+    \item \texttt{-L 深度}：限制显示深度
+\end{itemize}
+
+\textbf{示例：}
+
+\begin{lstlisting}
+A:0:/> tree
+.
+├── file1.txt
+├── dir1
+│   ├── file2.txt
+│   └── subdir
+│       └── file3.txt
+└── dir2
+    └── file4.txt
+
+A:0:/> tree -L 2
+A:0:/> tree /sheet
+\end{lstlisting}
+
+\subsection{du - 显示目录大小}
+
+显示目录的磁盘使用情况。
+
+\begin{lstlisting}[language=bash]
+du [选项] [目录...]
+\end{lstlisting}
+
+\textbf{选项：}
+\begin{itemize}
+    \item \texttt{-h, --human-readable}：人类可读格式
+    \item \texttt{-s, --summarize}：只显示总计
+    \item \texttt{-d 深度}：限制显示深度
+\end{itemize}
+
+\textbf{示例：}
+
+\begin{lstlisting}
+A:0:/> du
+1024    ./dir1
+2048    ./dir2
+4096    .
+
+A:0:/> du -h
+1.0K    ./dir1
+2.0K    ./dir2
+4.0K    .
+
+A:0:/> du -sh /sheet
+512K    /sheet
+\end{lstlisting}
+
+\section{目录信息}
+
+\subsection{df - 显示文件系统信息}
+
+显示文件系统的容量和使用情况。
+
+\begin{lstlisting}[language=bash]
+df [选项] [路径...]
+\end{lstlisting}
+
+\textbf{选项：}
+\begin{itemize}
+    \item \texttt{-h, --human-readable}：人类可读格式
+\end{itemize}
+
+\textbf{示例：}
+
+\begin{lstlisting}
+A:0:/> df
+文件系统      总容量      已用      可用      使用率
+/             1000000    500000    500000    50%
+
+A:0:/> df -h
+文件系统      总容量    已用      可用      使用率
+/             976.6M    488.3M    488.3M    50%
+\end{lstlisting}
+
+\section{路径操作}
+
+\subsection{mktemp - 创建临时目录}
+
+创建临时目录。
+
+\begin{lstlisting}[language=bash]
+mktemp [前缀]
+\end{lstlisting}
+
+\textbf{示例：}
+
+\begin{lstlisting}
+A:0:/> mktemp test
+/tmp/test_abc123
+\end{lstlisting}
+
+\textbf{说明：}
+创建的临时目录在程序退出时自动清理。
+

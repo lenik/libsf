@@ -1,0 +1,253 @@
+\chapter{目录操作}
+
+\section{读取目录}
+
+\subsection{sfx\_readDir()}
+
+读取目录内容，返回文件条目列表。
+
+\begin{lstlisting}[language=C]
+fileent_list *sfx_readDir(const char* path, int *errorCode);
+\end{lstlisting}
+
+\textbf{参数：}
+\begin{itemize}
+    \item \texttt{path}：目录路径
+    \item \texttt{errorCode}：错误码输出参数（可为 NULL）
+\end{itemize}
+
+\textbf{返回值：}
+\begin{itemize}
+    \item \texttt{fileent\_list*}：成功，包含目录条目列表
+    \item \texttt{NULL}：失败
+\end{itemize}
+
+\textbf{工作原理：}
+
+\texttt{sfx\_readDir()} 函数执行以下步骤来读取目录内容：
+
+\begin{enumerate}
+    \item \textbf{路径处理}：首先调用 \texttt{toRealPath()} 将输入路径转换为带分区前缀的真实路径。例如，如果当前分区是 0，路径 \texttt{"/"} 会被转换为 \texttt{"/0:/"}。
+    
+    \item \textbf{设置分隔符}：调用 \texttt{SFSetFileListSeparators()} 设置文件列表的分隔符格式。默认使用：
+    \begin{itemize}
+        \item \texttt{DIR\_HEAD} = \texttt{"/"}（目录头）
+        \item \texttt{FILE\_HEAD} = \texttt{">"}（文件头）
+        \item \texttt{HEAD\_SEPARATOR} = \texttt{"="}（头部分隔符）
+        \item \texttt{ITEM\_SEPARATOR} = \texttt{"::"}（条目分隔符）
+    \end{itemize}
+    
+    \item \textbf{获取文件列表}：调用底层 \texttt{SFGetFileList()} 函数获取原始文件列表字符串。函数首先使用 4096 字节的缓冲区尝试读取，如果返回的字节数等于或大于缓冲区大小，说明需要更大的缓冲区，会重新分配内存并再次调用。
+    
+    \item \textbf{解析文件列表}：原始文件列表格式为 \texttt{<item>::<item>::...}，每个条目格式为：
+    \begin{itemize}
+        \item 目录：\texttt{/=<目录名>}
+        \item 文件：\texttt{>=<文件名>}
+    \end{itemize}
+    
+    解析过程分为两个阶段：
+    \begin{enumerate}
+        \item \textbf{第一次遍历}：统计条目数量，通过查找 \texttt{ITEM\_SEPARATOR}（\texttt{"::"}）来确定。
+        \item \textbf{第二次遍历}：提取每个条目，检查前缀（\texttt{DIR\_PREFIX} 或 \texttt{FILE\_PREFIX}）来确定是目录还是文件，然后提取文件名并创建 \texttt{fileent} 结构。
+    \end{enumerate}
+    
+    \item \textbf{构建结果}：将所有解析的条目添加到 \texttt{fileent\_list} 中，每个条目包含文件名和类型信息（\texttt{is\_dir} 标志）。
+    
+    \item \textbf{错误处理}：如果任何步骤失败，函数会释放已分配的内存，设置错误码（如果提供了 \texttt{errorCode} 参数），并返回 \texttt{NULL}。
+\end{enumerate}
+
+\textbf{内存管理：}
+
+函数内部会分配以下内存：
+\begin{itemize}
+    \item 文件列表字符串缓冲区（如果初始缓冲区不够大）
+    \item \texttt{fileent\_list} 结构
+    \item 每个文件名的副本（\texttt{fileent\_list\_append()} 会复制字符串）
+\end{itemize}
+
+调用者必须使用 \texttt{fileent\_list\_free()} 释放返回的列表，这会释放所有分配的内存。
+
+\textbf{性能考虑：}
+
+\begin{itemize}
+    \item 函数会进行两次遍历：第一次统计条目数，第二次提取条目。这是为了预先知道需要分配多少内存。
+    \item 如果目录很大，可能需要多次调用 \texttt{SFGetFileList()}（如果初始缓冲区不够）。
+    \item 每个文件名都会被复制，对于包含大量文件的目录，内存使用可能较高。
+\end{itemize}
+
+\textbf{示例：}
+
+假设目录包含两个文件 \texttt{file1.txt}、\texttt{file2.txt} 和一个子目录 \texttt{dir1}，原始文件列表字符串可能是：
+
+\begin{lstlisting}
+>=file1.txt::>=file2.txt::/=<dir1>
+\end{lstlisting}
+
+解析后会得到包含三个 \texttt{fileent} 的列表：
+\begin{itemize}
+    \item \texttt{\{name: "file1.txt", is\_dir: false\}}
+    \item \texttt{\{name: "file2.txt", is\_dir: false\}}
+    \item \texttt{\{name: "dir1", is\_dir: true\}}
+\end{itemize}
+
+\subsection{使用示例}
+
+\begin{lstlisting}[language=C, caption=读取目录示例]
+int error = 0;
+fileent_list* list = sfx_readDir("/", &error);
+
+if (list) {
+    for (size_t i = 0; i < list->count; i++) {
+        const fileent* ent = fileent_list_get(list, i);
+        if (ent) {
+            printf("%s: %s\n", 
+                ent->is_dir ? "目录" : "文件",
+                ent->name);
+        }
+    }
+    fileent_list_free(list);
+} else {
+    printf("读取目录失败: %s\n", getErrorName(error));
+}
+\end{lstlisting}
+
+\section{宽字符支持}
+
+\subsection{sfx\_readDirW()}
+
+读取目录内容（宽字符版本）。
+
+\begin{lstlisting}[language=C]
+wfileent_list *sfx_readDirW(const uint16_t* path, int *errorCode);
+\end{lstlisting}
+
+\textbf{参数：}
+\begin{itemize}
+    \item \texttt{path}：目录路径（宽字符）
+    \item \texttt{errorCode}：错误码输出参数
+\end{itemize}
+
+\textbf{返回值：}
+\begin{itemize}
+    \item \texttt{wfileent\_list*}：成功
+    \item \texttt{NULL}：失败
+\end{itemize}
+
+\section{目录管理}
+
+\subsection{sfx\_newDir()}
+
+创建新目录。
+
+\begin{lstlisting}[language=C]
+int sfx_newDir(const char* localPath);
+\end{lstlisting}
+
+\textbf{参数：}
+\begin{itemize}
+    \item \texttt{localPath}：目录路径
+\end{itemize}
+
+\textbf{返回值：}
+\begin{itemize}
+    \item 0：成功
+    \item 非零：失败
+\end{itemize}
+
+\subsection{sfx\_removeDir()}
+
+删除目录。
+
+\begin{lstlisting}[language=C]
+int sfx_removeDir(const char* localPath);
+\end{lstlisting}
+
+\textbf{说明：}
+目录必须为空才能删除。
+
+\section{目录查找}
+
+\subsection{sfx\_findDirFile()}
+
+在目录中查找文件。
+
+\begin{lstlisting}[language=C]
+int sfx_findDirFile(const char* path, const char* file, char* filename);
+\end{lstlisting}
+
+\textbf{参数：}
+\begin{itemize}
+    \item \texttt{path}：目录路径
+    \item \texttt{file}：要查找的文件名
+    \item \texttt{filename}：输出缓冲区，用于存储找到的完整文件名
+\end{itemize}
+
+\textbf{返回值：}
+\begin{itemize}
+    \item 0：成功
+    \item 非零：失败
+\end{itemize}
+
+\section{文件列表格式}
+
+目录列表使用以下分隔符：
+
+\begin{itemize}
+    \item \texttt{DIR\_HEAD}：目录头标记（默认：\texttt{"/"}）
+    \item \texttt{FILE\_HEAD}：文件头标记（默认：\texttt{">"}）
+    \item \texttt{HEAD\_SEPARATOR}：头部分隔符（默认：\texttt{"="}）
+    \item \texttt{ITEM\_SEPARATOR}：条目分隔符（默认：\texttt{"::"}）
+\end{itemize}
+
+目录条目格式：\texttt{/=<目录名>}
+文件条目格式：\texttt{>=<文件名>}
+
+\section{设置列表分隔符}
+
+\subsection{setFileListSeparators()}
+
+自定义文件列表分隔符。
+
+\begin{lstlisting}[language=C]
+void setFileListSeparators(const char *szDirHead, 
+                          const char *szFileHead, 
+                          const char *szHeadNameSeparator, 
+                          const char *szItemSeparator);
+\end{lstlisting}
+
+\section{完整示例}
+
+\begin{lstlisting}[language=C, caption=目录操作完整示例]
+#include "sf-base.h"
+#include <stdio.h>
+
+int main() {
+    sfx_start();
+    
+    // 创建目录
+    if (sfx_newDir("/mydir") == 0) {
+        printf("目录创建成功\n");
+    }
+    
+    // 列出根目录
+    int error = 0;
+    fileent_list* list = sfx_readDir("/", &error);
+    
+    if (list) {
+        printf("根目录包含 %zu 个条目:\n", list->count);
+        for (size_t i = 0; i < list->count; i++) {
+            const fileent* ent = fileent_list_get(list, i);
+            if (ent) {
+                printf("  - %s (%s)\n", 
+                    ent->name,
+                    ent->is_dir ? "目录" : "文件");
+            }
+        }
+        fileent_list_free(list);
+    }
+    
+    sfx_stop();
+    return 0;
+}
+\end{lstlisting}
+

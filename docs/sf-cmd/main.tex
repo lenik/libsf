@@ -1,0 +1,64 @@
+\documentclass[12pt,a4paper]{book}
+\usepackage[UTF8]{ctex}
+\usepackage{geometry}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{amsmath}
+\usepackage{graphicx}
+
+\geometry{left=2.5cm,right=2.5cm,top=3cm,bottom=3cm}
+
+% 代码样式设置
+\lstset{
+    basicstyle=\ttfamily\small,
+    keywordstyle=\color{blue}\bfseries,
+    commentstyle=\color{green!60!black},
+    stringstyle=\color{red},
+    numbers=left,
+    numberstyle=\tiny\color{gray},
+    stepnumber=1,
+    numbersep=5pt,
+    frame=single,
+    breaklines=true,
+    showspaces=false,
+    showstringspaces=false,
+    showtabs=false,
+    tabsize=4,
+    captionpos=b
+}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    filecolor=magenta,
+    urlcolor=cyan,
+    pdftitle={SF Shell 用户指南},
+    pdfauthor={libsf},
+    pdfsubject={SF Shell User Guide},
+    pdfkeywords={SF, Shell, Command, User Guide}
+}
+
+\title{SF Shell 用户指南\\\large{SF Shell User Guide}}
+\author{libsf}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\tableofcontents
+\newpage
+
+\input{chapters/introduction}
+\input{chapters/getting-started}
+\input{chapters/basic-commands}
+\input{chapters/file-commands}
+\input{chapters/directory-commands}
+\input{chapters/system-commands}
+\input{chapters/aliases}
+\input{chapters/redirection}
+\input{chapters/advanced-usage}
+
+\end{document}
+

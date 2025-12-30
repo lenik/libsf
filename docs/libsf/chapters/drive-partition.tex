@@ -1,0 +1,174 @@
+\chapter{驱动器和分区管理}
+
+\section{获取驱动器信息}
+
+\subsection{sfx\_getPartitionCount()}
+
+获取驱动器的分区数量。
+
+\begin{lstlisting}[language=C]
+int sfx_getPartitionCount(const char* drive);
+\end{lstlisting}
+
+\textbf{参数：}
+\begin{itemize}
+    \item \texttt{drive}：驱动器路径
+\end{itemize}
+
+\textbf{返回值：}
+分区数量。
+
+\subsection{sfx\_getAvailablePartitions()}
+
+获取驱动器的可用分区列表。
+
+\begin{lstlisting}[language=C]
+int sfx_getAvailablePartitions(const char* drive, 
+                                int* partitions, 
+                                int max_partitions);
+\end{lstlisting}
+
+\textbf{参数：}
+\begin{itemize}
+    \item \texttt{drive}：驱动器路径
+    \item \texttt{partitions}：输出缓冲区，存储分区号数组
+    \item \texttt{max\_partitions}：缓冲区最大容量
+\end{itemize}
+
+\textbf{返回值：}
+实际找到的分区数量。
+
+\subsection{sfx\_isValidPartition()}
+
+检查分区是否有效（非零大小）。
+
+\begin{lstlisting}[language=C]
+bool sfx_isValidPartition(const char* drive, int partition);
+\end{lstlisting}
+
+\textbf{参数：}
+\begin{itemize}
+    \item \texttt{drive}：驱动器路径
+    \item \texttt{partition}：分区号
+\end{itemize}
+
+\textbf{返回值：}
+\begin{itemize}
+    \item \texttt{true}：分区有效
+    \item \texttt{false}：分区无效
+\end{itemize}
+
+\subsection{sfx\_getPartitionSize()}
+
+获取分区大小。
+
+\begin{lstlisting}[language=C]
+uint64_t sfx_getPartitionSize(const char* drive, int type, int partition);
+\end{lstlisting}
+
+\textbf{参数：}
+\begin{itemize}
+    \item \texttt{drive}：驱动器路径
+    \item \texttt{type}：分区类型
+    \item \texttt{partition}：分区号
+\end{itemize}
+
+\textbf{返回值：}
+分区大小（字节）。
+
+\section{容量管理}
+
+\subsection{sfx\_getCapacity()}
+
+获取目录的容量信息。
+
+\begin{lstlisting}[language=C]
+int sfx_getCapacity(const char* localPath, 
+                   int64_t* total_size, 
+                   int64_t* free_size);
+\end{lstlisting}
+
+\textbf{参数：}
+\begin{itemize}
+    \item \texttt{localPath}：路径
+    \item \texttt{total\_size}：输出总容量
+    \item \texttt{free\_size}：输出可用空间
+\end{itemize}
+
+\textbf{返回值：}
+\begin{itemize}
+    \item 0：成功
+    \item 非零：失败
+\end{itemize}
+
+\section{格式化}
+
+\subsection{sfx\_format()}
+
+格式化根目录。
+
+\begin{lstlisting}[language=C]
+int sfx_format(const char* rootDir);
+\end{lstlisting}
+
+\textbf{参数：}
+\begin{itemize}
+    \item \texttt{rootDir}：根目录路径（通常为 \texttt{"/"}）
+\end{itemize}
+
+\textbf{返回值：}
+\begin{itemize}
+    \item 0：成功
+    \item 非零：失败
+\end{itemize}
+
+\textbf{警告：}
+格式化操作会删除所有数据，请谨慎使用！
+
+\section{完整示例}
+
+\begin{lstlisting}[language=C, caption=驱动器和分区管理示例]
+#include "sf-base.h"
+#include <stdio.h>
+
+int main() {
+    const char* drive = "/dev/sdb1";
+    
+    // 获取分区数量
+    int count = sfx_getPartitionCount(drive);
+    printf("驱动器 %s 有 %d 个分区\n", drive, count);
+    
+    // 获取可用分区
+    int partitions[8];
+    int available = sfx_getAvailablePartitions(drive, partitions, 8);
+    printf("可用分区: ");
+    for (int i = 0; i < available; i++) {
+        printf("%d ", partitions[i]);
+    }
+    printf("\n");
+    
+    // 检查分区有效性
+    for (int i = 0; i < count; i++) {
+        if (sfx_isValidPartition(drive, i)) {
+            uint64_t size = sfx_getPartitionSize(drive, 0, i);
+            printf("分区 %d: %llu 字节\n", i, (unsigned long long)size);
+        }
+    }
+    
+    // 设置并启动
+    sfx_setDrive(drive);
+    sfx_setPartition(0);
+    if (sfx_start()) {
+        // 获取容量
+        int64_t total, free;
+        if (sfx_getCapacity("/", &total, &free) == 0) {
+            printf("总容量: %lld 字节\n", total);
+            printf("可用空间: %lld 字节\n", free);
+        }
+        sfx_stop();
+    }
+    
+    return 0;
+}
+\end{lstlisting}
+

@@ -1,0 +1,54 @@
+\chapter{简介}
+
+\section{关于 SF 库}
+
+SF 库（libsf）是一个用于与安全文件系统（Secure File System）设备交互的 C 语言库。它提供了完整的 API 来访问和管理 SF 存储设备上的文件和目录。
+
+\section{主要特性}
+
+\begin{itemize}
+    \item \textbf{驱动器管理}：自动或手动选择驱动器
+    \item \textbf{分区支持}：支持每个驱动器的多个分区
+    \item \textbf{密码处理}：从文件加载默认密码或手动输入
+    \item \textbf{连接管理}：打开/关闭驱动器连接
+    \item \textbf{路径操作}：自动为路径添加分区前缀
+    \item \textbf{文件操作}：支持分区感知的文件操作
+    \item \textbf{错误处理}：一致的错误报告机制
+    \item \textbf{宽字符支持}：支持 Unicode 文件名
+\end{itemize}
+
+\section{库结构}
+
+SF 库由以下几个主要组件组成：
+
+\begin{description}
+    \item[\texttt{sf-api.h}] 底层 SF SDK 库函数的直接绑定
+    \item[\texttt{sf-base.h}] 高级包装函数，提供路径标准化和错误处理
+    \item[\texttt{fileent\_list.h}] 文件条目列表数据结构
+    \item[\texttt{string\_list.h}] 字符串列表工具
+    \item[\texttt{logging.h}] 日志记录系统
+\end{description}
+
+\section{编译和链接}
+
+要使用 SF 库，需要在编译时链接 \texttt{libfsshellc} 库：
+
+\begin{lstlisting}[language=bash, caption=编译示例]
+gcc -o myapp myapp.c -lfsshellc -ldl -lpthread
+\end{lstlisting}
+
+\section{包含头文件}
+
+\begin{lstlisting}[language=C, caption=基本头文件包含]
+#include "sf-base.h"
+#include "logging.h"
+\end{lstlisting}
+
+\section{版本信息}
+
+当前版本：1.0.0
+
+\section{许可证}
+
+GPL-3.0-or-later
+

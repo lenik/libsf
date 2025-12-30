@@ -1,0 +1,255 @@
+\chapter{文件操作命令}
+
+\section{文件创建和编辑}
+
+\subsection{touch - 创建或更新文件}
+
+创建新文件或更新现有文件的时间戳。
+
+\begin{lstlisting}[language=bash]
+touch [文件...]
+\end{lstlisting}
+
+\textbf{示例：}
+
+\begin{lstlisting}
+A:0:/> touch newfile.txt
+A:0:/> touch file1.txt file2.txt
+\end{lstlisting}
+
+\subsection{echo - 输出文本}
+
+输出文本到标准输出或文件。
+
+\begin{lstlisting}[language=bash]
+echo [文本...]
+\end{lstlisting}
+
+\textbf{示例：}
+
+\begin{lstlisting}
+A:0:/> echo "Hello, World!"
+Hello, World!
+\end{lstlisting}
+
+\subsection{printf - 格式化输出}
+
+格式化输出文本。
+
+\begin{lstlisting}[language=bash]
+printf 格式 [参数...]
+\end{lstlisting}
+
+\textbf{示例：}
+
+\begin{lstlisting}
+A:0:/> printf "Number: %d\n" 42
+Number: 42
+\end{lstlisting}
+
+\section{文件复制和移动}
+
+\subsection{cp - 复制文件}
+
+复制文件或目录。
+
+\begin{lstlisting}[language=bash]
+cp [选项] 源文件 目标文件
+cp [选项] 源文件... 目标目录
+\end{lstlisting}
+
+\textbf{选项：}
+\begin{itemize}
+    \item \texttt{-r, --recursive}：递归复制目录
+\end{itemize}
+
+\textbf{示例：}
+
+\begin{lstlisting}
+A:0:/> cp file.txt file_backup.txt
+A:0:/> cp -r dir1 dir2
+A:0:/> cp file1.txt file2.txt /dest/
+\end{lstlisting}
+
+\subsection{mv - 移动或重命名文件}
+
+移动文件或重命名文件。
+
+\begin{lstlisting}[language=bash]
+mv 源文件 目标文件
+mv 源文件... 目标目录
+\end{lstlisting}
+
+\textbf{示例：}
+
+\begin{lstlisting}
+A:0:/> mv oldname.txt newname.txt
+A:0:/> mv file.txt /dest/
+\end{lstlisting}
+
+\section{文件删除}
+
+\subsection{rm - 删除文件}
+
+删除文件或目录。
+
+\begin{lstlisting}[language=bash]
+rm [选项] 文件...
+\end{lstlisting}
+
+\textbf{选项：}
+\begin{itemize}
+    \item \texttt{-r, --recursive}：递归删除目录
+    \item \texttt{-f, --force}：强制删除，不提示
+\end{itemize}
+
+\textbf{示例：}
+
+\begin{lstlisting}
+A:0:/> rm file.txt
+A:0:/> rm -r dir1
+A:0:/> rm -rf olddir
+\end{lstlisting}
+
+\textbf{警告：} 删除操作不可恢复，请谨慎使用！
+
+\section{文件信息}
+
+\subsection{stat - 显示文件状态}
+
+显示文件的详细信息。
+
+\begin{lstlisting}[language=bash]
+stat [文件...]
+\end{lstlisting}
+
+\textbf{输出示例：}
+
+\begin{lstlisting}
+文件: file.txt
+大小: 1024 字节
+属性: 普通文件
+创建时间: 2024-12-30 14:43:00
+修改时间: 2024-12-30 14:45:00
+\end{lstlisting}
+
+\subsection{file - 确定文件类型}
+
+确定文件类型。
+
+\begin{lstlisting}[language=bash]
+file [文件...]
+\end{lstlisting}
+
+\textbf{示例：}
+
+\begin{lstlisting}
+A:0:/> file document.txt
+document.txt: text file
+\end{lstlisting}
+
+\subsection{wc - 统计文件}
+
+统计文件的行数、单词数和字符数。
+
+\begin{lstlisting}[language=bash]
+wc [选项] [文件...]
+\end{lstlisting}
+
+\textbf{选项：}
+\begin{itemize}
+    \item \texttt{-l}：只显示行数
+    \item \texttt{-w}：只显示单词数
+    \item \texttt{-c}：只显示字符数
+\end{itemize}
+
+\textbf{示例：}
+
+\begin{lstlisting}
+A:0:/> wc file.txt
+  10   50  256 file.txt
+A:0:/> wc -l file.txt
+  10 file.txt
+\end{lstlisting}
+
+\section{文件搜索}
+
+\subsection{find - 查找文件}
+
+在目录树中查找文件。
+
+\begin{lstlisting}[language=bash]
+find [路径...] [表达式]
+\end{lstlisting}
+
+\textbf{常用表达式：}
+\begin{itemize}
+    \item \texttt{-name 模式}：按名称匹配
+    \item \texttt{-type 类型}：按类型匹配（\texttt{f} 文件，\texttt{d} 目录）
+\end{itemize}
+
+\textbf{示例：}
+
+\begin{lstlisting}
+A:0:/> find / -name "*.txt"
+A:0:/> find . -type f
+A:0:/> find /sheet -name "video*"
+\end{lstlisting}
+
+\section{文件内容处理}
+
+\subsection{sort - 排序文件}
+
+对文件内容进行排序。
+
+\begin{lstlisting}[language=bash]
+sort [选项] [文件...]
+\end{lstlisting}
+
+\textbf{选项：}
+\begin{itemize}
+    \item \texttt{-r}：反向排序
+    \item \texttt{-n}：按数值排序
+\end{itemize}
+
+\textbf{示例：}
+
+\begin{lstlisting}
+A:0:/> sort file.txt
+A:0:/> sort -r file.txt
+\end{lstlisting}
+
+\subsection{strings - 提取可打印字符串}
+
+从二进制文件中提取可打印字符串。
+
+\begin{lstlisting}[language=bash]
+strings [文件...]
+\end{lstlisting}
+
+\textbf{示例：}
+
+\begin{lstlisting}
+A:0:/> strings binary.bin
+\end{lstlisting}
+
+\subsection{hd - 十六进制转储}
+
+以十六进制格式显示文件内容。
+
+\begin{lstlisting}[language=bash]
+hd [选项] [文件...]
+\end{lstlisting}
+
+\textbf{选项：}
+\begin{itemize}
+    \item \texttt{-n 字节数}：限制显示的字节数
+\end{itemize}
+
+\textbf{示例：}
+
+\begin{lstlisting}
+A:0:/> hd file.bin
+A:0:/> hd -n 256 file.bin
+\end{lstlisting}
+

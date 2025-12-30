@@ -1,0 +1,145 @@
+\chapter{错误处理}
+
+\section{错误码}
+
+SF 库使用错误码来报告操作结果。错误码通过以下方式获取：
+
+\begin{itemize}
+    \item 函数返回值（某些函数）
+    \item 错误码输出参数（如 \texttt{sfx\_readDir()} 的 \texttt{errorCode} 参数）
+    \item \texttt{SFGetLastError()} 函数
+\end{itemize}
+
+\section{获取错误信息}
+
+\subsection{getErrorName()}
+
+将错误码转换为可读的错误描述。
+
+\begin{lstlisting}[language=C]
+const char* getErrorName(int code);
+\end{lstlisting}
+
+\textbf{参数：}
+\begin{itemize}
+    \item \texttt{code}：错误码
+\end{itemize}
+
+\textbf{返回值：}
+错误描述字符串。
+
+\subsection{SFGetLastError()}
+
+获取最后一次操作的错误码。
+
+\begin{lstlisting}[language=C]
+uint32_t SFGetLastError(void);
+\end{lstlisting}
+
+\textbf{返回值：}
+错误码。
+
+\section{特殊错误码}
+
+\begin{description}
+    \item[\texttt{600}] 空目录（不是真正的错误）
+    \item[\texttt{FILE\_ATTR\_INVALID}] 无效的文件属性（通常表示文件不存在）
+\end{description}
+
+\section{错误处理模式}
+
+\subsection{检查返回值}
+
+大多数函数通过返回值指示成功或失败：
+
+\begin{lstlisting}[language=C]
+int fd = sfx_open("/file.txt");
+if (fd < 0) {
+    // 打开失败
+    uint32_t error = SFGetLastError();
+    printf("错误: %s\n", getErrorName(error));
+}
+\end{lstlisting}
+
+\subsection{使用错误码参数}
+
+某些函数通过输出参数返回错误码：
+
+\begin{lstlisting}[language=C]
+int error = 0;
+fileent_list* list = sfx_readDir("/path", &error);
+
+if (list == NULL) {
+    printf("读取目录失败: %s\n", getErrorName(error));
+}
+\end{lstlisting}
+
+\section{错误检查辅助函数}
+
+\subsection{checkError()}
+
+检查错误码并打印错误信息。
+
+\begin{lstlisting}[language=C]
+bool checkError(int error_code, const char* operation);
+\end{lstlisting}
+
+\textbf{参数：}
+\begin{itemize}
+    \item \texttt{error\_code}：错误码
+    \item \texttt{operation}：操作名称（用于错误消息）
+\end{itemize}
+
+\textbf{返回值：}
+\begin{itemize}
+    \item \texttt{true}：有错误
+    \item \texttt{false}：无错误
+\end{itemize}
+
+\subsection{printError()}
+
+打印错误信息。
+
+\begin{lstlisting}[language=C]
+void printError(const char* operation, int error_code);
+\end{lstlisting}
+
+\section{完整示例}
+
+\begin{lstlisting}[language=C, caption=错误处理完整示例]
+#include "sf-base.h"
+#include "logging.h"
+
+int main() {
+    // 启动连接
+    if (!sfx_start()) {
+        uint32_t error = SFGetLastError();
+        logerror_fmt("启动连接失败: %s", getErrorName(error));
+        return 1;
+    }
+    
+    // 尝试打开文件
+    int fd = sfx_open("/nonexistent.txt");
+    if (fd < 0) {
+        uint32_t error = SFGetLastError();
+        logerror_fmt("打开文件失败: %s", getErrorName(error));
+    } else {
+        sfx_close(fd);
+    }
+    
+    // 读取目录（带错误码参数）
+    int error = 0;
+    fileent_list* list = sfx_readDir("/invalid", &error);
+    if (list == NULL) {
+        if (error != 600) {  // 600 表示空目录，不是错误
+            logerror_fmt("读取目录失败: %s", getErrorName(error));
+        }
+    } else {
+        fileent_list_free(list);
+    }
+    
+    sfx_stop();
+    return 0;
+}
+\end{lstlisting}
+

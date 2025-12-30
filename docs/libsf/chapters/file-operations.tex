@@ -1,0 +1,390 @@
+\chapter{文件操作}
+
+\section{打开和创建文件}
+
+\subsection{sfx\_open()}
+
+以读写模式打开文件。
+
+\begin{lstlisting}[language=C]
+int sfx_open(const char* filename);
+\end{lstlisting}
+
+\textbf{参数：}
+\begin{itemize}
+    \item \texttt{filename}：文件路径
+\end{itemize}
+
+\textbf{返回值：}
+\begin{itemize}
+    \item 文件描述符（fd）：成功（正数或小于 -1000 的负数）
+    \item 0 或 -1：失败
+\end{itemize}
+
+\textbf{工作原理：}
+
+\texttt{sfx\_open()} 函数执行以下步骤：
+
+\begin{enumerate}
+    \item \textbf{路径转换}：调用 \texttt{toRealPath()} 将输入路径转换为带分区前缀的真实路径。例如，如果当前分区是 0，路径 \texttt{"/file.txt"} 会被转换为 \texttt{"/0:/file.txt"}。
+    
+    \item \textbf{调用底层 API}：调用 \texttt{SFOpen()} 打开文件。这个函数会：
+    \begin{itemize}
+        \item 检查文件是否存在
+        \item 检查文件权限（如果文件系统支持）
+        \item 在 SF 设备上打开文件句柄
+        \item 返回文件描述符
+    \end{itemize}
+    
+    \item \textbf{文件描述符格式}：SF 库使用特殊的文件描述符格式：
+    \begin{itemize}
+        \item 正数或小于 -1000 的负数表示成功
+        \item 0 或 -1 表示失败
+        \item 文件描述符实际上是 SF 库内部的文件句柄 ID
+    \end{itemize}
+    
+    \item \textbf{错误处理}：如果打开失败，函数返回 0 或 -1，错误码可以通过 \texttt{SFGetLastError()} 获取。
+\end{enumerate}
+
+\textbf{文件描述符管理：}
+
+\begin{itemize}
+    \item 文件描述符是 SF 库内部的文件句柄，不是操作系统文件描述符
+    \item 每个打开的文件都会占用 SF 设备的一个句柄
+    \item 文件描述符必须在不再使用时通过 \texttt{sfx\_close()} 关闭
+    \item 未关闭的文件描述符会导致资源泄漏
+    \item 文件描述符在连接关闭（\texttt{sfx\_stop()}）时自动释放
+\end{itemize}
+
+\textbf{并发访问：}
+
+\begin{itemize}
+    \item 同一个文件可以被多次打开，每次打开返回不同的文件描述符
+    \item 每个文件描述符维护独立的文件指针位置
+    \item 多个文件描述符可以同时读取同一文件
+    \item 写入操作的行为取决于底层文件系统的实现
+\end{itemize}
+
+\textbf{说明：}
+返回的文件描述符必须使用 \texttt{sfx\_close()} 关闭。
+
+\subsection{sfx\_openReadOnly()}
+
+以只读模式打开文件。
+
+\begin{lstlisting}[language=C]
+int sfx_openReadOnly(const char* filename);
+\end{lstlisting}
+
+\subsection{sfx\_create()}
+
+创建新文件。
+
+\begin{lstlisting}[language=C]
+int sfx_create(const char* filename);
+\end{lstlisting}
+
+\textbf{说明：}
+如果文件已存在，将被覆盖。
+
+\subsection{sfx\_close()}
+
+关闭文件描述符。
+
+\begin{lstlisting}[language=C]
+int sfx_close(int fd);
+\end{lstlisting}
+
+\textbf{参数：}
+\begin{itemize}
+    \item \texttt{fd}：文件描述符
+\end{itemize}
+
+\section{读写操作}
+
+\subsection{sfx\_read()}
+
+从文件读取数据。
+
+\begin{lstlisting}[language=C]
+uint32_t sfx_read(int fd, uint8_t *buffer, uint32_t length);
+\end{lstlisting}
+
+\textbf{参数：}
+\begin{itemize}
+    \item \texttt{fd}：文件描述符
+    \item \texttt{buffer}：数据缓冲区
+    \item \texttt{length}：要读取的字节数
+\end{itemize}
+
+\textbf{返回值：}
+实际读取的字节数。如果返回 0，可能表示到达文件末尾或发生错误。
+
+\textbf{工作原理：}
+
+\texttt{sfx\_read()} 函数执行以下步骤：
+
+\begin{enumerate}
+    \item \textbf{验证文件描述符}：检查文件描述符是否有效。有效的文件描述符是正数或小于 -1000 的负数。
+    
+    \item \textbf{I/O 减速处理}：如果设置了 \texttt{io\_slowdown} 系统变量（通过 \texttt{sfx\_set\_io\_slowdown()}），函数会在读取操作之间添加延迟。这对于测试慢速设备或模拟网络延迟很有用。
+    
+    \item \textbf{调用底层 API}：调用 \texttt{SFRead()} 从 SF 设备读取数据。这个函数会：
+    \begin{itemize}
+        \item 从当前文件指针位置开始读取
+        \item 读取最多 \texttt{length} 字节的数据
+        \item 将数据复制到提供的缓冲区
+        \item 更新文件指针位置
+        \item 返回实际读取的字节数
+    \end{itemize}
+    
+    \item \textbf{读取行为}：
+    \begin{itemize}
+        \item 如果请求的字节数大于文件剩余部分，只读取到文件末尾
+        \item 如果文件指针已经在文件末尾，返回 0
+        \item 读取操作是阻塞的，会等待数据可用
+    \end{itemize}
+    
+    \item \textbf{错误处理}：如果发生错误，函数可能返回 0 或小于请求的字节数。错误码可以通过 \texttt{SFGetLastError()} 获取。
+\end{enumerate}
+
+\textbf{文件指针管理：}
+
+\begin{itemize}
+    \item 每次读取后，文件指针自动向前移动读取的字节数
+    \item 可以使用 \texttt{sfx\_seek()} 改变文件指针位置
+    \item 文件指针位置是每个文件描述符独立的
+    \item 打开文件时，文件指针位于文件开头（位置 0）
+\end{itemize}
+
+\textbf{缓冲区要求：}
+
+\begin{itemize}
+    \item 缓冲区必须至少能够容纳 \texttt{length} 字节
+    \item 缓冲区内存必须有效且可写
+    \item 函数不会检查缓冲区边界，调用者必须确保缓冲区足够大
+    \item 读取的数据不会自动添加字符串终止符（\texttt{'\textbackslash 0'}）
+\end{itemize}
+
+\textbf{性能考虑：}
+
+\begin{itemize}
+    \item 读取操作会触发实际的设备 I/O，可能较慢
+    \item 大块读取通常比多次小块读取更高效
+    \item I/O 减速功能会影响性能，仅用于测试
+    \item 读取操作可能受底层 USB/设备通信速度限制
+\end{itemize}
+
+\subsection{sfx\_write()}
+
+向文件写入数据。
+
+\begin{lstlisting}[language=C]
+uint32_t sfx_write(int fd, uint8_t *buffer, uint32_t length);
+\end{lstlisting}
+
+\textbf{参数：}
+\begin{itemize}
+    \item \texttt{fd}：文件描述符
+    \item \texttt{buffer}：数据缓冲区
+    \item \texttt{length}：要写入的字节数
+\end{itemize}
+
+\textbf{返回值：}
+实际写入的字节数。如果返回值小于 \texttt{length}，可能表示磁盘空间不足或发生错误。
+
+\textbf{工作原理：}
+
+\texttt{sfx\_write()} 函数执行以下步骤：
+
+\begin{enumerate}
+    \item \textbf{验证文件描述符}：检查文件描述符是否有效且以写入模式打开。
+    
+    \item \textbf{I/O 减速处理}：如果设置了 \texttt{io\_slowdown}，函数会在写入操作之间添加延迟。
+    
+    \item \textbf{调用底层 API}：调用 \texttt{SFWrite()} 向 SF 设备写入数据。这个函数会：
+    \begin{itemize}
+        \item 从当前文件指针位置开始写入
+        \item 写入最多 \texttt{length} 字节的数据
+        \item 从提供的缓冲区复制数据
+        \item 更新文件指针位置
+        \item 返回实际写入的字节数
+    \end{itemize}
+    
+    \item \textbf{写入行为}：
+    \begin{itemize}
+        \item 如果文件指针在文件中间，写入会覆盖现有数据
+        \item 如果文件指针在文件末尾，写入会追加数据，文件大小增加
+        \item 如果文件指针超过文件末尾，中间部分会被填充（具体行为取决于文件系统）
+        \item 写入操作可能不会立即刷新到设备，取决于底层实现
+    \end{itemize}
+    
+    \item \textbf{错误处理}：如果发生错误（如磁盘空间不足、设备只读等），函数可能返回小于请求的字节数或 0。
+\end{enumerate}
+
+\textbf{文件大小和扩展：}
+
+\begin{itemize}
+    \item 写入超出文件末尾的数据会自动扩展文件大小
+    \item 文件大小可以通过 \texttt{sfx\_setSize()} 显式设置
+    \item 文件大小限制取决于分区可用空间
+    \item 写入操作会更新文件的修改时间
+\end{itemize}
+
+\textbf{数据完整性：}
+
+\begin{itemize}
+    \item 写入的数据会立即提交到 SF 设备
+    \item 某些文件系统可能使用写缓存，数据可能稍后才真正写入
+    \item 关闭文件（\texttt{sfx\_close()}）会确保所有数据写入设备
+    \item 写入失败时，已写入的部分可能已经写入设备
+\end{itemize}
+
+\textbf{并发写入：}
+
+\begin{itemize}
+    \item 多个文件描述符同时写入同一文件的行为未定义
+    \item 建议避免多个文件描述符同时写入同一文件
+    \item 读取和写入可以同时进行（如果文件系统支持）
+\end{itemize}
+
+\section{文件定位}
+
+\subsection{sfx\_seek()}
+
+移动文件指针。
+
+\begin{lstlisting}[language=C]
+size_t sfx_seek(int fd, ssize_t offset, int whence);
+\end{lstlisting}
+
+\textbf{参数：}
+\begin{itemize}
+    \item \texttt{fd}：文件描述符
+    \item \texttt{offset}：偏移量
+    \item \texttt{whence}：起始位置（\texttt{SEEK\_SET}, \texttt{SEEK\_CUR}, \texttt{SEEK\_END}）
+\end{itemize}
+
+\textbf{返回值：}
+新的文件位置。
+
+\subsection{sfx\_seek64()}
+
+64 位文件定位。
+
+\begin{lstlisting}[language=C]
+int64_t sfx_seek64(int fd, int64_t offset, int whence);
+\end{lstlisting}
+
+\section{文件信息}
+
+\subsection{sfx\_getSize()}
+
+获取文件大小（通过路径）。
+
+\begin{lstlisting}[language=C]
+int64_t sfx_getSize(const char* localPath);
+\end{lstlisting}
+
+\textbf{返回值：}
+文件大小（字节），失败返回 -1。
+
+\subsection{sfx\_getAttrEx()}
+
+获取文件属性（通过路径）。
+
+\begin{lstlisting}[language=C]
+uint32_t sfx_getAttrEx(const char* localPath);
+\end{lstlisting}
+
+\textbf{返回值：}
+文件属性标志位，失败返回 \texttt{FILE\_ATTR\_INVALID}。
+
+\textbf{属性标志：}
+\begin{itemize}
+    \item \texttt{FILE\_ATTR\_DIR}：目录
+    \item \texttt{FILE\_ATTR\_READONLY}：只读
+    \item \texttt{FILE\_ATTR\_HIDDEN}：隐藏
+\end{itemize}
+
+\subsection{sfx\_getTime()}
+
+获取文件时间戳。
+
+\begin{lstlisting}[language=C]
+int sfx_getTime(int fd, int64_t *create_time, 
+                int64_t *modify_time, int64_t *access_time);
+\end{lstlisting}
+
+\subsection{sfx\_setTime()}
+
+设置文件时间戳。
+
+\begin{lstlisting}[language=C]
+int sfx_setTime(int fd, int64_t *create_time, 
+                int64_t *modify_time, int64_t *access_time);
+\end{lstlisting}
+
+\section{文件管理}
+
+\subsection{sfx\_delete()}
+
+删除文件。
+
+\begin{lstlisting}[language=C]
+int sfx_delete(const char* localPath);
+\end{lstlisting}
+
+\textbf{返回值：}
+\begin{itemize}
+    \item 0：成功
+    \item 非零：失败
+\end{itemize}
+
+\subsection{sfx\_rename()}
+
+重命名文件。
+
+\begin{lstlisting}[language=C]
+int sfx_rename(const char* szOldName, const char* szNewName);
+\end{lstlisting}
+
+\section{完整示例}
+
+\begin{lstlisting}[language=C, caption=文件操作完整示例]
+#include "sf-base.h"
+#include <stdio.h>
+
+int main() {
+    sfx_start();
+    
+    // 创建文件
+    int fd = sfx_create("/test.txt");
+    if (fd < 0) {
+        printf("创建文件失败\n");
+        sfx_stop();
+        return 1;
+    }
+    
+    // 写入数据
+    const char* data = "Hello, SF!";
+    sfx_write(fd, (uint8_t*)data, strlen(data));
+    
+    // 关闭文件
+    sfx_close(fd);
+    
+    // 读取文件
+    fd = sfx_openReadOnly("/test.txt");
+    if (fd >= 0) {
+        char buffer[256];
+        uint32_t len = sfx_read(fd, (uint8_t*)buffer, sizeof(buffer)-1);
+        buffer[len] = '\0';
+        printf("读取内容: %s\n", buffer);
+        sfx_close(fd);
+    }
+    
+    sfx_stop();
+    return 0;
+}
+\end{lstlisting}
+

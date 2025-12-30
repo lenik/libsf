@@ -1,0 +1,325 @@
+\chapter{文件操作工具}
+
+\section{sf-ls - 列出目录内容}
+
+\subsection{简介}
+
+\texttt{sf-ls} 是一个命令行工具，用于列出 SF 存储设备上指定目录的内容。它类似于 Unix 的 \texttt{ls} 命令，但专门针对 SF 设备进行了优化。
+
+\subsection{使用方法}
+
+\begin{lstlisting}[language=bash]
+sf-ls [选项] [路径...]
+\end{lstlisting}
+
+\subsection{命令行选项}
+
+\begin{description}
+    \item[\texttt{-a, --all}] 显示所有文件，包括隐藏文件
+    \item[\texttt{-l, --long}] 使用长格式显示
+    \item[\texttt{-d, --drive <drive>}] 指定驱动器
+    \item[\texttt{-p, --partition <n>}] 指定分区号（默认：0）
+    \item[\texttt{-P, --password <pwd>}] 指定密码
+    \item[\texttt{-v, --verbose}] 增加详细程度
+    \item[\texttt{-q, --quiet}] 减少输出
+    \item[\texttt{-h, --help}] 显示帮助信息
+\end{description}
+
+\subsection{工作原理}
+
+\texttt{sf-ls} 执行以下步骤：
+
+\begin{enumerate}
+    \item \textbf{初始化}：
+    \begin{itemize}
+        \item 解析命令行选项
+        \item 配置驱动器和分区
+        \item 加载默认密码（如果未指定）
+    \end{itemize}
+    
+    \item \textbf{连接设备}：
+    \begin{itemize}
+        \item 调用 \texttt{sfx\_start()} 建立连接
+        \item 验证连接成功
+    \end{itemize}
+    
+    \item \textbf{读取目录}：
+    \begin{itemize}
+        \item 对每个指定的路径调用 \texttt{sfx\_readDir()}
+        \item 获取 \texttt{fileent\_list} 结构
+        \item 如果未指定路径，使用根目录 \texttt{"/"}
+    \end{itemize}
+    
+    \item \textbf{过滤和格式化}：
+    \begin{itemize}
+        \item 如果未使用 \texttt{-a} 选项，过滤隐藏文件
+        \item 根据 \texttt{-l} 选项格式化输出
+        \item 长格式显示文件类型、权限、大小、时间等信息
+    \end{itemize}
+    
+    \item \textbf{输出}：
+    \begin{itemize}
+        \item 普通模式：简单列出文件名，使用颜色区分目录和文件
+        \item 长格式：显示详细信息，类似 Unix \texttt{ls -l}
+    \end{itemize}
+    
+    \item \textbf{清理}：
+    \begin{itemize}
+        \item 释放 \texttt{fileent\_list} 内存
+        \item 关闭设备连接
+    \end{itemize}
+\end{enumerate}
+
+\subsection{使用示例}
+
+\begin{lstlisting}[language=bash]
+# 列出根目录
+sf-ls
+
+# 列出指定目录
+sf-ls /sheet
+
+# 长格式显示
+sf-ls -l /sheet
+
+# 显示所有文件（包括隐藏文件）
+sf-ls -a
+
+# 指定驱动器和分区
+sf-ls -d A: -p 1 /path
+\end{lstlisting}
+
+\section{sf-pull - 从设备下载文件}
+
+\subsection{简介}
+
+\texttt{sf-pull} 用于从 SF 存储设备下载文件或目录到本地文件系统。它支持递归下载整个目录树。
+
+\subsection{使用方法}
+
+\begin{lstlisting}[language=bash]
+sf-pull [选项] <源路径> <目标路径>
+\end{lstlisting}
+
+\subsection{工作原理}
+
+\texttt{sf-pull} 执行以下步骤：
+
+\begin{enumerate}
+    \item \textbf{路径解析}：
+    \begin{itemize}
+        \item 源路径是 SF 设备上的路径
+        \item 目标路径是本地文件系统路径
+    \end{itemize}
+    
+    \item \textbf{文件类型检查}：
+    \begin{itemize}
+        \item 使用 \texttt{sfx\_getAttrEx()} 检查源是文件还是目录
+        \item 如果是文件，直接复制
+        \item 如果是目录，递归处理
+    \end{itemize}
+    
+    \item \textbf{文件复制}：
+    \begin{itemize}
+        \item 打开 SF 文件（\texttt{sfx\_openReadOnly()}）
+        \item 创建本地文件
+        \item 读取数据块并写入本地文件
+        \item 使用缓冲区（默认 4096 字节）进行高效传输
+    \end{itemize}
+    
+    \item \textbf{目录递归}：
+    \begin{itemize}
+        \item 使用 \texttt{sfx\_readDir()} 读取目录内容
+        \item 为每个条目递归调用下载函数
+        \item 在本地创建对应的目录结构
+    \end{itemize}
+    
+    \item \textbf{错误处理}：
+    \begin{itemize}
+        \item 检查每个操作的成功状态
+        \item 显示错误消息但继续处理其他文件
+        \item 返回适当的退出码
+    \end{itemize}
+\end{enumerate}
+
+\subsection{使用示例}
+
+\begin{lstlisting}[language=bash]
+# 下载单个文件
+sf-pull /file.txt ./file.txt
+
+# 下载整个目录
+sf-pull /sheet ./local_sheet
+
+# 指定驱动器和密码
+sf-pull -d A: -P password /path ./local_path
+\end{lstlisting}
+
+\section{sf-push - 向设备上传文件}
+
+\subsection{简介}
+
+\texttt{sf-push} 用于从本地文件系统上传文件或目录到 SF 存储设备。它是 \texttt{sf-pull} 的反向操作。
+
+\subsection{使用方法}
+
+\begin{lstlisting}[language=bash]
+sf-push [选项] <源路径> <目标路径>
+\end{lstlisting}
+
+\subsection{工作原理}
+
+\texttt{sf-push} 执行以下步骤：
+
+\begin{enumerate}
+    \item \textbf{路径解析}：
+    \begin{itemize}
+        \item 源路径是本地文件系统路径
+        \item 目标路径是 SF 设备上的路径
+    \end{itemize}
+    
+    \item \textbf{文件类型检查}：
+    \begin{itemize}
+        \item 使用 \texttt{stat()} 检查本地文件类型
+        \item 如果是文件，直接上传
+        \item 如果是目录，递归处理
+    \end{itemize}
+    
+    \item \textbf{文件上传}：
+    \begin{itemize}
+        \item 打开本地文件
+        \item 在 SF 设备上创建文件（\texttt{sfx\_create()}）
+        \item 读取本地数据块并写入 SF 文件
+        \item 使用缓冲区进行高效传输
+    \end{itemize}
+    
+    \item \textbf{目录递归}：
+    \begin{itemize}
+        \item 使用 \texttt{opendir()} 读取本地目录
+        \item 在 SF 设备上创建对应目录（\texttt{sfx\_newDir()}）
+        \item 为每个条目递归调用上传函数
+    \end{itemize}
+    
+    \item \textbf{错误处理}：
+    \begin{itemize}
+        \item 检查每个操作的成功状态
+        \item 显示进度信息
+        \item 处理权限和空间错误
+    \end{itemize}
+\end{enumerate}
+
+\subsection{使用示例}
+
+\begin{lstlisting}[language=bash]
+# 上传单个文件
+sf-push ./file.txt /file.txt
+
+# 上传整个目录
+sf-push ./local_dir /remote_dir
+
+# 指定驱动器和密码
+sf-push -d A: -P password ./local_path /remote_path
+\end{lstlisting}
+
+\section{sf-rsync - 同步工具}
+
+\subsection{简介}
+
+\texttt{sf-rsync} 是一个文件同步工具，类似于 Unix 的 \texttt{rsync}。它可以在本地目录和 SF 设备之间同步文件，只传输差异部分。
+
+\subsection{使用方法}
+
+\begin{lstlisting}[language=bash]
+sf-rsync [选项] <源目录> <目标目录>
+\end{lstlisting}
+
+\subsection{命令行选项}
+
+\begin{description}
+    \item[\texttt{--delete}] 删除目标中不存在于源的文件
+    \item[\texttt{-C, --chdir DIR}] 在同步前切换到指定目录
+    \item[\texttt{-P <password>}] 指定密码
+    \item[\texttt{-p <partition>}] 指定分区号
+    \item[\texttt{-b <drive>}] 指定驱动器
+    \item[\texttt{-v}] 详细输出
+    \item[\texttt{-q}] 安静模式
+    \item[\texttt{-h}] 显示帮助
+\end{description}
+
+\subsection{工作原理}
+
+\texttt{sf-rsync} 执行以下步骤：
+
+\begin{enumerate}
+    \item \textbf{目录遍历}：
+    \begin{itemize}
+        \item 从源目录开始递归遍历
+        \item 使用 \texttt{opendir()} 和 \texttt{readdir()} 读取本地目录
+    \end{itemize}
+    
+    \item \textbf{文件比较}：
+    \begin{itemize}
+        \item 对于每个文件，比较本地和 SF 设备上的文件大小
+        \item 使用 \texttt{stat()} 获取本地文件大小
+        \item 使用 \texttt{sfx\_getSize()} 获取 SF 文件大小
+        \item 如果大小相同，跳过文件（假设内容相同）
+    \end{itemize}
+    
+    \item \textbf{文件同步}：
+    \begin{itemize}
+        \item 如果文件不存在或大小不同，复制文件
+        \item 如果目标文件存在，先删除再复制
+        \item 使用 \texttt{copy\_file()} 函数执行实际复制
+    \end{itemize}
+    
+    \item \textbf{目录创建}：
+    \begin{itemize}
+        \item 如果目标目录不存在，创建目录
+        \item 使用 \texttt{sfx\_newDir()} 创建目录
+    \end{itemize}
+    
+    \item \textbf{删除额外文件}（如果使用 \texttt{--delete}）：
+    \begin{itemize}
+        \item 使用 \texttt{sfx\_readDir()} 读取目标目录
+        \item 检查每个文件是否存在于源目录
+        \item 如果不存在，从目标删除
+    \end{itemize}
+    
+    \item \textbf{递归处理}：
+    \begin{itemize}
+        \item 对每个子目录递归调用同步函数
+        \item 保持目录结构一致
+    \end{itemize}
+\end{enumerate}
+
+\subsection{同步策略}
+
+\begin{itemize}
+    \item \textbf{文件比较}：当前实现只比较文件大小，不比较内容哈希
+    \item \textbf{更新策略}：如果大小不同，完全替换文件
+    \item \textbf{删除策略}：只有在使用 \texttt{--delete} 时才删除额外文件
+    \item \textbf{目录处理}：自动创建缺失的目录
+\end{itemize}
+
+\subsection{使用示例}
+
+\begin{lstlisting}[language=bash]
+# 同步目录
+sf-rsync ./local_dir /remote_dir
+
+# 同步并删除额外文件
+sf-rsync --delete ./local_dir /remote_dir
+
+# 指定工作目录
+sf-rsync -C /tmp ./local_dir /remote_dir
+\end{lstlisting}
+
+\subsection{限制}
+
+\begin{itemize}
+    \item 只比较文件大小，不比较内容
+    \item 不支持增量传输（总是传输整个文件）
+    \item 不支持排除模式
+    \item 不支持压缩传输
+\end{itemize}
+

@@ -1,0 +1,179 @@
+\chapter{系统命令}
+
+\section{系统变量}
+
+\subsection{get - 获取系统变量}
+
+获取系统变量的值。
+
+\begin{lstlisting}[language=bash]
+get [变量名]
+\end{lstlisting}
+
+\textbf{可用变量：}
+\begin{itemize}
+    \item \texttt{io\_slowdown}：I/O 操作延迟（毫秒）
+    \item \texttt{drive}：当前驱动器
+    \item \texttt{partition}：当前分区
+\end{itemize}
+
+\textbf{示例：}
+
+\begin{lstlisting}
+A:0:/> get io_slowdown
+0
+A:0:/> get drive
+A:
+\end{lstlisting}
+
+\subsection{set - 设置系统变量}
+
+设置系统变量的值。
+
+\begin{lstlisting}[language=bash]
+set 变量名 值
+\end{lstlisting}
+
+\textbf{示例：}
+
+\begin{lstlisting}
+A:0:/> set io_slowdown 10
+A:0:/> get io_slowdown
+10
+\end{lstlisting}
+
+\textbf{说明：}
+某些变量（如 \texttt{drive} 和 \texttt{partition}）只能在连接前设置。
+
+\section{设备管理}
+
+\subsection{status - 设备状态}
+
+显示当前设备连接状态。
+
+\begin{lstlisting}[language=bash]
+status
+\end{lstlisting}
+
+\textbf{输出示例：}
+
+\begin{lstlisting}
+驱动器: A:
+分区: 0
+当前目录: /sheet
+连接状态: 已连接
+\end{lstlisting}
+
+\subsection{sn - 序列号}
+
+显示设备的序列号。
+
+\begin{lstlisting}[language=bash]
+sn
+\end{lstlisting}
+
+\textbf{示例：}
+
+\begin{lstlisting}
+A:0:/> sn
+ABC123456789
+\end{lstlisting}
+
+\section{格式化}
+
+\subsection{format - 格式化文件系统}
+
+格式化当前分区。
+
+\begin{lstlisting}[language=bash]
+format
+\end{lstlisting}
+
+\textbf{警告：}
+格式化操作会删除所有数据，请谨慎使用！
+
+\textbf{示例：}
+
+\begin{lstlisting}
+A:0:/> format
+格式化完成
+\end{lstlisting}
+
+\section{性能测试}
+
+\subsection{perf - 性能测试}
+
+执行性能测试。
+
+\begin{lstlisting}[language=bash]
+perf [选项]
+\end{lstlisting}
+
+\textbf{选项：}
+\begin{itemize}
+    \item \texttt{-r}：读取测试
+    \item \texttt{-w}：写入测试
+    \item \texttt{-s 大小}：测试文件大小
+\end{itemize}
+
+\textbf{示例：}
+
+\begin{lstlisting}
+A:0:/> perf -r -s 1048576
+读取性能测试
+文件大小: 1MB
+耗时: 0.5秒
+速度: 2.0 MB/s
+\end{lstlisting}
+
+\section{帮助和文档}
+
+\subsection{help - 命令帮助}
+
+显示命令帮助信息。
+
+\begin{lstlisting}[language=bash]
+help [命令名]
+\end{lstlisting}
+
+\textbf{示例：}
+
+\begin{lstlisting}
+A:0:/> help
+A:0:/> help ls
+A:0:/> help cp
+\end{lstlisting}
+
+\subsection{man - 手册页}
+
+显示命令的手册页（如果可用）。
+
+\begin{lstlisting}[language=bash]
+man [命令名]
+\end{lstlisting}
+
+\textbf{示例：}
+
+\begin{lstlisting}
+A:0:/> man ls
+\end{lstlisting}
+
+\section{CD-ROM 信息}
+
+\subsection{cdinfo - CD-ROM 信息}
+
+显示 CD-ROM 相关信息。
+
+\begin{lstlisting}[language=bash]
+cdinfo
+\end{lstlisting}
+
+\textbf{输出示例：}
+
+\begin{lstlisting}
+CD-ROM 信息:
+类型: ISO 9660
+大小: 700 MB
+轨道数: 1
+\end{lstlisting}
+

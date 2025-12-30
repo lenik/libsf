@@ -1,0 +1,223 @@
+\chapter{系统工具}
+
+\section{sf-du - 磁盘使用情况}
+
+\subsection{简介}
+
+\texttt{sf-du} 显示 SF 存储设备上文件或目录的磁盘使用情况，类似于 Unix 的 \texttt{du} 命令。
+
+\subsection{使用方法}
+
+\begin{lstlisting}[language=bash]
+sf-du [选项] [路径...]
+\end{lstlisting}
+
+\subsection{命令行选项}
+
+\begin{description}
+    \item[\texttt{-h, --human-readable}] 以人类可读格式显示（KB, MB, GB）
+    \item[\texttt{-s, --summarize}] 只显示总计
+    \item[\texttt{-d, --max-depth <n>}] 限制显示深度
+    \item[\texttt{-d, --drive <drive>}] 指定驱动器
+    \item[\texttt{-p, --partition <n>}] 指定分区号
+    \item[\texttt{-P, --password <pwd>}] 指定密码
+    \item[\texttt{-v, --verbose}] 详细输出
+    \item[\texttt{-q, --quiet}] 安静模式
+    \item[\texttt{-h, --help}] 显示帮助
+\end{description}
+
+\subsection{工作原理}
+
+\texttt{sf-du} 执行以下步骤：
+
+\begin{enumerate}
+    \item \textbf{初始化}：
+    \begin{itemize}
+        \item 解析命令行选项
+        \item 配置设备连接
+    \end{itemize}
+    
+    \item \textbf{递归计算}：
+    \begin{itemize}
+        \item 对每个指定路径（或当前目录）调用 \texttt{calculate\_size()}
+        \item 如果是文件，直接获取文件大小（\texttt{sfx\_getSize()}）
+        \item 如果是目录，递归计算所有子项的大小
+    \end{itemize}
+    
+    \item \textbf{大小累加}：
+    \begin{itemize}
+        \item 遍历目录中的所有文件和子目录
+        \item 累加文件大小
+        \item 递归计算子目录大小并累加
+        \item 目录本身占用空间（通常 4096 字节）也计入
+    \end{itemize}
+    
+    \item \textbf{格式化输出}：
+    \begin{itemize}
+        \item 根据 \texttt{-h} 选项格式化大小
+        \item 人类可读格式：自动选择 KB、MB 或 GB
+        \item 原始格式：以字节为单位
+    \end{itemize}
+    
+    \item \textbf{深度控制}：
+    \begin{itemize}
+        \item 使用 \texttt{depth} 参数跟踪当前深度
+        \item 如果超过 \texttt{--max-depth}，停止递归
+    \end{itemize}
+    
+    \item \textbf{汇总模式}：
+    \begin{itemize}
+        \item 如果使用 \texttt{-s} 选项，只显示总计
+        \item 不显示子目录的详细信息
+    \end{itemize}
+\end{enumerate}
+
+\subsection{使用示例}
+
+\begin{lstlisting}[language=bash]
+# 显示当前目录使用情况
+sf-du
+
+# 显示指定目录
+sf-du /sheet
+
+# 人类可读格式
+sf-du -h /sheet
+
+# 只显示总计
+sf-du -s /sheet
+
+# 限制深度
+sf-du -d 2 /sheet
+\end{lstlisting}
+
+\subsection{实现细节}
+
+\begin{itemize}
+    \item 使用递归函数 \texttt{calculate\_size()} 计算大小
+    \item 支持中断信号（Ctrl+C）安全退出
+    \item 目录大小包括目录项本身的开销
+    \item 使用 \texttt{fileent\_list} 遍历目录内容
+\end{itemize}
+
+\section{sf-format - 格式化工具}
+
+\subsection{简介}
+
+\texttt{sf-format} 用于格式化 SF 存储设备的指定分区。格式化会删除分区上的所有数据，请谨慎使用。
+
+\subsection{使用方法}
+
+\begin{lstlisting}[language=bash]
+sf-format [选项] [根目录]
+\end{lstlisting}
+
+\subsection{命令行选项}
+
+\begin{description}
+    \item[\texttt{-d, --drive <drive>}] 指定驱动器
+    \item[\texttt{-p, --partition <n>}] 指定分区号
+    \item[\texttt{-P, --password <pwd>}] 指定密码
+    \item[\texttt{-v, --verbose}] 详细输出
+    \item[\texttt{-q, --quiet}] 安静模式
+    \item[\texttt{-h, --help}] 显示帮助
+\end{description}
+
+\subsection{工作原理}
+
+\texttt{sf-format} 执行以下步骤：
+
+\begin{enumerate}
+    \item \textbf{初始化}：
+    \begin{itemize}
+        \item 解析命令行选项
+        \item 配置设备连接
+        \item 验证参数
+    \end{itemize}
+    
+    \item \textbf{连接设备}：
+    \begin{itemize}
+        \item 调用 \texttt{sfx\_start()} 建立连接
+        \item 验证连接成功
+    \end{itemize}
+    
+    \item \textbf{确认操作}（如果实现）：
+    \begin{itemize}
+        \item 某些实现可能要求用户确认
+        \item 显示警告信息
+    \end{itemize}
+    
+    \item \textbf{执行格式化}：
+    \begin{itemize}
+        \item 调用 \texttt{sfx\_format()} 函数
+        \item 传入根目录路径（通常是 \texttt{"/"})
+        \item 等待格式化完成
+    \end{itemize}
+    
+    \item \textbf{验证结果}：
+    \begin{itemize}
+        \item 检查格式化是否成功
+        \item 显示成功或错误消息
+    \end{itemize}
+    
+    \item \textbf{清理}：
+    \begin{itemize}
+        \item 关闭设备连接
+    \end{itemize}
+\end{enumerate}
+
+\subsection{警告}
+
+\begin{itemize}
+    \item \textbf{数据丢失}：格式化会永久删除分区上的所有数据
+    \item \textbf{不可恢复}：格式化后的数据无法恢复
+    \item \textbf{确认操作}：某些实现可能不要求确认，请谨慎使用
+\end{itemize}
+
+\subsection{使用示例}
+
+\begin{lstlisting}[language=bash]
+# 格式化当前分区
+sf-format
+
+# 格式化指定分区
+sf-format -p 1
+
+# 指定驱动器和密码
+sf-format -d A: -P password
+\end{lstlisting}
+
+\section{sf-cmd - 交互式 Shell}
+
+\subsection{简介}
+
+\texttt{sf-cmd} 是一个交互式命令行 Shell，提供类似传统 Unix shell 的命令接口，专门针对 SF 存储设备进行了优化。详细文档请参考《SF Shell 用户指南》。
+
+\subsection{主要特性}
+
+\begin{itemize}
+    \item 交互式命令提示符
+    \item 丰富的命令集（ls, cd, cp, mv, rm 等）
+    \item 命令别名支持
+    \item 输出重定向
+    \item 命令补全
+    \item 多驱动器支持
+\end{itemize}
+
+\subsection{快速参考}
+
+\begin{lstlisting}[language=bash]
+# 启动 Shell
+sf-cmd
+
+# 指定驱动器和分区
+sf-cmd -b A: -p 1
+
+# 指定密码
+sf-cmd -P password
+\end{lstlisting}
+
+\subsection{更多信息}
+
+关于 \texttt{sf-cmd} 的详细使用说明，请参阅《SF Shell 用户指南》文档。
+

@@ -1,0 +1,181 @@
+\chapter{数据结构}
+
+\section{fileent 结构}
+
+文件条目结构，表示目录中的一个文件或目录。
+
+\begin{lstlisting}[language=C]
+typedef struct {
+    char *name;      // 文件名
+    bool is_dir;     // 是否为目录
+} fileent;
+\end{lstlisting}
+
+\section{fileent\_list 结构}
+
+文件条目列表，用于存储目录内容。
+
+\begin{lstlisting}[language=C]
+typedef struct {
+    size_t count;        // 条目数量
+    size_t capacity;     // 容量
+    fileent *items;      // 条目数组
+} fileent_list;
+\end{lstlisting}
+
+\section{fileent\_list 函数}
+
+\subsection{fileent\_list\_create()}
+
+创建新的文件条目列表。
+
+\begin{lstlisting}[language=C]
+fileent_list* fileent_list_create(size_t initial_capacity);
+\end{lstlisting}
+
+\textbf{参数：}
+\begin{itemize}
+    \item \texttt{initial\_capacity}：初始容量（如果为 0，使用默认容量 16）
+\end{itemize}
+
+\textbf{返回值：}
+\begin{itemize}
+    \item \texttt{fileent\_list*}：成功，指向新创建的列表
+    \item \texttt{NULL}：内存分配失败
+\end{itemize}
+
+\textbf{工作原理：}
+
+\texttt{fileent\_list\_create()} 函数执行以下步骤：
+
+\begin{enumerate}
+    \item \textbf{分配列表结构}：使用 \texttt{malloc()} 分配 \texttt{fileent\_list} 结构的内存。
+    
+    \item \textbf{初始化字段}：
+    \begin{itemize}
+        \item \texttt{count} 设置为 0（列表为空）
+        \item \texttt{capacity} 初始为 0
+        \item \texttt{items} 初始为 \texttt{NULL}
+    \end{itemize}
+    
+    \item \textbf{分配初始容量}：如果 \texttt{initial\_capacity} 大于 0：
+    \begin{itemize}
+        \item 调用内部函数 \texttt{ensure\_capacity()} 分配足够的内存
+        \item 使用 \texttt{realloc()} 分配 \texttt{initial\_capacity} 个 \texttt{fileent} 结构
+        \item 将新分配的内存初始化为零
+        \item 设置 \texttt{capacity} 为 \texttt{initial\_capacity}
+    \end{itemize}
+    
+    \item \textbf{错误处理}：如果任何内存分配失败，函数会：
+    \begin{itemize}
+        \item 释放已分配的内存
+        \item 返回 \texttt{NULL}
+    \end{itemize}
+\end{enumerate}
+
+\textbf{内存布局：}
+
+创建后的列表结构如下：
+
+\begin{lstlisting}[language=C]
+fileent_list {
+    count = 0,
+    capacity = initial_capacity (或 0),
+    items = 指向 fileent 数组的指针 (或 NULL)
+}
+\end{lstlisting}
+
+\textbf{性能考虑：}
+
+\begin{itemize}
+    \item 如果预先知道条目数量，设置合适的初始容量可以避免后续的重新分配
+    \item 如果初始容量为 0，第一次添加条目时会自动分配默认容量（16）
+    \item 列表使用动态增长策略，容量不足时自动扩展
+\end{itemize}
+
+\subsection{fileent\_list\_free()}
+
+释放文件条目列表及其所有条目。
+
+\begin{lstlisting}[language=C]
+void fileent_list_free(fileent_list* list);
+\end{lstlisting}
+
+\subsection{fileent\_list\_get()}
+
+获取指定索引的条目。
+
+\begin{lstlisting}[language=C]
+const fileent* fileent_list_get(const fileent_list* list, size_t index);
+\end{lstlisting}
+
+\textbf{返回值：}
+条目指针，如果索引超出范围返回 \texttt{NULL}。
+
+\subsection{fileent\_list\_append()}
+
+向列表追加条目。
+
+\begin{lstlisting}[language=C]
+int fileent_list_append(fileent_list* list, 
+                       const char* name, 
+                       bool is_dir);
+\end{lstlisting}
+
+\textbf{返回值：}
+\begin{itemize}
+    \item 1：成功
+    \item 0：失败
+\end{itemize}
+
+\subsection{fileent\_list\_size()}
+
+获取列表中的条目数量。
+
+\begin{lstlisting}[language=C]
+size_t fileent_list_size(const fileent_list* list);
+\end{lstlisting}
+
+\section{wfileent 和 wfileent\_list}
+
+宽字符版本的数据结构，用于 Unicode 文件名支持。
+
+\begin{lstlisting}[language=C]
+typedef struct {
+    uint16_t *name;   // 文件名（宽字符）
+    bool is_dir;      // 是否为目录
+} wfileent;
+
+typedef struct {
+    size_t count;
+    size_t capacity;
+    wfileent *items;
+} wfileent_list;
+\end{lstlisting}
+
+宽字符版本的函数与普通版本类似，函数名以 \texttt{wfileent\_list\_} 开头。
+
+\section{使用示例}
+
+\begin{lstlisting}[language=C, caption=数据结构使用示例]
+// 创建列表
+fileent_list* list = fileent_list_create(10);
+
+// 添加条目
+fileent_list_append(list, "file1.txt", false);
+fileent_list_append(list, "dir1", true);
+
+// 遍历列表
+for (size_t i = 0; i < fileent_list_size(list); i++) {
+    const fileent* ent = fileent_list_get(list, i);
+    if (ent) {
+        printf("%s: %s\n", 
+            ent->is_dir ? "目录" : "文件",
+            ent->name);
+    }
+}
+
+// 释放列表
+fileent_list_free(list);
+\end{lstlisting}
+

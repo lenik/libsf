@@ -1,0 +1,260 @@
+\chapter{基本命令}
+
+\section{目录导航}
+
+\subsection{cd - 切换目录}
+
+切换当前工作目录。
+
+\begin{lstlisting}[language=bash]
+cd [目录路径]
+\end{lstlisting}
+
+\textbf{示例：}
+
+\begin{lstlisting}
+A:0:/> cd /sheet
+A:0:/sheet> cd ..
+A:0:/> cd video
+\end{lstlisting}
+
+\textbf{说明：}
+\begin{itemize}
+    \item 不指定路径时，切换到根目录
+    \item 支持相对路径和绝对路径
+    \item 支持 \texttt{.} 和 \texttt{..} 特殊路径
+\end{itemize}
+
+\subsection{pwd - 显示当前目录}
+
+显示当前工作目录的完整路径。
+
+\begin{lstlisting}[language=bash]
+pwd
+\end{lstlisting}
+
+\textbf{示例：}
+
+\begin{lstlisting}
+A:0:/> pwd
+/
+A:0:/sheet> pwd
+/sheet
+\end{lstlisting}
+
+\section{文件列表}
+
+\subsection{ls - 列出目录内容}
+
+列出目录中的文件和子目录。
+
+\begin{lstlisting}[language=bash]
+ls [选项] [路径...]
+\end{lstlisting}
+
+\textbf{常用选项：}
+\begin{itemize}
+    \item \texttt{-a, --all}：显示所有文件，包括隐藏文件
+    \item \texttt{-l, --long}：长格式显示
+    \item \texttt{-R, --recursive}：递归列出子目录
+    \item \texttt{-r, --reverse}：反向排序
+    \item \texttt{-t}：按修改时间排序
+    \item \texttt{-1}：每行一个文件
+    \item \texttt{-h, --help}：显示帮助信息
+\end{itemize}
+
+\textbf{工作原理：}
+
+\texttt{ls} 命令执行以下步骤：
+
+\begin{enumerate}
+    \item \textbf{参数解析}：使用 \texttt{getopt\_long()} 解析命令行选项，支持短选项（如 \texttt{-a}）和长选项（如 \texttt{--all}），以及组合选项（如 \texttt{-al}）。
+    
+    \item \textbf{路径处理}：
+    \begin{itemize}
+        \item 如果未指定路径，使用当前工作目录（通过 \texttt{get\_current\_path()} 获取）
+        \item 如果指定了路径，可以是相对路径或绝对路径
+        \item 相对路径会相对于当前工作目录解析
+    \end{itemize}
+    
+    \item \textbf{读取目录}：对每个指定的路径：
+    \begin{itemize}
+        \item 调用 \texttt{sfx\_readDir()} 读取目录内容
+        \item 获取 \texttt{fileent\_list} 结构，包含所有文件和子目录
+        \item 如果路径是文件而不是目录，直接显示文件信息
+    \end{itemize}
+    
+    \item \textbf{过滤和排序}：
+    \begin{itemize}
+        \item 如果未指定 \texttt{-a} 选项，隐藏文件（以 \texttt{.} 开头）会被过滤
+        \item 根据选项对条目进行排序：
+        \begin{itemize}
+            \item 默认：按名称字母顺序
+            \item \texttt{-r}：反向排序
+            \item \texttt{-t}：按修改时间排序（如果支持）
+        \end{itemize}
+    \end{itemize}
+    
+    \item \textbf{格式化输出}：
+    \begin{itemize}
+        \item \textbf{普通模式}：简单列出文件名，使用颜色区分目录和文件
+        \item \textbf{长格式（-l）}：显示详细信息：
+        \begin{itemize}
+            \item 文件类型（\texttt{d} 表示目录，\texttt{-} 表示文件）
+            \item 权限（默认显示 \texttt{rwxr-xr-x}）
+            \item 所有者（默认显示 \texttt{user}）
+            \item 组（默认显示 \texttt{group}）
+            \item 大小（目录显示 0，文件显示 1024）
+            \item 修改时间（当前时间，因为 SF 文件系统可能不提供准确时间）
+            \item 文件名（带颜色）
+        \end{itemize}
+        \item \textbf{递归模式（-R）}：对每个子目录递归调用 \texttt{list\_directory()}，显示目录路径作为标题
+    \end{itemize}
+    
+    \item \textbf{颜色输出}：
+    \begin{itemize}
+        \item 目录使用 \texttt{COLOR\_DIR}（通常是蓝色或青色）
+        \item 文件使用 \texttt{COLOR\_FILE}（通常是白色或默认颜色）
+        \item 使用 ANSI 转义序列实现颜色
+    \end{itemize}
+    
+    \item \textbf{错误处理}：
+    \begin{itemize}
+        \item 如果目录不存在或无法访问，显示错误消息
+        \item 如果 \texttt{sfx\_readDir()} 返回错误码 600，表示空目录（不是错误）
+        \item 其他错误会显示相应的错误消息
+    \end{itemize}
+    
+    \item \textbf{资源清理}：处理完成后，释放 \texttt{fileent\_list} 结构的内存。
+\end{enumerate}
+
+\textbf{性能考虑：}
+
+\begin{itemize}
+    \item 递归列出大型目录树可能较慢，因为需要多次调用 \texttt{sfx\_readDir()}
+    \item 长格式显示需要为每个文件调用 \texttt{sfx\_getAttrEx()}，可能增加延迟
+    \item 排序操作在内存中进行，对于包含大量文件的目录，排序可能较慢
+\end{itemize}
+
+\textbf{实现细节：}
+
+\begin{itemize}
+    \item 命令使用 \texttt{list\_options} 结构存储选项状态
+    \item 文件信息通过 \texttt{print\_file\_info()} 函数格式化输出
+    \item 递归遍历通过 \texttt{list\_directory()} 函数实现，使用 \texttt{depth} 参数跟踪嵌套深度
+    \item 支持中断信号（Ctrl+C），可以安全地中断长时间运行的递归列表操作
+\end{itemize}
+
+\textbf{示例：}
+
+\begin{lstlisting}
+A:0:/> ls
+file1.txt  file2.txt  dir1
+
+A:0:/> ls -al
+drwxr-xr-x 1 user group    0 Dec 30 14:43 .
+drwxr-xr-x 1 user group    0 Dec 30 14:43 ..
+-rw-r--r-- 1 user group 1024 Dec 30 14:45 file1.txt
+drwxr-xr-x 1 user group    0 Dec 30 14:43 dir1
+
+A:0:/> ls -R
+.:
+file1.txt  dir1
+
+./dir1:
+file2.txt
+\end{lstlisting}
+
+\section{文件查看}
+
+\subsection{cat - 显示文件内容}
+
+显示文件的完整内容。
+
+\begin{lstlisting}[language=bash]
+cat [文件...]
+\end{lstlisting}
+
+\textbf{示例：}
+
+\begin{lstlisting}
+A:0:/> cat file.txt
+Hello, World!
+This is a test file.
+\end{lstlisting}
+
+\subsection{head - 显示文件开头}
+
+显示文件的前几行。
+
+\begin{lstlisting}[language=bash]
+head [-n 行数] [文件...]
+\end{lstlisting}
+
+\textbf{选项：}
+\begin{itemize}
+    \item \texttt{-n, --lines}：指定显示的行数（默认：10）
+\end{itemize}
+
+\textbf{示例：}
+
+\begin{lstlisting}
+A:0:/> head -n 5 file.txt
+\end{lstlisting}
+
+\subsection{tail - 显示文件结尾}
+
+显示文件的后几行。
+
+\begin{lstlisting}[language=bash]
+tail [-n 行数] [文件...]
+\end{lstlisting}
+
+\textbf{选项：}
+\begin{itemize}
+    \item \texttt{-n, --lines}：指定显示的行数（默认：10）
+\end{itemize}
+
+\section{系统信息}
+
+\subsection{help - 显示帮助}
+
+显示命令帮助信息。
+
+\begin{lstlisting}[language=bash]
+help [命令名]
+\end{lstlisting}
+
+\textbf{示例：}
+
+\begin{lstlisting}
+A:0:/> help
+A:0:/> help ls
+\end{lstlisting}
+
+\subsection{status - 显示状态}
+
+显示当前连接状态和配置信息。
+
+\begin{lstlisting}[language=bash]
+status
+\end{lstlisting}
+
+\textbf{输出示例：}
+
+\begin{lstlisting}
+驱动器: A:
+分区: 0
+当前目录: /
+\end{lstlisting}
+
+\subsection{quit - 退出 Shell}
+
+退出 SF Shell。
+
+\begin{lstlisting}[language=bash]
+quit
+\end{lstlisting}
+
+\textbf{别名：} \texttt{exit}, \texttt{q}
+

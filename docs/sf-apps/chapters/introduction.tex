@@ -1,0 +1,97 @@
+\chapter{简介}
+
+\section{关于 SF 应用程序}
+
+SF 应用程序是一套完整的工具集，用于与安全文件系统（Secure File System）设备进行交互。这些应用程序提供了从简单的命令行工具到功能完整的图形界面应用程序的各种选择。
+
+\section{应用程序分类}
+
+SF 应用程序可以分为以下几类：
+
+\begin{enumerate}
+    \item \textbf{图形界面应用程序}：
+    \begin{itemize}
+        \item \texttt{sf-gui}：完整的图形界面文件管理器
+        \item \texttt{sf-burner}：ISO 创建和刻录工具（支持 GUI 和命令行模式）
+    \end{itemize}
+    
+    \item \textbf{刻录工具}：
+    \begin{itemize}
+        \item \texttt{sf-burn}：简单的 ISO 刻录工具
+        \item \texttt{sf-burner}：功能完整的 ISO 创建和刻录工具
+    \end{itemize}
+    
+    \item \textbf{文件操作工具}：
+    \begin{itemize}
+        \item \texttt{sf-ls}：列出目录内容
+        \item \texttt{sf-tree}：以树形结构显示目录
+        \item \texttt{sf-pull}：从 SF 设备下载文件
+        \item \texttt{sf-push}：向 SF 设备上传文件
+        \item \texttt{sf-rsync}：同步文件和目录
+    \end{itemize}
+    
+    \item \textbf{系统工具}：
+    \begin{itemize}
+        \item \texttt{sf-du}：显示磁盘使用情况
+        \item \texttt{sf-format}：格式化 SF 设备
+        \item \texttt{sf-cmd}：交互式命令行 Shell
+    \end{itemize}
+    
+    \item \textbf{文件系统工具}：
+    \begin{itemize}
+        \item \texttt{sf-fs}：FUSE 文件系统挂载工具
+        \item \texttt{sf-fuse}：FUSE 2.x 版本
+        \item \texttt{sf-fuse3}：FUSE 3.x 版本
+    \end{itemize}
+\end{enumerate}
+
+\section{共同特性}
+
+所有 SF 应用程序共享以下特性：
+
+\begin{itemize}
+    \item \textbf{统一的配置}：使用相同的命令行选项（\texttt{-b} 指定驱动器，\texttt{-p} 指定分区，\texttt{-P} 指定密码）
+    \item \textbf{默认配置支持}：可以从环境变量或配置文件加载默认设置
+    \item \textbf{错误处理}：一致的错误报告机制
+    \item \textbf{日志系统}：统一的日志记录（\texttt{-v} 详细模式，\texttt{-q} 安静模式）
+    \item \textbf{密码管理}：支持从 \texttt{\textasciitilde/.sfpass} 文件读取默认密码
+\end{itemize}
+
+\section{使用模式}
+
+SF 应用程序可以在以下模式下使用：
+
+\begin{description}
+    \item[\textbf{交互式}] 用户通过命令行或 GUI 与应用程序交互
+    \item[\textbf{批处理}] 通过脚本自动化执行任务
+    \item[\textbf{后台}] 某些工具（如 FUSE）可以在后台运行
+\end{description}
+
+\section{获取帮助}
+
+大多数应用程序支持以下方式获取帮助：
+
+\begin{itemize}
+    \item \texttt{-h} 或 \texttt{--help} 选项
+    \item 查看手册页（如果已安装）：\texttt{man <应用程序名>}
+    \item 查看应用程序的 README 文件
+\end{itemize}
+
+\section{系统要求}
+
+\begin{itemize}
+    \item \textbf{操作系统}：Linux（主要支持）
+    \item \textbf{依赖库}：
+    \begin{itemize}
+        \item libfsshellc（SF SDK 库）
+        \item libdl（动态链接）
+        \item libpthread（多线程支持）
+    \end{itemize}
+    \item \textbf{可选依赖}：
+    \begin{itemize}
+        \item GTK+ 3.0（GUI 应用程序）
+        \item FUSE 库（文件系统工具）
+        \item genisoimage 或 mkisofs（刻录工具）
+    \end{itemize}
+\end{itemize}
+

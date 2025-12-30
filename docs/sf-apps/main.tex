@@ -1,0 +1,61 @@
+\documentclass[12pt,a4paper]{book}
+\usepackage[UTF8]{ctex}
+\usepackage{geometry}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{amsmath}
+\usepackage{graphicx}
+
+\geometry{left=2.5cm,right=2.5cm,top=3cm,bottom=3cm}
+
+% 代码样式设置
+\lstset{
+    basicstyle=\ttfamily\small,
+    keywordstyle=\color{blue}\bfseries,
+    commentstyle=\color{green!60!black},
+    stringstyle=\color{red},
+    numbers=left,
+    numberstyle=\tiny\color{gray},
+    stepnumber=1,
+    numbersep=5pt,
+    frame=single,
+    breaklines=true,
+    showspaces=false,
+    showstringspaces=false,
+    showtabs=false,
+    tabsize=4,
+    captionpos=b
+}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    filecolor=magenta,
+    urlcolor=cyan,
+    pdftitle={SF 应用程序手册},
+    pdfauthor={libsf},
+    pdfsubject={SF Applications Guide},
+    pdfkeywords={SF, Applications, GUI, Command Line, Tools}
+}
+
+\title{SF 应用程序手册\\\large{SF Applications Guide}}
+\author{libsf}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\tableofcontents
+\newpage
+
+\input{chapters/introduction}
+\input{chapters/gui-applications}
+\input{chapters/burner-tools}
+\input{chapters/file-operations}
+\input{chapters/directory-operations}
+\input{chapters/system-utilities}
+
+\end{document}
+

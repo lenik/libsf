@@ -1,0 +1,208 @@
+\chapter{连接管理}
+
+\section{启动和停止连接}
+
+\subsection{sfx\_start()}
+
+启动与 SF 驱动器的连接。
+
+\begin{lstlisting}[language=C]
+bool sfx_start(void);
+\end{lstlisting}
+
+\textbf{返回值：}
+\begin{itemize}
+    \item \texttt{true}：连接成功
+    \item \texttt{false}：连接失败
+\end{itemize}
+
+\textbf{工作原理：}
+
+\texttt{sfx\_start()} 函数执行以下步骤来建立与 SF 设备的连接：
+
+\begin{enumerate}
+    \item \textbf{驱动器选择}：
+    \begin{itemize}
+        \item 如果通过 \texttt{sfx\_setDrive()} 指定了驱动器，使用指定的驱动器
+        \item 如果未指定，尝试从默认配置文件或环境变量加载
+        \item 如果仍未指定，自动检测并选择第一个可用的 SF 驱动器
+    \end{itemize}
+    
+    \item \textbf{分区选择}：
+    \begin{itemize}
+        \item 如果通过 \texttt{sfx\_setPartition()} 指定了分区，使用指定的分区
+        \item 如果未指定，使用默认分区（通常是 0）
+        \item 验证分区是否存在且有效
+    \end{itemize}
+    
+    \item \textbf{密码处理}：
+    \begin{itemize}
+        \item 如果通过 \texttt{sfx\_setPassword()} 设置了密码，使用该密码
+        \item 如果未设置，尝试从默认密码文件（\texttt{\textasciitilde/.sfpass}）加载
+        \item 如果仍未找到，某些操作可能需要用户输入密码
+    \end{itemize}
+    
+    \item \textbf{打开设备}：调用底层 \texttt{SFDiskOpen()} 函数：
+    \begin{itemize}
+        \item 建立与 USB 设备的通信连接
+        \item 发送认证信息（如果设备需要密码）
+        \item 初始化设备状态
+        \item 验证设备响应
+    \end{itemize}
+    
+    \item \textbf{验证连接}：
+    \begin{itemize}
+        \item 检查设备是否响应
+        \item 验证分区是否可访问
+        \item 如果验证失败，关闭连接并返回 \texttt{false}
+    \end{itemize}
+    
+    \item \textbf{初始化状态}：
+    \begin{itemize}
+        \item 设置当前驱动器和分区信息
+        \item 初始化文件系统状态
+        \item 准备进行文件操作
+    \end{itemize}
+\end{enumerate}
+
+\textbf{错误处理：}
+
+如果连接失败，函数会：
+\begin{itemize}
+    \item 记录错误信息到日志
+    \item 清理已分配的资源
+    \item 返回 \texttt{false}
+    \item 错误码可以通过 \texttt{SFGetLastError()} 获取
+\end{itemize}
+
+常见失败原因：
+\begin{itemize}
+    \item 设备未连接或无法识别
+    \item 驱动器路径无效
+    \item 密码错误
+    \item 分区不存在或无效
+    \item USB 通信错误
+    \item 设备已被其他程序占用
+\end{itemize}
+
+\textbf{连接状态：}
+
+\begin{itemize}
+    \item 连接成功后，所有后续的文件操作都会使用这个连接
+    \item 一次只能有一个活动连接
+    \item 连接在调用 \texttt{sfx\_stop()} 之前一直保持活动
+    \item 连接关闭时，所有打开的文件描述符会自动关闭
+\end{itemize}
+
+\textbf{说明：}
+此函数会打开当前配置的驱动器。如果未指定驱动器，将自动选择第一个可用驱动器。
+
+\subsection{sfx\_stop()}
+
+关闭与 SF 驱动器的连接。
+
+\begin{lstlisting}[language=C]
+bool sfx_stop(void);
+\end{lstlisting}
+
+\textbf{返回值：}
+\begin{itemize}
+    \item \texttt{true}：关闭成功
+    \item \texttt{false}：关闭失败
+\end{itemize}
+
+\textbf{说明：}
+在程序结束前必须调用此函数以正确关闭连接。
+
+\section{配置函数}
+
+\subsection{sfx\_setDrive()}
+
+设置要使用的驱动器。
+
+\begin{lstlisting}[language=C]
+void sfx_setDrive(const char* drive);
+\end{lstlisting}
+
+\textbf{参数：}
+\begin{itemize}
+    \item \texttt{drive}：驱动器路径（如 \texttt{"A:"}）
+\end{itemize}
+
+\subsection{sfx\_setPartition()}
+
+设置要使用的分区号。
+
+\begin{lstlisting}[language=C]
+void sfx_setPartition(int partition);
+\end{lstlisting}
+
+\textbf{参数：}
+\begin{itemize}
+    \item \texttt{partition}：分区号（默认：0）
+\end{itemize}
+
+\subsection{sfx\_setPassword()}
+
+设置驱动器密码。
+
+\begin{lstlisting}[language=C]
+void sfx_setPassword(const char* pwd);
+\end{lstlisting}
+
+\textbf{参数：}
+\begin{itemize}
+    \item \texttt{pwd}：密码字符串
+\end{itemize}
+
+\section{获取当前配置}
+
+\subsection{sfx\_getCurrentDrive()}
+
+获取当前使用的驱动器。
+
+\begin{lstlisting}[language=C]
+const char* sfx_getCurrentDrive(void);
+\end{lstlisting}
+
+\subsection{sfx\_getCurrentPartition()}
+
+获取当前使用的分区号。
+
+\begin{lstlisting}[language=C]
+int sfx_getCurrentPartition(void);
+\end{lstlisting}
+
+\subsection{sfx\_getCurrentPassword()}
+
+获取当前设置的密码。
+
+\begin{lstlisting}[language=C]
+const char* sfx_getCurrentPassword(void);
+\end{lstlisting}
+
+\section{完整示例}
+
+\begin{lstlisting}[language=C, caption=连接管理完整示例]
+#include "sf-base.h"
+
+int main() {
+    // 配置驱动器、分区和密码
+    sfx_setDrive("A:");
+    sfx_setPartition(0);
+    sfx_setPassword("mypassword");
+    
+    // 启动连接
+    if (!sfx_start()) {
+        printf("无法连接到驱动器\n");
+        return 1;
+    }
+    
+    // 执行操作...
+    
+    // 停止连接
+    sfx_stop();
+    return 0;
+}
+\end{lstlisting}
+

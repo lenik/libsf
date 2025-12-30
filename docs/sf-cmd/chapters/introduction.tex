@@ -1,0 +1,83 @@
+\chapter{简介}
+
+\section{关于 SF Shell}
+
+SF Shell（\texttt{sf-cmd}）是一个交互式命令行界面，用于与安全文件系统（Secure File System）设备进行交互。它提供了类似传统 Unix shell 的命令接口，但专门针对 SF 存储设备进行了优化。
+
+\section{主要特性}
+
+\begin{itemize}
+    \item \textbf{交互式命令行}：提供友好的交互式命令提示符
+    \item \textbf{丰富的命令集}：包含文件操作、目录管理、系统信息等命令
+    \item \textbf{命令别名}：支持自定义命令别名
+    \item \textbf{输出重定向}：支持将命令输出重定向到文件
+    \item \textbf{命令补全}：支持 Tab 键自动补全
+    \item \textbf{历史记录}：支持命令历史记录（通过外部工具）
+    \item \textbf{多分区支持}：自动处理分区前缀
+\end{itemize}
+
+\section{启动 SF Shell}
+
+\subsection{基本启动}
+
+\begin{lstlisting}[language=bash, caption=启动 SF Shell]
+sf-cmd
+\end{lstlisting}
+
+\subsection{指定驱动器}
+
+\begin{lstlisting}[language=bash, caption=指定驱动器启动]
+sf-cmd -b A:
+\end{lstlisting}
+
+\subsection{指定分区}
+
+\begin{lstlisting}[language=bash, caption=指定分区启动]
+sf-cmd -p 1
+\end{lstlisting}
+
+\subsection{指定密码}
+
+\begin{lstlisting}[language=bash, caption=指定密码启动]
+sf-cmd -P mypassword
+\end{lstlisting}
+
+\section{命令提示符}
+
+SF Shell 的提示符格式为：
+
+\begin{lstlisting}
+<驱动器>:<分区>:/>
+\end{lstlisting}
+
+例如：
+\begin{lstlisting}
+A:0:/> 
+\end{lstlisting}
+
+表示当前在驱动器 AB 的分区 0 上。
+
+\section{退出 Shell}
+
+使用以下命令退出 SF Shell：
+
+\begin{itemize}
+    \item \texttt{quit} 或 \texttt{q}
+    \item \texttt{exit}
+    \item \texttt{Ctrl+C}（多次）
+\end{itemize}
+
+\section{获取帮助}
+
+使用 \texttt{help} 命令获取帮助：
+
+\begin{lstlisting}
+A:0:/> help
+\end{lstlisting}
+
+查看特定命令的帮助：
+
+\begin{lstlisting}
+A:0:/> help ls
+\end{lstlisting}
+

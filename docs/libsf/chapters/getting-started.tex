@@ -1,0 +1,87 @@
+\chapter{快速开始}
+
+\section{基本使用流程}
+
+使用 SF 库的基本流程如下：
+
+\begin{enumerate}
+    \item 配置驱动器和分区
+    \item 启动连接
+    \item 执行文件操作
+    \item 停止连接
+\end{enumerate}
+
+\section{简单示例}
+
+以下是一个简单的示例，演示如何列出根目录的内容：
+
+\begin{lstlisting}[language=C, caption=列出目录内容示例]
+#include "sf-base.h"
+#include "logging.h"
+
+int main() {
+    // 启动连接
+    if (!sfx_start()) {
+        logerror_fmt("无法启动 SF 连接");
+        return 1;
+    }
+    
+    // 读取目录
+    int error = 0;
+    fileent_list* list = sfx_readDir("/", &error);
+    
+    if (list) {
+        for (size_t i = 0; i < list->count; i++) {
+            const fileent* ent = fileent_list_get(list, i);
+            if (ent) {
+                printf("[%s] %s\n", 
+                    ent->is_dir ? "目录" : "文件", 
+                    ent->name);
+            }
+        }
+        fileent_list_free(list);
+    }
+    
+    // 停止连接
+    sfx_stop();
+    return 0;
+}
+\end{lstlisting}
+
+\section{配置选项}
+
+在启动连接之前，可以配置以下选项：
+
+\begin{itemize}
+    \item \textbf{驱动器}：使用 \texttt{sfx\_setDrive()} 指定驱动器
+    \item \textbf{分区}：使用 \texttt{sfx\_setPartition()} 指定分区号
+    \item \textbf{密码}：使用 \texttt{sfx\_setPassword()} 设置密码
+\end{itemize}
+
+\section{默认配置}
+
+库支持从环境或配置文件加载默认设置：
+
+\begin{lstlisting}[language=C, caption=加载默认配置]
+// 加载所有默认配置
+sfx_loadDefaults();
+
+// 或分别加载
+sfx_loadDefaultPassword();  // 从 ~/.sfpass 加载
+sfx_loadDefaultDrive();     // 从环境变量加载
+sfx_loadDefaultPartition(); // 从环境变量加载
+\end{lstlisting}
+
+\section{错误处理}
+
+所有函数都通过返回值或错误码参数报告错误。使用 \texttt{getErrorName()} 可以获取错误描述：
+
+\begin{lstlisting}[language=C, caption=错误处理示例]
+int error = 0;
+fileent_list* list = sfx_readDir("/path", &error);
+
+if (list == NULL) {
+    printf("错误: %s\n", getErrorName(error));
+}
+\end{lstlisting}
+

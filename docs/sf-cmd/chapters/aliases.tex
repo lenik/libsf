@@ -1,0 +1,201 @@
+\chapter{命令别名}
+
+\section{什么是别名}
+
+别名（alias）是命令的简短名称或自定义名称。使用别名可以：
+\begin{itemize}
+    \item 简化常用命令
+    \item 为命令添加默认参数
+    \item 创建命令快捷方式
+\end{itemize}
+
+\textbf{别名的工作原理：}
+
+SF Shell 的别名系统使用链表结构存储别名定义。每个别名包含：
+\begin{itemize}
+    \item \textbf{别名名}：最多 64 个字符的命令别名
+    \item \textbf{别名值}：最多 512 个字符的展开后的命令
+    \item \textbf{链表指针}：指向下一个别名条目
+\end{itemize}
+
+别名展开过程：
+
+\begin{enumerate}
+    \item \textbf{命令解析}：当用户输入命令时，Shell 首先提取命令名（第一个单词）。
+    
+    \item \textbf{别名查找}：Shell 在别名链表中查找匹配的别名名。查找是线性搜索，从链表头部开始，直到找到匹配项或到达链表末尾。
+    
+    \item \textbf{别名展开}：如果找到别名，Shell 执行以下操作：
+    \begin{itemize}
+        \item 将别名名替换为别名值
+        \item 保留命令名后面的所有参数和重定向符号
+        \item 如果别名值包含参数，这些参数会与用户提供的参数合并
+    \end{itemize}
+    
+    \item \textbf{重新解析}：展开后的命令会被重新解析，提取新的命令名。这允许嵌套别名（虽然当前实现限制最多 10 层展开以防止无限循环）。
+    
+    \item \textbf{命令执行}：最终的命令名用于查找并执行实际的命令函数。
+\end{enumerate}
+
+\textbf{别名存储结构：}
+
+\begin{lstlisting}[language=C]
+typedef struct AliasEntry {
+    char name[64];        // 别名名
+    char value[512];      // 别名值（展开后的命令）
+    struct AliasEntry* next;  // 指向下一个别名
+} AliasEntry;
+\end{lstlisting}
+
+别名存储在全局链表中，新别名添加到链表头部，查找时从头部开始遍历。
+
+\textbf{别名展开示例：}
+
+假设定义了别名 \texttt{d = 'ls -al'}：
+
+\begin{enumerate}
+    \item 用户输入：\texttt{d /sheet}
+    \item Shell 提取命令名：\texttt{d}
+    \item 查找别名：找到 \texttt{d} 对应 \texttt{ls -al}
+    \item 展开命令：\texttt{ls -al /sheet}
+    \item 重新提取命令名：\texttt{ls}
+    \item 执行命令：调用 \texttt{ls} 命令处理程序，参数为 \texttt{-al /sheet}
+\end{enumerate}
+
+\textbf{别名限制：}
+
+\begin{itemize}
+    \item 别名名最多 64 个字符
+    \item 别名值最多 512 个字符
+    \item 最多支持 10 层嵌套展开（防止循环引用）
+    \item 别名在 Shell 会话期间有效，退出后不会保存
+    \item 别名不能覆盖内置命令（但可以覆盖其他别名）
+\end{itemize}
+
+\section{查看别名}
+
+\subsection{alias - 列出别名}
+
+列出所有已定义的别名。
+
+\begin{lstlisting}[language=bash]
+alias
+\end{lstlisting}
+
+\textbf{输出示例：}
+
+\begin{lstlisting}
+d='ls -al'
+cd..='cd ..'
+\end{lstlisting}
+
+\section{创建别名}
+
+\subsection{alias - 定义别名}
+
+定义新的命令别名。
+
+\begin{lstlisting}[language=bash]
+alias 别名名='命令 [参数...]'
+\end{lstlisting}
+
+\textbf{示例：}
+
+\begin{lstlisting}
+AB:0:/> alias ll='ls -al'
+AB:0:/> alias d='ls -al'
+AB:0:/> alias cd..='cd ..'
+\end{lstlisting}
+
+\textbf{说明：}
+\begin{itemize}
+    \item 别名名不能包含空格
+    \item 命令部分可以包含参数
+    \item 别名在 Shell 会话期间有效
+\end{itemize}
+
+\section{使用别名}
+
+定义别名后，可以直接使用别名名来执行命令：
+
+\begin{lstlisting}
+AB:0:/> alias ll='ls -al'
+AB:0:/> ll
+drwxr-xr-x 1 user group    0 Dec 30 14:43 .
+drwxr-xr-x 1 user group    0 Dec 30 14:43 ..
+-rw-r--r-- 1 user group 1024 Dec 30 14:45 file.txt
+\end{lstlisting}
+
+别名可以包含参数，调用时可以在别名后添加额外参数：
+
+\begin{lstlisting}
+AB:0:/> alias d='ls -al'
+AB:0:/> d /sheet
+\end{lstlisting}
+
+\section{删除别名}
+
+\subsection{unalias - 删除别名}
+
+删除已定义的别名。
+
+\begin{lstlisting}[language=bash]
+unalias 别名名
+\end{lstlisting}
+
+\textbf{示例：}
+
+\begin{lstlisting}
+AB:0:/> unalias ll
+AB:0:/> unalias d
+\end{lstlisting}
+
+\section{默认别名}
+
+SF Shell 提供了一些默认别名：
+
+\begin{itemize}
+    \item \texttt{d}：\texttt{ls -al} 的别名
+    \item \texttt{cd..}：\texttt{cd ..} 的别名
+\end{itemize}
+
+\section{别名示例}
+
+以下是一些有用的别名示例：
+
+\begin{lstlisting}
+# 长列表格式
+alias ll='ls -al'
+
+# 递归列出
+alias lr='ls -R'
+
+# 快速返回根目录
+alias /='cd /'
+
+# 显示当前目录大小
+alias ds='du -sh'
+
+# 树形显示当前目录
+alias t='tree'
+\end{lstlisting}
+
+\section{别名限制}
+
+\begin{itemize}
+    \item 别名不能覆盖内置命令
+    \item 别名在 Shell 退出后不会保存
+    \item 别名不能包含管道符（\texttt{|}）或重定向（\texttt{>}）
+    \item 别名展开是递归的，但要避免循环引用
+\end{itemize}
+
+\section{别名与函数}
+
+SF Shell 目前不支持函数定义，只能使用别名。如果需要更复杂的命令组合，可以考虑：
+
+\begin{itemize}
+    \item 使用多个命令（用分号分隔）
+    \item 使用输出重定向
+    \item 创建外部脚本
+\end{itemize}
+

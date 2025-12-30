@@ -1,0 +1,190 @@
+\chapter{输出重定向}
+
+\section{什么是输出重定向}
+
+输出重定向允许将命令的输出保存到文件中，而不是显示在屏幕上。
+
+\textbf{输出重定向的工作原理：}
+
+SF Shell 的输出重定向功能通过以下步骤实现：
+
+\begin{enumerate}
+    \item \textbf{解析重定向符号}：在命令执行前，Shell 解析命令字符串，查找重定向符号（\texttt{>} 或 \texttt{>>}）。解析顺序：
+    \begin{itemize}
+        \item 首先查找 \texttt{>>}（追加模式），尝试多种格式：
+        \begin{itemize}
+            \item \texttt{" >> "}（前后都有空格）
+            \item \texttt{">> "}（后面有空格）
+            \item \texttt{" >>"}（前面有空格）
+            \item \texttt{">>"}（无空格）
+        \end{itemize}
+        \item 如果未找到 \texttt{>>}，查找 \texttt{>}（覆盖模式），同样尝试多种格式
+        \item 对于单独的 \texttt{>}，使用 \texttt{strrchr()} 从字符串末尾查找，以处理类似 \texttt{"echo j>k"} 的情况
+    \end{itemize}
+    
+    \item \textbf{分离命令和文件名}：
+    \begin{itemize}
+        \item 在重定向符号位置插入字符串终止符（\texttt{'\textbackslash 0'}），将命令字符串分为两部分
+        \item 第一部分是实际要执行的命令
+        \item 第二部分是目标文件名（去除前后空格）
+    \end{itemize}
+    
+    \item \textbf{设置输出捕获}：
+    \begin{itemize}
+        \item 分配输出缓冲区（默认大小：\texttt{OUTPUT\_BUFFER\_SIZE}）
+        \item 创建临时文件（使用 \texttt{tmpfile()}）
+        \item 保存当前标准输出文件描述符（使用 \texttt{dup()}）
+        \item 将标准输出重定向到临时文件（使用 \texttt{dup2()}）
+    \end{itemize}
+    
+    \item \textbf{执行命令}：
+    \begin{itemize}
+        \item 命令正常执行，所有输出（\texttt{printf()}、\texttt{puts()} 等）都会写入临时文件
+        \item 标准错误输出（\texttt{stderr}）不受影响，仍会显示在屏幕上
+    \end{itemize}
+    
+    \item \textbf{恢复输出并写入文件}：
+    \begin{itemize}
+        \item 刷新标准输出缓冲区（\texttt{fflush(stdout)}）
+        \item 恢复原始标准输出（使用保存的文件描述符）
+        \item 从临时文件读取所有输出内容
+        \item 根据模式（覆盖或追加）写入目标文件：
+        \begin{itemize}
+            \item \textbf{覆盖模式（>）}：打开文件时使用 \texttt{"w"} 模式，会清空文件内容
+            \item \textbf{追加模式（>>）}：打开文件时使用 \texttt{"a"} 模式，在文件末尾追加
+        \end{itemize}
+        \item 关闭临时文件并释放缓冲区
+    \end{itemize}
+\end{enumerate}
+
+\textbf{实现细节：}
+
+\begin{itemize}
+    \item 重定向解析在别名展开之后进行，因此别名中的重定向符号不会被误解析
+    \item 使用临时文件而不是直接重定向到目标文件，这样可以：
+    \begin{itemize}
+        \item 避免命令执行失败时破坏目标文件
+        \item 允许在写入前检查输出内容
+        \item 提供更好的错误处理
+    \end{itemize}
+    \item 输出缓冲区大小有限制，如果输出超过缓冲区大小，可能会被截断
+    \item 重定向只捕获标准输出，错误信息（\texttt{stderr}）不受影响
+\end{itemize}
+
+\textbf{性能考虑：}
+
+\begin{itemize}
+    \item 每次重定向都会创建临时文件，可能产生磁盘 I/O
+    \item 大输出会占用内存缓冲区
+    \item 写入操作是同步的，会等待写入完成
+\end{itemize}
+
+\section{基本重定向}
+
+\subsection{覆盖重定向}
+
+使用 \texttt{>} 将输出重定向到文件，如果文件已存在则覆盖：
+
+\begin{lstlisting}[language=bash]
+命令 > 文件
+\end{lstlisting}
+
+\textbf{示例：}
+
+\begin{lstlisting}
+AB:0:/> ls > filelist.txt
+AB:0:/> cat filelist.txt
+file1.txt
+file2.txt
+dir1
+\end{lstlisting}
+
+\subsection{追加重定向}
+
+使用 \texttt{>>} 将输出追加到文件末尾：
+
+\begin{lstlisting}[language=bash]
+命令 >> 文件
+\end{lstlisting}
+
+\textbf{示例：}
+
+\begin{lstlisting}
+AB:0:/> ls >> filelist.txt
+AB:0:/> echo "New entry" >> filelist.txt
+\end{lstlisting}
+
+\section{重定向示例}
+
+\subsection{保存目录列表}
+
+\begin{lstlisting}
+AB:0:/> ls -al > listing.txt
+\end{lstlisting}
+
+\subsection{保存命令输出}
+
+\begin{lstlisting}
+AB:0:/> df > diskusage.txt
+AB:0:/> du -h > sizes.txt
+\end{lstlisting}
+
+\subsection{追加日志}
+
+\begin{lstlisting}
+AB:0:/> echo "Operation completed" >> log.txt
+AB:0:/> status >> log.txt
+\end{lstlisting}
+
+\section{重定向与别名}
+
+重定向可以与别名一起使用：
+
+\begin{lstlisting}
+AB:0:/> alias ll='ls -al'
+AB:0:/> ll > listing.txt
+\end{lstlisting}
+
+\section{注意事项}
+
+\begin{itemize}
+    \item 重定向只影响标准输出，错误信息仍会显示在屏幕上
+    \item 如果目标文件不存在，会自动创建
+    \item 使用 \texttt{>} 会覆盖现有文件内容
+    \item 使用 \texttt{>>} 会追加到文件末尾
+    \item 重定向文件路径可以是相对路径或绝对路径
+\end{itemize}
+
+\section{重定向限制}
+
+当前版本的 SF Shell 支持：
+\begin{itemize}
+    \item 标准输出重定向（\texttt{>} 和 \texttt{>>}）
+    \item 不支持标准错误重定向（\texttt{2>}）
+    \item 不支持输入重定向（\texttt{<}）
+    \item 不支持管道（\texttt{|}）
+\end{itemize}
+
+\section{实用技巧}
+
+\subsection{创建文件列表}
+
+\begin{lstlisting}
+AB:0:/> find / -type f > all_files.txt
+\end{lstlisting}
+
+\subsection{保存命令历史}
+
+\begin{lstlisting}
+AB:0:/> ls > history.txt
+AB:0:/> pwd >> history.txt
+AB:0:/> df >> history.txt
+\end{lstlisting}
+
+\subsection{创建备份列表}
+
+\begin{lstlisting}
+AB:0:/> tree > backup_list.txt
+AB:0:/> du -h >> backup_list.txt
+\end{lstlisting}
+
