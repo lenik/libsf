@@ -51,7 +51,7 @@ LIBS = -lfsshellc -ldl -lpthread
 FUSE_LIBS = -lfuse
 
 # Common source files
-COMMON_SRCS = $(srcdir)/logging.c $(srcdir)/sf-api.c $(srcdir)/sf-base.c $(srcdir)/sf-fsshellc.c $(srcdir)/file_type.c $(srcdir)/util/wstring_list.c $(srcdir)/util/wstring.c
+COMMON_SRCS = $(srcdir)/logging.c $(srcdir)/sf-api.c $(srcdir)/sf-base.c $(srcdir)/sf-fsshellc.c $(srcdir)/file_type.c $(srcdir)/util/wstring_list.c $(srcdir)/util/wstring.c $(srcdir)/util/fileent_list.c $(srcdir)/util/wfileent_list.c
 
 # Export variables for use in subdirectories
 export PROJECT_ROOT

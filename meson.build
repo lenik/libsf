@@ -82,7 +82,9 @@ common_sources = files(
   'src/file_type.c',
   'src/util/wstring_list.c',
   'src/util/wstring.c',
-  'src/util/string_list.c'
+  'src/util/string_list.c',
+  'src/util/fileent_list.c',
+  'src/util/wfileent_list.c'
 )
 
 # Utility sources
@@ -228,6 +230,8 @@ install_headers(
   'include/args.h',
   'include/string_list.h',
   'include/wstring_list.h',
+  'include/fileent_list.h',
+  'include/wfileent_list.h',
   subdir : 'libsf'
 )
 

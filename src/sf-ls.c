@@ -110,12 +110,12 @@ int main(int argc, char *argv[]) {
 
 static int list_directory(const char* path) {
     int error = 0;
-    string_list *list = sfx_readDir(path, &error);
+    fileent_list *list = sfx_readDir(path, &error);
     
     // Error code 600 means directory is empty, not an error
     if (error == 600) {
         // Empty directory - just return successfully (no files to list)
-        if (list) string_list_free(list);
+        if (list) fileent_list_free(list);
         return 0;
     }
     
@@ -130,12 +130,17 @@ static int list_directory(const char* path) {
                 path, error, getErrorName(error));
     }
     
-    // Convert string_list to old format for print_file_list
+    // Convert fileent_list to old format for print_file_list
     // Build a temporary string in the old format
     size_t total_len = 0;
     for (size_t i = 0; i < list->count; i++) {
-        if (list->items[i]) {
-            total_len += strlen(list->items[i]) + ITEM_SEPARATOR_LEN;
+        const fileent* ent = fileent_list_get(list, i);
+        if (ent && ent->name) {
+            total_len += strlen(ent->name);
+            total_len += ent->is_dir ? DIR_PREFIX_LEN : FILE_PREFIX_LEN;
+            if (i < list->count - 1) {
+                total_len += ITEM_SEPARATOR_LEN;
+            }
         }
     }
     
@@ -143,8 +148,15 @@ static int list_directory(const char* path) {
     if (file_list) {
         file_list[0] = '\0';
         for (size_t i = 0; i < list->count; i++) {
-            if (list->items[i]) {
-                strcat(file_list, list->items[i]);
+            const fileent* ent = fileent_list_get(list, i);
+            if (ent && ent->name) {
+                // Add prefix based on is_dir
+                if (ent->is_dir) {
+                    strcat(file_list, DIR_PREFIX);
+                } else {
+                    strcat(file_list, FILE_PREFIX);
+                }
+                strcat(file_list, ent->name);
                 if (i < list->count - 1) {
                     strcat(file_list, ITEM_SEPARATOR);
                 }
@@ -154,7 +166,7 @@ static int list_directory(const char* path) {
         free(file_list);
     }
     
-    string_list_free(list);
+    fileent_list_free(list);
     return 0;
 }
 

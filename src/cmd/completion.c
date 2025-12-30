@@ -310,31 +310,20 @@ static void get_path_completions(const char* prefix, char completions[][256], in
     
     // Get file list from directory
     int error = 0;
-    string_list* list = sfx_readDir(dir_path, &error);
+    fileent_list* list = sfx_readDir(dir_path, &error);
     if (!list || error != 0) {
         return;
     }
     
     // Parse file list and find matches
     for (size_t i = 0; i < list->count && *count < 16; i++) {
-        const char* item = list->items[i];
-        if (!item) continue;
+        const fileent* ent = fileent_list_get(list, i);
+        if (!ent || !ent->name) continue;
         
-        int item_is_dir = 0;
-        const char* name_start = NULL;
+        int item_is_dir = ent->is_dir ? 1 : 0;
+        const char* name_start = ent->name;
         
-        // Parse the item
-        if (strncmp(item, DIR_PREFIX, DIR_PREFIX_LEN) == 0) {
-            item_is_dir = 1;
-            name_start = item + DIR_PREFIX_LEN;
-        } else if (strncmp(item, FILE_PREFIX, FILE_PREFIX_LEN) == 0) {
-            item_is_dir = 0;
-            name_start = item + FILE_PREFIX_LEN;
-        } else {
-            continue;
-        }
-        
-        if (name_start) {
+        {
             char name[256];
             size_t name_len = strlen(name_start);
             if (name_len > sizeof(name) - 1) name_len = sizeof(name) - 1;
@@ -381,7 +370,7 @@ static void get_path_completions(const char* prefix, char completions[][256], in
         }
     }
     
-    string_list_free(list);
+    fileent_list_free(list);
 }
 
 // Structure to pass completion data to callbacks

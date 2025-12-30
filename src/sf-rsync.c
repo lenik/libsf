@@ -155,93 +155,42 @@ int sync_file(const char* local_path, const char* sf_path) {
 
 // Function to delete extra files in destination that don't exist in source
 int delete_extra_files(const char* local_dir, const char* sf_dir) {
-    char* file_list = malloc(BUFFER_SIZE);
     char local_path[MAX_PATH];
     char sf_path[MAX_PATH];
     
-    if (!file_list) {
-        printf("Memory allocation failed\n");
+    // Get the file list from SF storage using sfx_readDir
+    int error = 0;
+    fileent_list* list = sfx_readDir(sf_dir, &error);
+    if (list == NULL) {
+        printf("Error accessing directory: %s (error code: %d, %s)\n", sf_dir, error, getErrorName(error));
         return -1;
     }
-    
-    // Set separators for the file list format
-    SFSetFileListSeparators(DIR_HEAD, FILE_HEAD, HEAD_SEPARATOR, ITEM_SEPARATOR);
-    
-    // Get the file list from SF storage
-    int result = SFGetFileList(sf_dir, file_list, BUFFER_SIZE - 1);
-    if (result <= 0) {
-        printf("Error accessing directory: %s (error code: %d, %s)\n", sf_dir, result, getErrorName(result));
-        free(file_list);
-        return -1;
-    }
-    
-    // Make sure the string is null-terminated
-    file_list[result] = '\0';
-    
-    char* current_pos = file_list;
     
     // Process each item in the list
-    while (current_pos && *current_pos) {
-        int is_dir = 0;
-        char* name_start = NULL;
-        int name_len = 0;
+    for (size_t i = 0; i < list->count; i++) {
+        const fileent* ent = fileent_list_get(list, i);
+        if (!ent || !ent->name) continue;
         
-        // Parse the item
-        if (strncmp(current_pos, DIR_PREFIX, DIR_PREFIX_LEN) == 0) {
-            // Directory
-            is_dir = 1;
-            name_start = current_pos + DIR_PREFIX_LEN;
-        } else if (strncmp(current_pos, FILE_PREFIX, FILE_PREFIX_LEN) == 0) {
-            // File
-            is_dir = 0;
-            name_start = current_pos + FILE_PREFIX_LEN;
-        }
+        int is_dir = ent->is_dir ? 1 : 0;
+        const char* name = ent->name;
         
-        if (name_start) {
-            // Find the end of the name (either <item> or end of string)
-            char* item_end = strstr(name_start, ITEM_SEPARATOR);
-            char name[256];
-            if (item_end) {
-                name_len = item_end - name_start;
-                strncpy(name, name_start, name_len);
-                name[name_len] = '\0';
-                
-                // Move to next item
-                current_pos = item_end + ITEM_SEPARATOR_LEN;
-            } else {
-                name_len = strlen(name_start);
-                strncpy(name, name_start, name_len);
-                name[name_len] = '\0';
-                
-                // Move to next item
-                current_pos = NULL;
-            }
-            
-            // Build full paths
-            snprintf(local_path, sizeof(local_path), "%s/%s", local_dir, name);
-            
-            // Check if the file exists in the local directory
-            struct stat local_stat;
-            if (stat(local_path, &local_stat) != 0) {
-                // File doesn't exist in local directory, delete it from SF storage
-                logmesg_fmt("Deleting extra %s from destination\n", sf_path);
-                sfx_delete(sf_path);
-            } else if (is_dir && S_ISDIR(local_stat.st_mode) && delete_extras) {
-                // If it's a directory and --delete is enabled, recursively check subdirectory
-                delete_extra_files(local_path, sf_path);
-            }
-        } else {
-            // Move to next item
-            char* item_end = strstr(current_pos, "<item>");
-            if (item_end) {
-                current_pos = item_end + strlen("<item>");
-            } else {
-                break;
-            }
+        // Build full paths
+        snprintf(local_path, sizeof(local_path), "%s/%s", local_dir, name);
+        snprintf(sf_path, sizeof(sf_path), "%s/%s", sf_dir, name);
+        
+        // Check if the file exists in the local directory
+        struct stat local_stat;
+        if (stat(local_path, &local_stat) != 0) {
+            // File doesn't exist in local directory, delete it from SF storage
+            logmesg_fmt("Deleting extra %s from destination\n", sf_path);
+            sfx_delete(sf_path);
+        } else if (is_dir && S_ISDIR(local_stat.st_mode) && delete_extras) {
+            // If it's a directory and --delete is enabled, recursively check subdirectory
+            delete_extra_files(local_path, sf_path);
         }
     }
     
-    free(file_list);
+    fileent_list_free(list);
     return 0;
 }
 

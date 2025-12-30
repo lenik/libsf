@@ -140,7 +140,7 @@ int copy_directory_recursive(const char* src_dir, const char* dest_dir) {
     // Get the file list
     logmesg_fmt("Getting file list for directory: %s\n", path_start);
     int error = 0;
-    string_list* list = sfx_readDir(src_dir, &error);
+    fileent_list* list = sfx_readDir(src_dir, &error);
     if (list == NULL) {
         printf("Error accessing directory: %s (error code: %d, %s)\n", 
             src_dir, error, getErrorName(error));
@@ -149,24 +149,11 @@ int copy_directory_recursive(const char* src_dir, const char* dest_dir) {
     
     // Process each item in the list
     for (size_t i = 0; i < list->count; i++) {
-        const char* item = list->items[i];
-        if (!item) continue;
+        const fileent* ent = fileent_list_get(list, i);
+        if (!ent || !ent->name) continue;
         
-        int is_dir = 0;
-        const char* name_start = NULL;
-        
-        // Parse the item
-        if (strncmp(item, DIR_PREFIX, DIR_PREFIX_LEN) == 0) {
-            // Directory
-            is_dir = 1;
-            name_start = item + DIR_PREFIX_LEN;
-        } else if (strncmp(item, FILE_PREFIX, FILE_PREFIX_LEN) == 0) {
-            // File
-            is_dir = 0;
-            name_start = item + FILE_PREFIX_LEN;
-        } else {
-            continue;
-        }
+        int is_dir = ent->is_dir ? 1 : 0;
+        const char* name_start = ent->name;
         
         if (name_start) {
             char name[256];
@@ -200,7 +187,7 @@ int copy_directory_recursive(const char* src_dir, const char* dest_dir) {
         }
     }
     
-    string_list_free(list);
+    fileent_list_free(list);
     return 0;
 }
 

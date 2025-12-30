@@ -9,6 +9,8 @@
 #include "logging.h"
 #include "string_list.h"
 #include "wstring_list.h"
+#include "fileent_list.h"
+#include "wfileent_list.h"
 #include "wstring.h"
 
 #define N_ATTEMPTS 10
@@ -363,7 +365,7 @@ int32_t sfx_getFileList(const char *path, char *szFileList, uint32_t i_len) {
     return SFGetFileList(full_path, szFileList, i_len);
 }
 
-string_list *sfx_readDir(const char* path, int *errorCode) {
+fileent_list *sfx_readDir(const char* path, int *errorCode) {
     char path_buf[PATH_MAX];
     // Use the correct local buffer size when building the full path
     char* full_path = toRealPath(path_buf, sizeof(path_buf), path);
@@ -397,9 +399,9 @@ string_list *sfx_readDir(const char* path, int *errorCode) {
         file_list[cc] = '\0';
     }
 
-    // Parse file_list into string_list
+    // Parse file_list into fileent_list
     // file_list content: <item> <sepStr> <item> ...
-    // sepStr is not delimit char set, but a char-sequence used as item separator
+    // Items start with DIR_PREFIX ("/=") for directories or FILE_PREFIX (">=") for files
     const char *pos = file_list;
     int item_count = 0;
     
@@ -414,8 +416,8 @@ string_list *sfx_readDir(const char* path, int *errorCode) {
         }
     }
     
-    // Create string_list
-    string_list *list = string_list_create(item_count);
+    // Create fileent_list
+    fileent_list *list = fileent_list_create(item_count);
     if (!list) {
         free(file_list);
         if (errorCode)
@@ -423,7 +425,7 @@ string_list *sfx_readDir(const char* path, int *errorCode) {
         return NULL;
     }
     
-    // Second pass: extract items
+    // Second pass: extract items and determine if they're directories or files
     pos = file_list;
     for (int i = 0; i < item_count; i++) {
         const char *next = strstr(pos, ITEM_SEPARATOR);
@@ -434,23 +436,50 @@ string_list *sfx_readDir(const char* path, int *errorCode) {
             item_len = strlen(pos);
         }
         
-        list->items[i] = malloc(item_len + 1);
-        if (!list->items[i]) {
+        // Check if it's a directory or file based on prefix
+        bool is_dir = false;
+        const char *name_start = pos;
+        size_t name_len = item_len;
+        
+        if (item_len >= (size_t)DIR_PREFIX_LEN && 
+            strncmp(pos, DIR_PREFIX, DIR_PREFIX_LEN) == 0) {
+            // Directory: skip the DIR_PREFIX
+            is_dir = true;
+            name_start = pos + DIR_PREFIX_LEN;
+            name_len = item_len - DIR_PREFIX_LEN;
+        } else if (item_len >= (size_t)FILE_PREFIX_LEN && 
+                   strncmp(pos, FILE_PREFIX, FILE_PREFIX_LEN) == 0) {
+            // File: skip the FILE_PREFIX
+            is_dir = false;
+            name_start = pos + FILE_PREFIX_LEN;
+            name_len = item_len - FILE_PREFIX_LEN;
+        }
+        // If neither prefix matches, treat as file (backward compatibility)
+        
+        // Extract the name
+        char *name = malloc(name_len + 1);
+        if (!name) {
             // Memory error - free what we have
-            for (int j = 0; j < i; j++) {
-                free(list->items[j]);
-            }
-            free(list->items);
-            free(list);
+            fileent_list_free(list);
             free(file_list);
             if (errorCode)
                 *errorCode = -1;
             return NULL;
         }
         
-        strncpy(list->items[i], pos, item_len);
-        list->items[i][item_len] = '\0';
-        list->count++;
+        strncpy(name, name_start, name_len);
+        name[name_len] = '\0';
+        
+        // Add to list
+        if (!fileent_list_append(list, name, is_dir)) {
+            free(name);
+            fileent_list_free(list);
+            free(file_list);
+            if (errorCode)
+                *errorCode = -1;
+            return NULL;
+        }
+        free(name);  // fileent_list_append duplicates the string
         
         if (next) {
             pos = next + ITEM_SEPARATOR_LEN;
@@ -464,9 +493,9 @@ string_list *sfx_readDir(const char* path, int *errorCode) {
 }
 
 // Legacy wrapper for Vala compatibility - returns old format string
-// This function converts string_list back to the old "::" separated format
+// This function converts fileent_list back to the old "::" separated format
 char* sfx_readDir_legacy(const char* path, int *count, int *errorCode) {
-    string_list* list = sfx_readDir(path, errorCode);
+    fileent_list* list = sfx_readDir(path, errorCode);
     if (!list) {
         if (count) *count = 0;
         return NULL;
@@ -474,9 +503,43 @@ char* sfx_readDir_legacy(const char* path, int *count, int *errorCode) {
     
     if (count) *count = (int)list->count;
     
-    // Convert string_list to old format
-    char* result = string_list_join(list, ITEM_SEPARATOR);
-    string_list_free(list);
+    // Convert fileent_list to old format (with prefixes)
+    // Calculate total length needed
+    size_t total_len = 0;
+    for (size_t i = 0; i < list->count; i++) {
+        const fileent* ent = fileent_list_get(list, i);
+        if (ent && ent->name) {
+            total_len += strlen(ent->name);
+            total_len += ent->is_dir ? DIR_PREFIX_LEN : FILE_PREFIX_LEN;
+        }
+    }
+    total_len += strlen(ITEM_SEPARATOR) * (list->count > 0 ? list->count - 1 : 0);
+    total_len += 1;  // null terminator
+    
+    char* result = malloc(total_len);
+    if (!result) {
+        fileent_list_free(list);
+        return NULL;
+    }
+    
+    result[0] = '\0';
+    for (size_t i = 0; i < list->count; i++) {
+        const fileent* ent = fileent_list_get(list, i);
+        if (ent && ent->name) {
+            if (i > 0) {
+                strcat(result, ITEM_SEPARATOR);
+            }
+            // Add prefix based on is_dir
+            if (ent->is_dir) {
+                strcat(result, DIR_PREFIX);
+            } else {
+                strcat(result, FILE_PREFIX);
+            }
+            strcat(result, ent->name);
+        }
+    }
+    
+    fileent_list_free(list);
     return result;
 }
 
@@ -492,7 +555,7 @@ int32_t sfx_getFileListW(const uint16_t* path, uint16_t* szFileList, uint32_t i_
     return SFGetFileListW(full_path, szFileList, i_len);
 }
 
-wstring_list *sfx_readDirW(const uint16_t* path, int *errorCode) {
+wfileent_list *sfx_readDirW(const uint16_t* path, int *errorCode) {
     uint16_t path_buf[PATH_MAX];
     uint16_t* full_path = toRealPathW(path_buf, sizeof(path_buf) / sizeof(uint16_t), path);
     
@@ -501,10 +564,14 @@ wstring_list *sfx_readDirW(const uint16_t* path, int *errorCode) {
     uint16_t file_head_w[20];
     uint16_t head_sep_w[20];
     uint16_t item_sep_w[20];
+    uint16_t dir_prefix_w[20];
+    uint16_t file_prefix_w[20];
     wstring_from_ascii(DIR_HEAD, dir_head_w, sizeof(dir_head_w) / sizeof(uint16_t));
     wstring_from_ascii(FILE_HEAD, file_head_w, sizeof(file_head_w) / sizeof(uint16_t));
     wstring_from_ascii(HEAD_SEPARATOR, head_sep_w, sizeof(head_sep_w) / sizeof(uint16_t));
     wstring_from_ascii(ITEM_SEPARATOR, item_sep_w, sizeof(item_sep_w) / sizeof(uint16_t));
+    wstring_from_ascii(DIR_PREFIX, dir_prefix_w, sizeof(dir_prefix_w) / sizeof(uint16_t));
+    wstring_from_ascii(FILE_PREFIX, file_prefix_w, sizeof(file_prefix_w) / sizeof(uint16_t));
     
     loginfo_fmt("Set separators: dir=%s, file=%s, head=%s, item=%s", 
         DIR_HEAD, FILE_HEAD, HEAD_SEPARATOR, ITEM_SEPARATOR);
@@ -549,14 +616,21 @@ wstring_list *sfx_readDirW(const uint16_t* path, int *errorCode) {
         file_list[cc] = 0;
     }
     
-    // Parse file_list into wstring_list
+    // Parse file_list into wfileent_list
     // file_list content: <item> <sepStr> <item> ...
+    // Items start with DIR_PREFIX ("/=") for directories or FILE_PREFIX (">=") for files
     const uint16_t *pos = file_list;
     int item_count = 0;
     
     // Calculate item separator length
     size_t item_sep_len = 0;
     while (item_sep_w[item_sep_len] != 0) item_sep_len++;
+    
+    // Calculate prefix lengths
+    size_t dir_prefix_len = 0;
+    while (dir_prefix_w[dir_prefix_len] != 0) dir_prefix_len++;
+    size_t file_prefix_len = 0;
+    while (file_prefix_w[file_prefix_len] != 0) file_prefix_len++;
     
     // First pass: count items
     while (pos && pos[0] != 0) {
@@ -569,8 +643,8 @@ wstring_list *sfx_readDirW(const uint16_t* path, int *errorCode) {
         }
     }
     
-    // Create wstring_list
-    wstring_list *list = wstring_list_create(item_count);
+    // Create wfileent_list
+    wfileent_list *list = wfileent_list_create(item_count);
     if (!list) {
         free(file_list);
         if (errorCode)
@@ -578,7 +652,7 @@ wstring_list *sfx_readDirW(const uint16_t* path, int *errorCode) {
         return NULL;
     }
     
-    // Second pass: extract items
+    // Second pass: extract items and determine if they're directories or files
     pos = file_list;
     for (int i = 0; i < item_count; i++) {
         const uint16_t *next = wstring_strstr(pos, item_sep_w);
@@ -591,22 +665,72 @@ wstring_list *sfx_readDirW(const uint16_t* path, int *errorCode) {
             item_len = len;
         }
         
-        uint16_t* item = malloc((item_len + 1) * sizeof(uint16_t));
-        if (!item) {
+        // Check if it's a directory or file based on prefix
+        bool is_dir = false;
+        const uint16_t *name_start = pos;
+        size_t name_len = item_len;
+        
+        // Check directory prefix match
+        if (item_len >= dir_prefix_len) {
+            int prefix_match = 1;
+            for (size_t j = 0; j < dir_prefix_len; j++) {
+                if (pos[j] != dir_prefix_w[j]) {
+                    prefix_match = 0;
+                    break;
+                }
+            }
+            if (prefix_match) {
+                // Directory: skip the DIR_PREFIX
+                is_dir = true;
+                name_start = pos + dir_prefix_len;
+                name_len = item_len - dir_prefix_len;
+            }
+        }
+        
+        // Check file prefix match if not already identified as directory
+        if (!is_dir && item_len >= file_prefix_len) {
+            int prefix_match = 1;
+            for (size_t j = 0; j < file_prefix_len; j++) {
+                if (pos[j] != file_prefix_w[j]) {
+                    prefix_match = 0;
+                    break;
+                }
+            }
+            if (prefix_match) {
+                // File: skip the FILE_PREFIX
+                is_dir = false;
+                name_start = pos + file_prefix_len;
+                name_len = item_len - file_prefix_len;
+            }
+        }
+        // If neither prefix matches, treat as file (backward compatibility)
+        
+        // Extract the name
+        uint16_t *name = malloc((name_len + 1) * sizeof(uint16_t));
+        if (!name) {
             // Memory error - free what we have
-            wstring_list_free(list);
+            wfileent_list_free(list);
             free(file_list);
             if (errorCode)
                 *errorCode = -1;
             return NULL;
         }
         
-        for (size_t j = 0; j < item_len; j++) {
-            item[j] = pos[j];
+        for (size_t j = 0; j < name_len; j++) {
+            name[j] = name_start[j];
         }
-        item[item_len] = 0;
-        list->items[i] = item;
-        list->count++;
+        name[name_len] = 0;
+        
+        // Add to list
+        if (!wfileent_list_append(list, name, is_dir)) {
+            free(name);
+            wfileent_list_free(list);
+            free(file_list);
+            if (errorCode)
+                *errorCode = -1;
+            return NULL;
+        }
+        free(name);  // wfileent_list_append duplicates the string
         
         if (next) {
             pos = next + item_sep_len;
@@ -620,9 +744,9 @@ wstring_list *sfx_readDirW(const uint16_t* path, int *errorCode) {
 }
 
 // Legacy wrapper for Vala compatibility - returns old format wide string
-// This function converts wstring_list back to the old "::" separated format (wide)
+// This function converts wfileent_list back to the old "::" separated format (wide)
 uint16_t* sfx_readDirW_legacy(const uint16_t* path, int *count, int *errorCode) {
-    wstring_list* list = sfx_readDirW(path, errorCode);
+    wfileent_list* list = sfx_readDirW(path, errorCode);
     if (!list) {
         if (count) *count = 0;
         return NULL;
@@ -630,13 +754,73 @@ uint16_t* sfx_readDirW_legacy(const uint16_t* path, int *count, int *errorCode) 
     
     if (count) *count = (int)list->count;
     
-    // Convert ITEM_SEPARATOR to wide string
+    // Convert separators to wide strings
+    uint16_t dir_prefix_w[20];
+    uint16_t file_prefix_w[20];
     uint16_t item_sep_w[20];
+    wstring_from_ascii(DIR_PREFIX, dir_prefix_w, sizeof(dir_prefix_w) / sizeof(uint16_t));
+    wstring_from_ascii(FILE_PREFIX, file_prefix_w, sizeof(file_prefix_w) / sizeof(uint16_t));
     wstring_from_ascii(ITEM_SEPARATOR, item_sep_w, sizeof(item_sep_w) / sizeof(uint16_t));
     
-    // Convert wstring_list to old format
-    uint16_t* result = wstring_list_join(list, item_sep_w);
-    wstring_list_free(list);
+    // Calculate total length needed
+    size_t total_len = 0;
+    for (size_t i = 0; i < list->count; i++) {
+        const wfileent* ent = wfileent_list_get(list, i);
+        if (ent && ent->name) {
+            size_t name_len = wstring_len(ent->name);
+            total_len += name_len;
+            total_len += ent->is_dir ? wstring_len(dir_prefix_w) : wstring_len(file_prefix_w);
+        }
+    }
+    total_len += wstring_len(item_sep_w) * (list->count > 0 ? list->count - 1 : 0);
+    total_len += 1;  // null terminator
+    
+    uint16_t* result = malloc(total_len * sizeof(uint16_t));
+    if (!result) {
+        wfileent_list_free(list);
+        return NULL;
+    }
+    
+    result[0] = 0;
+    for (size_t i = 0; i < list->count; i++) {
+        const wfileent* ent = wfileent_list_get(list, i);
+        if (ent && ent->name) {
+            if (i > 0) {
+                // Append separator
+                size_t sep_len = wstring_len(item_sep_w);
+                size_t current_len = wstring_len(result);
+                for (size_t j = 0; j < sep_len; j++) {
+                    result[current_len + j] = item_sep_w[j];
+                }
+                result[current_len + sep_len] = 0;
+            }
+            // Add prefix based on is_dir
+            size_t current_len = wstring_len(result);
+            if (ent->is_dir) {
+                size_t prefix_len = wstring_len(dir_prefix_w);
+                for (size_t j = 0; j < prefix_len; j++) {
+                    result[current_len + j] = dir_prefix_w[j];
+                }
+                result[current_len + prefix_len] = 0;
+                current_len += prefix_len;
+            } else {
+                size_t prefix_len = wstring_len(file_prefix_w);
+                for (size_t j = 0; j < prefix_len; j++) {
+                    result[current_len + j] = file_prefix_w[j];
+                }
+                result[current_len + prefix_len] = 0;
+                current_len += prefix_len;
+            }
+            // Append name
+            size_t name_len = wstring_len(ent->name);
+            for (size_t j = 0; j < name_len; j++) {
+                result[current_len + j] = ent->name[j];
+            }
+            result[current_len + name_len] = 0;
+        }
+    }
+    
+    wfileent_list_free(list);
     return result;
 }
 

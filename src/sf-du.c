@@ -105,12 +105,12 @@ static int64_t calculate_size_with_print(const char* path, int depth, int* error
     }
     
     // First, try to get directory listing to determine if it's a directory
-    string_list* list = sfx_readDir(path, &local_error);
+    fileent_list* list = sfx_readDir(path, &local_error);
     
     // Error code 600 means directory is empty, not an error
     if (local_error == 600) {
         // Empty directory - return 0 size
-        if (list) string_list_free(list);
+        if (list) fileent_list_free(list);
         return 0;
     }
     
@@ -122,23 +122,13 @@ static int64_t calculate_size_with_print(const char* path, int depth, int* error
         char sub_path[PATH_MAX];
         
         for (size_t i = 0; i < list->count; i++) {
-            const char* item = list->items[i];
-            if (!item) continue;
+            const fileent* ent = fileent_list_get(list, i);
+            if (!ent || !ent->name) continue;
             
-            const char* name_start = NULL;
-            int is_dir = 0;
+            const char* name_start = ent->name;
+            int is_dir = ent->is_dir ? 1 : 0;
             
-            // Parse the item
-            if (strncmp(item, DIR_PREFIX, DIR_PREFIX_LEN) == 0) {
-                name_start = item + DIR_PREFIX_LEN;
-                is_dir = 1;
-            } else if (strncmp(item, FILE_PREFIX, FILE_PREFIX_LEN) == 0) {
-                name_start = item + FILE_PREFIX_LEN;
-            } else {
-                continue;
-            }
-            
-            if (name_start) {
+            {
                 size_t name_len = strlen(name_start);
                 if (name_len >= sizeof(name)) {
                     name_len = sizeof(name) - 1;
@@ -178,7 +168,7 @@ static int64_t calculate_size_with_print(const char* path, int depth, int* error
             }
         }
         
-        string_list_free(list);
+        fileent_list_free(list);
     } else {
         // Not a directory, try as a file
         int64_t file_size = sfx_getSize(path);

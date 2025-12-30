@@ -19,6 +19,7 @@ static void print_usage(const char* program_name) {
     printf("  -d, --drive <drive>     Specify drive (default: first available)\n");
     printf("  -p, --partition <n>     Specify partition number (default: 0)\n");
     printf("  -P, --password <pwd>    Specify password\n");
+    printf("  -s, --size <size>       Specify buffer size (default: %d)\n", BUFFER_SIZE);
     printf("  -v, --verbose           Increase verbosity\n");
     printf("  -q, --quiet            Decrease verbosity\n");
     printf("  -h, --help             Show this help message\n");
@@ -26,7 +27,6 @@ static void print_usage(const char* program_name) {
 }
 
 static void dump_buffer_hex(const char* buffer, int size) {
-    printf("Buffer dump (%d bytes):\n", size);
     for (int i = 0; i < size; i += 16) {
         printf("%04x: ", i);
         // Print hex
@@ -43,23 +43,96 @@ static void dump_buffer_hex(const char* buffer, int size) {
     }
 }
 
+static void generate_random_printable_chars(char* buf, int size) {
+    for (int i = 0; i < size; i++) {
+        buf[i] = (char)(rand() % 94) + 32;
+    }
+    buf[size] = '\0';
+}
+
+int32_t SFGetFileList_checked(const char *path, char *buf, uint32_t buf_size) {
+    // First call: use small buffer to get required size
+    int buf_cap = buf_size + 1;
+    char buf_test[buf_cap];
+
+    generate_random_printable_chars(buf_test, buf_cap);
+    char buf_copy[buf_cap];
+    memcpy(buf_copy, buf_test, buf_cap);
+
+    logdebug_fmt("Calling SFGetFileList with buffer size %d", buf_size);
+    int32_t cc = SFGetFileList(path, buf_test, buf_size);
+    
+    if (cc <= 0) {
+        uint32_t error = SFGetLastError();
+        logerror_fmt("SFGetFileList failed: returned %d, error code: %d (%s)", 
+            cc, error, getErrorName(error));
+        return cc;
+    }
+    
+    logdebug_fmt("SFGetFileList returned: %d bytes", cc);
+    
+    // Null-terminate if buffer was large enough
+    if (cc < buf_size) {
+        if (buf[cc] != '\0') {
+            logerror_fmt("Buffer is not null-terminated at position %d", cc);
+            buf[cc] = '\0';
+        }
+        logdebug_fmt("Buffer fits in initial buffer (%d bytes)", buf_size);
+    } else {
+        printf("Buffer too large, need %d bytes (initial buffer: %d bytes)\n", 
+            cc, buf_size);
+    }
+    
+    if (memcmp(buf_test, buf_copy, buf_size) != 0) {
+        int eq_head = 0;
+        int eq_tail = 0;
+        for (int i = 0; i < buf_size; i++) {
+            if (buf_test[i] == buf_copy[i]) {
+                eq_head = i;
+                break;
+            }
+        }
+        for (int i = buf_size - 1; i >= 0; i--) {
+            if (buf_test[i] == buf_copy[i]) {
+                eq_tail = i;
+                break;
+            }
+        }
+        loginfo_fmt("Buffer was modified: %d bytes at head, %d bytes at tail", 
+            eq_head, 
+            eq_tail);
+    }
+
+    // Dump buffer in hex
+    printf("\n=== Raw Buffer Dump ===\n");
+    dump_buffer_hex(buf_test, cc < (int)buf_size ? cc : (int)buf_size);
+    
+    memcpy(buf, buf_test, cc);
+    if (cc < buf_size) {
+        buf[cc] = '\0';
+    }
+    return cc;
+}
+
 int main(int argc, char *argv[]) {
     char path[256] = "/";
     int opt;
     int option_index = 0;
+    uint32_t buffer_size = BUFFER_SIZE;
     
     // Command line options
     static struct option long_options[] = {
         {"drive", required_argument, 0, 'd'},
         {"partition", required_argument, 0, 'p'},
         {"password", required_argument, 0, 'P'},
+        {"size", required_argument, 0, 's'},
         {"verbose", no_argument, 0, 'v'},
         {"quiet", no_argument, 0, 'q'},
         {"help", no_argument, 0, 'h'},
         {0, 0, 0, 0}
     };
     
-    while ((opt = getopt_long(argc, argv, "d:p:P:vqh", long_options, &option_index)) != -1) {
+    while ((opt = getopt_long(argc, argv, "d:p:P:s:vqh", long_options, &option_index)) != -1) {
         switch (opt) {
             case 'd':
                 sfx_setDrive(optarg);
@@ -69,6 +142,13 @@ int main(int argc, char *argv[]) {
                 break;
             case 'P':
                 sfx_setPassword(optarg);
+                break;
+            case 's':
+                buffer_size = (uint32_t)atoi(optarg);
+                if (buffer_size <= 0) {
+                    logerror_fmt("Invalid buffer size: %s (must be > 0)", optarg);
+                    exit(EXIT_FAILURE);
+                }
                 break;
             case 'v':
                 log_more();
@@ -107,33 +187,10 @@ int main(int argc, char *argv[]) {
     char* full_path = toRealPath(path_buf, sizeof(path_buf), path);
     loginfo_fmt("Getting file list for: %s", full_path);
     
+    char buf[buffer_size];
+    int cc = SFGetFileList_checked(full_path, buf, buffer_size);
+
     // First call: use small buffer to get required size
-    char buf[BUFFER_SIZE];
-    int32_t cc = SFGetFileList(full_path, buf, sizeof(buf));
-    
-    if (cc <= 0) {
-        uint32_t error = SFGetLastError();
-        logerror_fmt("SFGetFileList failed: returned %d, error code: %d (%s)", 
-            cc, error, getErrorName(error));
-        sfx_stop();
-        exit(EXIT_FAILURE);
-    }
-    
-    printf("SFGetFileList returned: %d bytes\n", cc);
-    
-    // Null-terminate if buffer was large enough
-    if (cc < (int)sizeof(buf)) {
-        buf[cc] = '\0';
-        printf("Buffer fits in initial buffer (%d bytes)\n", (int)sizeof(buf));
-    } else {
-        printf("Buffer too large, need %d bytes (initial buffer: %d bytes)\n", 
-            cc, (int)sizeof(buf));
-    }
-    
-    // Dump buffer in hex
-    printf("\n=== Raw Buffer Dump ===\n");
-    dump_buffer_hex(buf, cc < (int)sizeof(buf) ? cc : (int)sizeof(buf));
-    
     // If buffer was too small, allocate larger buffer and call again
     char* file_list = NULL;
     if (cc >= (int)sizeof(buf)) {
@@ -145,7 +202,8 @@ int main(int argc, char *argv[]) {
             exit(EXIT_FAILURE);
         }
         
-        cc = SFGetFileList(full_path, file_list, cc);
+        
+        cc = SFGetFileList_checked(full_path, file_list, cc);
         if (cc <= 0) {
             uint32_t error = SFGetLastError();
             logerror_fmt("SFGetFileList failed on second call: returned %d, error code: %d (%s)", 
@@ -155,9 +213,6 @@ int main(int argc, char *argv[]) {
             exit(EXIT_FAILURE);
         }
         file_list[cc] = '\0';
-        
-        printf("\n=== Full Buffer Dump ===\n");
-        dump_buffer_hex(file_list, cc);
     } else {
         file_list = strdup(buf);
     }
@@ -193,6 +248,22 @@ int main(int argc, char *argv[]) {
         printf("\nTotal items: %d\n", item_count);
     }
     
+
+    // Test using sfx_readDir
+    loginfo_fmt("Testing sfx_readDir");
+    fileent_list *list = sfx_readDir(path, NULL);
+    if (list == NULL) {
+        logerror_fmt("sfx_readDir failed");
+        exit(EXIT_FAILURE);
+    }
+    for (size_t i = 0; i < list->count; i++) {
+        const fileent* ent = fileent_list_get(list, i);
+        if (ent) {
+            printf("[%s] %s\n", ent->is_dir ? "DIR" : "FILE", ent->name);
+        }
+    }
+    fileent_list_free(list);
+
     // Cleanup
     free(file_list);
     sfx_stop();

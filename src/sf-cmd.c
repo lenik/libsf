@@ -849,6 +849,18 @@ int main(int argc, char *argv[]) {
                 if (strlen(cmd_trim) == 0) {
                     continue;
                 }
+                
+                // Re-extract command name from expanded command immediately
+                cmd_start = cmd_trim;
+                while (*cmd_start == ' ') cmd_start++;
+                cmd_end = cmd_start;
+                while (*cmd_end && *cmd_end != ' ' && *cmd_end != '>' && *cmd_end != ':') cmd_end++;
+                cmd_name_len = cmd_end - cmd_start;
+                if (cmd_name_len >= sizeof(cmd_name)) {
+                    cmd_name_len = sizeof(cmd_name) - 1;
+                }
+                strncpy(cmd_name, cmd_start, cmd_name_len);
+                cmd_name[cmd_name_len] = '\0';
             }
             
             // Check for output redirection (after alias expansion)

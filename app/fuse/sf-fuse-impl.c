@@ -116,7 +116,7 @@ int sf_fuse_readdir(const char *path, void *buf, fuse_fill_dir_t filler, off_t o
     // Get the file list
     int error = 0;
     logmesg_fmt("Requesting file list for SF path: %s", path);
-    string_list* list = sfx_readDir(path, &error);
+    fileent_list* list = sfx_readDir(path, &error);
     
     if (list == NULL) {
         logmesg_fmt("Failed to get file list for path: %s (error code: %d, %s)",
@@ -130,19 +130,12 @@ int sf_fuse_readdir(const char *path, void *buf, fuse_fill_dir_t filler, off_t o
     
     // Process each item in the list
     for (size_t i = 0; i < list->count; i++) {
-        const char* item = list->items[i];
-        if (!item) continue;
+        const fileent* ent = fileent_list_get(list, i);
+        if (!ent || !ent->name) continue;
         
-        const char* name_start = NULL;
+        const char* name_start = ent->name;
         
-        // Parse the item
-        if (strncmp(item, DIR_PREFIX, DIR_PREFIX_LEN) == 0) {
-            // Directory
-            name_start = item + DIR_PREFIX_LEN;
-        } else if (strncmp(item, FILE_PREFIX, FILE_PREFIX_LEN) == 0) {
-            // File
-            name_start = item + FILE_PREFIX_LEN;
-        } else {
+        {
             continue;
         }
         
@@ -159,7 +152,7 @@ int sf_fuse_readdir(const char *path, void *buf, fuse_fill_dir_t filler, off_t o
         }
     }
     
-    string_list_free(list);
+    fileent_list_free(list);
     return 0;
 }
 

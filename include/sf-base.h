@@ -7,6 +7,8 @@
 #include "sf-api.h"
 #include "string_list.h"
 #include "wstring_list.h"
+#include "fileent_list.h"
+#include "wfileent_list.h"
 
 #ifdef __cplusplus
 extern "C"
@@ -71,8 +73,8 @@ extern "C"
     int sfx_getPartitionCount(const char* drive);
 
     // File operations with partition prefix
-    string_list *sfx_readDir(const char* path, int *errorCode);
-    wstring_list *sfx_readDirW(const uint16_t* path, int *errorCode);
+    fileent_list *sfx_readDir(const char* path, int *errorCode);
+    wfileent_list *sfx_readDirW(const uint16_t* path, int *errorCode);
     // Legacy wrapper for Vala compatibility (returns old "::" separated format)
     char* sfx_readDir_legacy(const char* path, int *count, int *errorCode);
     uint16_t* sfx_readDirW_legacy(const uint16_t* path, int *count, int *errorCode);

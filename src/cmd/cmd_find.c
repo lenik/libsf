@@ -30,7 +30,7 @@ static void find_recursive(const char* path, const find_options* opts, int curre
     
     // Get file list
     int error = 0;
-    string_list* list = sfx_readDir(path, &error);
+    fileent_list* list = sfx_readDir(path, &error);
     if (!list || error != 0) {
         return;
     }
@@ -38,26 +38,15 @@ static void find_recursive(const char* path, const find_options* opts, int curre
     // Process each entry
     for (size_t i = 0; i < list->count; i++) {
         if (check_sigint()) {
-            string_list_free(list);
+            fileent_list_free(list);
             return;
         }
         
-        const char* item = list->items[i];
-        if (!item) continue;
+        const fileent* ent = fileent_list_get(list, i);
+        if (!ent || !ent->name) continue;
         
-        int is_dir = 0;
-        const char* name_start = NULL;
-        
-        // Parse the item
-        if (strncmp(item, DIR_PREFIX, DIR_PREFIX_LEN) == 0) {
-            is_dir = 1;
-            name_start = item + DIR_PREFIX_LEN;
-        } else if (strncmp(item, FILE_PREFIX, FILE_PREFIX_LEN) == 0) {
-            is_dir = 0;
-            name_start = item + FILE_PREFIX_LEN;
-        } else {
-            continue;
-        }
+        int is_dir = ent->is_dir ? 1 : 0;
+        const char* name_start = ent->name;
         
         if (!name_start) continue;
         
@@ -102,7 +91,7 @@ static void find_recursive(const char* path, const find_options* opts, int curre
         }
     }
     
-    string_list_free(list);
+    fileent_list_free(list);
 }
 
 int cmd_find(int argc, char** argv) {

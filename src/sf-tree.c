@@ -114,7 +114,7 @@ static int tree_directory(const char* path, const char* prefix, int depth, int i
     }
     
     int error = 0;
-    string_list* list = sfx_readDir(path, &error);
+    fileent_list* list = sfx_readDir(path, &error);
     
     if (list == NULL) {
         fprintf(stderr, "Failed to get file list for %s (error code: %d, %s)\n", 
@@ -131,42 +131,28 @@ static int tree_directory(const char* path, const char* prefix, int depth, int i
         fprintf(stderr, "Memory allocation failed\n");
         if (entries) free(entries);
         if (is_dir) free(is_dir);
-        string_list_free(list);
+        fileent_list_free(list);
         return -1;
     }
     
     // Process each item in the list
     for (size_t i = 0; i < list->count && entry_count < 1000; i++) {
-        const char* item = list->items[i];
-        if (!item) continue;
+        const fileent* ent = fileent_list_get(list, i);
+        if (!ent || !ent->name) continue;
         
-        const char* name_start = NULL;
-        int dir_flag = 0;
+        const char* name_start = ent->name;
+        int dir_flag = ent->is_dir ? 1 : 0;
         
-        // Parse the item
-        if (strncmp(item, DIR_PREFIX, DIR_PREFIX_LEN) == 0) {
-            // Directory - skip the header and the separator
-            name_start = item + DIR_PREFIX_LEN;
-            dir_flag = 1;
-        } else if (strncmp(item, FILE_PREFIX, FILE_PREFIX_LEN) == 0) {
-            // File - skip the header and the separator
-            name_start = item + FILE_PREFIX_LEN;
-        } else {
-            continue;
-        }
+        size_t name_len = strlen(name_start);
         
-        if (name_start) {
-            size_t name_len = strlen(name_start);
-            
-            // Check for hidden files if not showing all
-            if (show_hidden || (name_len > 0 && name_start[0] != '.')) {
-                entries[entry_count] = malloc(name_len + 1);
-                if (entries[entry_count]) {
-                    strncpy(entries[entry_count], name_start, name_len);
-                    entries[entry_count][name_len] = '\0';
-                    is_dir[entry_count] = dir_flag;
-                    entry_count++;
-                }
+        // Check for hidden files if not showing all
+        if (show_hidden || (name_len > 0 && name_start[0] != '.')) {
+            entries[entry_count] = malloc(name_len + 1);
+            if (entries[entry_count]) {
+                strncpy(entries[entry_count], name_start, name_len);
+                entries[entry_count][name_len] = '\0';
+                is_dir[entry_count] = dir_flag;
+                entry_count++;
             }
         }
     }
@@ -208,7 +194,7 @@ static int tree_directory(const char* path, const char* prefix, int depth, int i
     
     free(entries);
     free(is_dir);
-    string_list_free(list);
+    fileent_list_free(list);
     
     return 0;
 }

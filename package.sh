@@ -165,9 +165,13 @@ else
     echo "Warning: No .1 man pages found in src/cmd/, skipping cmd man pages"
 fi
 
-# Compress man pages
-gzip -9 ${PACKAGE_DIR}/usr/share/man/man1/*.1
-gzip -9 ${PACKAGE_DIR}/usr/share/man/sf-cmd/*.1
+# Compress man pages (if they exist)
+if [ -n "$(ls -A ${PACKAGE_DIR}/usr/share/man/man1/*.1 2>/dev/null)" ]; then
+    gzip -9 ${PACKAGE_DIR}/usr/share/man/man1/*.1
+fi
+if [ -n "$(ls -A ${PACKAGE_DIR}/usr/share/man/sf-cmd/*.1 2>/dev/null)" ]; then
+    gzip -9 ${PACKAGE_DIR}/usr/share/man/sf-cmd/*.1
+fi
 
 # Calculate installed size
 INSTALLED_SIZE=$(du -sk ${PACKAGE_DIR} | cut -f1)

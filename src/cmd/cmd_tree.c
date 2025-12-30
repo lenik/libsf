@@ -1,5 +1,4 @@
 #include "sf-cmd.h"
-#include "string_list.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -11,7 +10,7 @@ static void print_tree_recursive(const char* path, const char* prefix, int is_la
     }
     // Get file list
     int error = 0;
-    string_list* list = sfx_readDir(path, &error);
+    fileent_list* list = sfx_readDir(path, &error);
     if (!list || error != 0) {
         return;
     }
@@ -26,25 +25,15 @@ static void print_tree_recursive(const char* path, const char* prefix, int is_la
             for (int j = 0; j < entry_count; j++) {
                 free(entries[j]);
             }
-            string_list_free(list);
+            fileent_list_free(list);
             return;
         }
         
-        const char* item = list->items[i];
-        if (!item) continue;
+        const fileent* ent = fileent_list_get(list, i);
+        if (!ent || !ent->name) continue;
         
-        int is_dir = 0;
-        const char* name_start = NULL;
-        
-        if (strncmp(item, DIR_PREFIX, DIR_PREFIX_LEN) == 0) {
-            is_dir = 1;
-            name_start = item + DIR_PREFIX_LEN;
-        } else if (strncmp(item, FILE_PREFIX, FILE_PREFIX_LEN) == 0) {
-            is_dir = 0;
-            name_start = item + FILE_PREFIX_LEN;
-        } else {
-            continue;
-        }
+        int is_dir = ent->is_dir;
+        const char* name_start = ent->name;
         
         // Skip hidden files if show_all is not set
         if (!show_all && name_start[0] == '.') {
@@ -107,7 +96,7 @@ static void print_tree_recursive(const char* path, const char* prefix, int is_la
                 for (int j = i; j < entry_count; j++) {
                     free(entries[j]);
                 }
-                string_list_free(list);
+                fileent_list_free(list);
                 return;
             }
             
@@ -128,7 +117,7 @@ static void print_tree_recursive(const char* path, const char* prefix, int is_la
         free(entries[i]);
     }
     
-    string_list_free(list);
+    fileent_list_free(list);
 }
 
 int cmd_tree(int argc, char** argv) {

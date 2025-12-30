@@ -155,12 +155,12 @@ static void test_file_operations(void) {
     
     // Test getFileList
     int error_code = 0;
-    string_list* list = sfx_readDir("/", &error_code);
+    fileent_list* list = sfx_readDir("/", &error_code);
     
     if (list) {
         printf("   getFileList('/'): %zu files\n", list->count);
         TEST_ASSERT(list->count >= 0, "getFileList returns valid count");
-        string_list_free(list);
+        fileent_list_free(list);
     } else {
         printf("   getFileList('/'): NULL (error: %d)\n", error_code);
         // This is expected if no device is connected

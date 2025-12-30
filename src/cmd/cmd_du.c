@@ -31,32 +31,21 @@ static int64_t calculate_size(const char* path, int depth, int* error, int print
     if (is_dir) {
         // For directories, recursively calculate size
         int dir_error = 0;
-        string_list* list = sfx_readDir(path, &dir_error);
+        fileent_list* list = sfx_readDir(path, &dir_error);
         
         if (list && dir_error == 0) {
             for (size_t i = 0; i < list->count; i++) {
                 if (check_sigint()) {
-                    string_list_free(list);
+                    fileent_list_free(list);
                     if (error) *error = -1;
                     return total_size;
                 }
                 
-                const char* item = list->items[i];
-                if (!item) continue;
+                const fileent* ent = fileent_list_get(list, i);
+                if (!ent || !ent->name) continue;
                 
-                int item_is_dir = 0;
-                const char* name_start = NULL;
-                
-                // Parse the item
-                if (strncmp(item, DIR_PREFIX, DIR_PREFIX_LEN) == 0) {
-                    item_is_dir = 1;
-                    name_start = item + DIR_PREFIX_LEN;
-                } else if (strncmp(item, FILE_PREFIX, FILE_PREFIX_LEN) == 0) {
-                    item_is_dir = 0;
-                    name_start = item + FILE_PREFIX_LEN;
-                } else {
-                    continue;
-                }
+                int item_is_dir = ent->is_dir ? 1 : 0;
+                const char* name_start = ent->name;
                 
                 if (!name_start) continue;
                 
@@ -80,7 +69,7 @@ static int64_t calculate_size(const char* path, int depth, int* error, int print
                     total_size += sub_size;
                 }
             }
-            string_list_free(list);
+            fileent_list_free(list);
         }
         
         // Directory itself takes some space (typically 4096 bytes)

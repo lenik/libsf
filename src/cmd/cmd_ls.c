@@ -122,12 +122,12 @@ static void list_directory(const char* path, const list_options* opts, int depth
     
     // Get the file list
     int error = 0;
-    string_list *list = sfx_readDir(path, &error);
+    fileent_list *list = sfx_readDir(path, &error);
     
     // Error code 600 means directory is empty, not an error
     if (error == 600) {
         // Empty directory, just return
-        if (list) string_list_free(list);
+        if (list) fileent_list_free(list);
         return;
     }
     
@@ -140,29 +140,15 @@ static void list_directory(const char* path, const list_options* opts, int depth
     // Process each item in the list
     for (size_t i = 0; i < list->count; i++) {
         if (check_sigint()) {
-            string_list_free(list);
+            fileent_list_free(list);
             return;
         }
         
-        const char* item = list->items[i];
-        if (!item) continue;
+        const fileent* ent = fileent_list_get(list, i);
+        if (!ent || !ent->name) continue;
         
-        int item_is_dir = 0;
-        const char* name = NULL;
-        
-        // Parse the item
-        if (strncmp(item, DIR_PREFIX, DIR_PREFIX_LEN) == 0) {
-            // Directory
-            item_is_dir = 1;
-            name = item + DIR_PREFIX_LEN;
-        } else if (strncmp(item, FILE_PREFIX, FILE_PREFIX_LEN) == 0) {
-            // File
-            item_is_dir = 0;
-            name = item + FILE_PREFIX_LEN;
-        } else {
-            // Skip unknown format
-            continue;
-        }
+        int item_is_dir = ent->is_dir;
+        const char* name = ent->name;
         
         // Print indentation for recursive listing
         if (opts->recursive && depth > 0) {
@@ -196,7 +182,7 @@ static void list_directory(const char* path, const list_options* opts, int depth
         }
     }
     
-    string_list_free(list);
+    fileent_list_free(list);
 }
 
 // Function to list a single file
