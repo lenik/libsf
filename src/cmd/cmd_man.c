@@ -235,10 +235,6 @@ int cmd_man(int argc, char** argv) {
     int show_help = 0;
     int list_pages = 0;
     
-    // Reset getopt
-    optind = 1;
-    opterr = 0;
-    
     static struct option long_options[] = {
         {"list", no_argument, 0, 'l'},
         {"help", no_argument, 0, 'h'},

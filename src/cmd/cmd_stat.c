@@ -117,10 +117,6 @@ int cmd_stat(int argc, char** argv) {
     int show_terse = 0;
     int show_help = 0;
     
-    // Reset getopt
-    optind = 1;
-    opterr = 0;
-    
     static struct option long_options[] = {
         {"terse", no_argument, 0, 't'},
         {"help", no_argument, 0, 'h'},

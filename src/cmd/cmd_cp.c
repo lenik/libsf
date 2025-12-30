@@ -85,17 +85,6 @@ int cmd_cp(int argc, char** argv) {
     int interactive = 0; // -i flag
     int verbose_count = 0;  // -v flag count
     
-    // Reset getopt - must reset before each use to avoid interference from previous commands
-    // CRITICAL: optind must be reset to 1 (not 0) because argv[0] is the command name
-    // and we want to start parsing from argv[1]
-    optind = 1;
-    opterr = 0;
-    optopt = 0;
-#ifdef __GLIBC__
-    // On glibc systems, we might need to reset optreset if available
-    // But optreset is not standard, so we just ensure optind is correct
-#endif
-    
     static struct option long_options[] = {
         {"recursive", no_argument, 0, 'r'},
         {"force", no_argument, 0, 'f'},
@@ -108,7 +97,6 @@ int cmd_cp(int argc, char** argv) {
     int opt;
     // Only parse options if there are arguments (argc > 1, since argv[0] is command name)
     // Note: getopt_long expects argv[0] to be program name, but we pass command name.
-    // We set optind=1 to start parsing from argv[1] (first option/argument).
     while (argc > 1 && (opt = getopt_long(argc, argv, "rfivh", long_options, NULL)) != -1) {
         switch (opt) {
             case 'r':

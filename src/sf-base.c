@@ -109,23 +109,23 @@ bool sfx_loadDefaultDrive() {
     
     // Get drive list
     char drives[256]; // Increased buffer size
-    int result = SFDiskGetDrives(drives, sizeof(drives));
+    int num_drive = SFDiskGetDrives(drives, sizeof(drives));
     
     // Check if drive list is empty
-    if (result <= 0) {
+    if (num_drive <= 0) {
         fprintf(stderr, "Empty drive list\n");
         return false;
     }
     
     // Ensure null termination within bounds
-    if (result >= (int)sizeof(drives)) {
-        result = (int)sizeof(drives) - 1;
+    if (num_drive >= (int)sizeof(drives)) {
+        num_drive = (int)sizeof(drives) - 1;
     }
-    drives[result] = '\0';
+    drives[num_drive] = '\0';
     
     // Copy the first drive
-    strncpy(drive_name, drives, sizeof(drive_name) - 1);
-    drive_name[sizeof(drive_name) - 1] = '\0';
+    drive_name[0] = drives[0];
+    drive_name[1] = '\0';
     
     return true;
 }

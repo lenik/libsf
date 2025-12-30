@@ -127,7 +127,11 @@ int sf_diskSetUSBTransHelper(size_t helper_control_transfer, size_t helper_bulk_
 int sf_diskGetDrives(char *szDrives, int nBufferLength) {
     LOG_BEGIN("%p, %d", szDrives, nBufferLength);
     int ret = SFDiskGetDrives(szDrives, nBufferLength);
-    if (ret <= 0) LOG_ERROR(ret, "%p, %d", szDrives, nBufferLength); else LOG_RET(ret);
+    if (ret <= 0) {
+        LOG_ERROR(ret, "%p, %d", szDrives, nBufferLength);
+    } else {
+        LOG_OK(ret, "%s", szDrives);
+    }
     return ret;
 }
 

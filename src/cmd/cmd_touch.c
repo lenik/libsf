@@ -12,12 +12,6 @@ static time_t touch_time = 0;     // -t, --time
 static int touch_reference = 0;   // -r, --reference
 
 int cmd_touch(int argc, char** argv) {
-    // argv[0] is already the command name, so we can use it directly
-    // Reset getopt (must be set before first call)
-    // optind = 1 means start parsing from argv[1] (skip program name)
-    optind = 1;
-    opterr = 0;
-    
     // Parse options
     int opt;
     touch_verbose = 0;

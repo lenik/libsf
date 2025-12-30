@@ -224,10 +224,6 @@ int cmd_ls(int argc, char** argv) {
     char paths[16][MAX_PATH];
     int path_count = 0;
     
-    // Reset getopt
-    optind = 1;
-    opterr = 0;
-    
     static struct option long_options[] = {
         {"all", no_argument, 0, 'a'},
         {"long", no_argument, 0, 'l'},

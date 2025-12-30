@@ -11,10 +11,6 @@ int cmd_wc(int argc, char** argv) {
     int count_bytes = 0;  // -c flag
     int count_chars = 0;  // -m flag
     
-    // Reset getopt
-    optind = 1;
-    opterr = 0;
-    
     static struct option long_options[] = {
         {"lines", no_argument, 0, 'l'},
         {"words", no_argument, 0, 'w'},

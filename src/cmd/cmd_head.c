@@ -11,11 +11,6 @@ static int head_quiet = 0;       // -q, --quiet: don't print headers
 static int head_verbose = 0;     // -v, --verbose: always print headers
 
 int cmd_head(int argc, char** argv) {
-    // argv[0] is already the command name, so we can use it directly
-    // Reset getopt
-    optind = 1;
-    opterr = 0;
-    
     // Reset options
     head_lines = 10;
     head_bytes = -1;

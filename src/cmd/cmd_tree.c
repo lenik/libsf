@@ -125,10 +125,6 @@ int cmd_tree(int argc, char** argv) {
     int dirs_only = 0; // -d flag
     int max_depth = -1; // -L flag
     
-    // Reset getopt
-    optind = 1;
-    opterr = 0;
-    
     static struct option long_options[] = {
         {"all", no_argument, 0, 'a'},
         {"dirsfirst", no_argument, 0, 'd'},

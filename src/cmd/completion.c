@@ -899,7 +899,9 @@ int read_line_with_completion(char* line, size_t size) {
         int c = getchar();
         
         if (c == '\n' || c == '\r') {
-            current_line[cursor_pos] = '\0';
+            // Return the full line, not truncated at cursor position
+            // Ensure the line is null-terminated at pos (actual end of line)
+            current_line[pos] = '\0';
             strncpy(line, current_line, size - 1);
             line[size - 1] = '\0';
             printf("\n");

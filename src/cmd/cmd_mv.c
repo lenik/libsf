@@ -8,10 +8,6 @@ int cmd_mv(int argc, char** argv) {
     int interactive = 0; // -i flag
     int verbose_count = 0;  // -v flag count
     
-    // Reset getopt
-    optind = 1;
-    opterr = 0;
-    
     static struct option long_options[] = {
         {"force", no_argument, 0, 'f'},
         {"interactive", no_argument, 0, 'i'},

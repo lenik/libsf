@@ -116,13 +116,92 @@ void save_current_path_to_drive(void) {
 
 // Function to write output to file (for redirection)
 // Parse command arguments using args module
+
+// Enumeration function for wildcard expansion using sfx_readDir
+// enum_context: directory path (const char*) - passed from args_parse, not modified
+// prefix: filename prefix to match (NULL matches all) - must be matched
+// pattern: optimization hint (not required to match)
+// item_cb: callback function for each matching item
+// item_context: context passed to callback
+static int enum_dir_items(void *enum_context, const char *prefix, const char *pattern, enum_callback item_cb, void *item_context) {
+    if (!item_cb) {
+        return -1;
+    }
+    
+    // Use enum_context if provided (directory path from pattern), otherwise use current_path
+    const char* dir_path = NULL;
+    if (enum_context) {
+        dir_path = (const char*)enum_context;
+    } else {
+        dir_path = current_path;
+    }
+    
+    if (!dir_path || strlen(dir_path) == 0) {
+        dir_path = "/";
+    }
+    
+    // Read directory contents
+    int error = 0;
+    fileent_list* list = sfx_readDir(dir_path, &error);
+    if (!list) {
+        // Directory read failed, return error
+        return -1;
+    }
+    
+    // Enumerate items, filtering by filename prefix
+    for (size_t i = 0; i < list->count; i++) {
+        const fileent* ent = fileent_list_get(list, i);
+        if (!ent || !ent->name) continue;
+        
+        // Filter by filename prefix (if prefix is provided) - prefix must be matched
+        if (prefix && strlen(prefix) > 0) {
+            // Check if filename starts with prefix
+            if (strncmp(ent->name, prefix, strlen(prefix)) != 0) {
+                continue;  // Skip items that don't match prefix
+            }
+        }
+        
+        // Build full path
+        char full_path[MAX_PATH];
+        if (strcmp(dir_path, "/") == 0) {
+            // At root, check if name already starts with /
+            if (ent->name[0] == '/') {
+                // Name already has leading slash, use as-is
+                snprintf(full_path, sizeof(full_path), "%s", ent->name);
+            } else {
+                // At root, use /filename
+                snprintf(full_path, sizeof(full_path), "/%s", ent->name);
+            }
+        } else {
+            // Not at root, check if name already starts with /
+            if (ent->name[0] == '/') {
+                // Name already has leading slash, use as-is (absolute path)
+                snprintf(full_path, sizeof(full_path), "%s", ent->name);
+            } else {
+                // Not at root, use dir/filename
+                snprintf(full_path, sizeof(full_path), "%s/%s", dir_path, ent->name);
+            }
+        }
+        
+        // Call callback - if it returns false, cancel enumeration
+        if (!item_cb(full_path, item_context)) {
+            fileent_list_free(list);
+            return 0;  // Cancelled by callback, but not an error
+        }
+    }
+    
+    fileent_list_free(list);
+    return 0;
+}
+
 int parse_cmd_args(const char* args, int* argc, char*** argv) {
     if (!args || strlen(args) == 0) {
         *argc = 0;
         *argv = NULL;
         return 0;
     }
-    return args_parse(args, argc, argv);
+    // Pass current_path as enum_context (default directory)
+    return args_parse(enum_dir_items, (void*)current_path, NULL, args, argc, argv);
 }
 
 // Free parsed command arguments
@@ -678,6 +757,12 @@ int main(int argc, char *argv[]) {
             }
             cmd_argv[cmd_argc] = NULL;
             
+            // Reset getopt state before executing command
+            // This ensures each command starts with clean getopt state
+            optind = 1;
+            opterr = 0;
+            optopt = 0;
+            
             // Find and execute command
             const CommandDescriptor* cmd_desc = find_command(cmd_name);
             if (cmd_desc) {
@@ -786,6 +871,20 @@ int main(int argc, char *argv[]) {
                     
                     // Try to switch drive (don't change if invalid)
                     const char* old_drive = sfx_getCurrentDrive();
+                    
+                    // Close current drive before opening new one
+                    if (old_drive && strlen(old_drive) > 0) {
+                        // Check if we're switching to a different drive
+                        if (strcmp(old_drive, drive_switch) != 0) {
+                            logmesg_fmt("Closing current drive: %s", old_drive);
+                            sfx_stop();  // Close current drive connection
+                        } else {
+                            // Same drive, no need to switch
+                            continue;
+                        }
+                    }
+                    
+                    // Set new drive and open it
                     sfx_setDrive(drive_switch);
                     if (open_drive(drive_switch) == 0) {
                         strncpy(current_drive, drive_switch, sizeof(current_drive) - 1);
@@ -794,8 +893,12 @@ int main(int argc, char *argv[]) {
                         printf("Switched to drive: %s\n", drive_switch);
                     } else {
                         // Restore old drive if switch failed
-                        if (old_drive) {
+                        if (old_drive && strlen(old_drive) > 0) {
                             sfx_setDrive(old_drive);
+                            // Try to reopen old drive
+                            if (open_drive(old_drive) != 0) {
+                                logerror_fmt("Failed to reopen old drive: %s", old_drive);
+                            }
                         }
                         fprintf(stderr, "Failed to open drive: %s\n", drive_switch);
                     }
@@ -1063,6 +1166,11 @@ int main(int argc, char *argv[]) {
                     snprintf(set_cmd, strlen(cmd_name) + 5, "set %s", cmd_name);
                     const CommandDescriptor* set_desc = find_command("set");
                     if (set_desc) {
+                        // Reset getopt state before executing command
+                        optind = 1;
+                        opterr = 0;
+                        optopt = 0;
+                        
                         // Parse the "set variable=value" string
                         int set_argc = 0;
                         char** set_argv = NULL;
@@ -1085,6 +1193,17 @@ int main(int argc, char *argv[]) {
             }
             // Find command in registry
             else {
+                // Reset getopt state before executing command
+                // This ensures each command starts with clean getopt state
+                optind = 1;
+                opterr = 0;
+                optopt = 0;
+                
+#ifdef __GLIBC__
+// On glibc systems, we might need to reset optreset if available
+// But optreset is not standard, so we just ensure optind is correct
+#endif
+
                 const CommandDescriptor* cmd_desc = find_command(cmd_name);
                 if (cmd_desc) {
                     // Special handling for partition command (needs to save/restore CWD)

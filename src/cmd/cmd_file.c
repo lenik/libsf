@@ -92,10 +92,6 @@ static const char* get_file_type(const char* path, int mime_type) {
 int cmd_file(int argc, char** argv) {
     int mime_type = 0;  // -i flag
     
-    // Reset getopt (skip argv[0] which is the command name)
-    optind = 1;
-    opterr = 0;
-    
     static struct option long_options[] = {
         {"mime-type", no_argument, 0, 'i'},
         {"help", no_argument, 0, 'h'},
@@ -103,6 +99,8 @@ int cmd_file(int argc, char** argv) {
     };
     
     int opt;
+    // Parse options - getopt_long stops at first non-option argument
+    // This means all file arguments must come after any options
     while ((opt = getopt_long(argc, argv, "ih", long_options, NULL)) != -1) {
         switch (opt) {
             case 'i':
@@ -132,12 +130,18 @@ int cmd_file(int argc, char** argv) {
     }
     
     int error_count = 0;
+    // Process all remaining arguments as files
+    // Start from optind (first non-option argument) to argc (end of arguments)
     for (int i = optind; i < argc; i++) {
-        char full_path[MAX_PATH];
-        build_full_path(full_path, sizeof(full_path), argv[i]);
-        
-        const char* file_type = get_file_type(full_path, mime_type);
-        printf("%s: %s\n", argv[i], file_type);
+        // Skip arguments that look like options (start with '-') unless they're actually files
+        // But in practice, file paths shouldn't start with '-', so we process all
+        if (argv[i] && strlen(argv[i]) > 0) {
+            char full_path[MAX_PATH];
+            build_full_path(full_path, sizeof(full_path), argv[i]);
+            
+            const char* file_type = get_file_type(full_path, mime_type);
+            printf("%s: %s\n", argv[i], file_type);
+        }
     }
     
     // Cleanup libmagic

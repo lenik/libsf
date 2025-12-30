@@ -13,11 +13,6 @@ static int hd_plain = 0;          // -p, --plain: plain hex dump
 static int hd_columns = 16;       // -c, --columns: bytes per line (default 16)
 
 int cmd_hd(int argc, char** argv) {
-    // argv[0] is already the command name, so we can use it directly
-    // Reset getopt
-    optind = 1;
-    opterr = 0;
-    
     // Reset options
     hd_offset = 0;
     hd_length = -1;

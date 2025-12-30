@@ -692,10 +692,6 @@ int cmd_perf(int argc, char** argv) {
     config.block_sizes[4] = 16384;
     config.num_block_sizes = 5;
     
-    // Reset getopt
-    optind = 1;
-    opterr = 0;
-    
     static struct option long_options[] = {
         {"size", required_argument, 0, 's'},
         {"iterations", required_argument, 0, 'i'},

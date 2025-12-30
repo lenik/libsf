@@ -11,11 +11,6 @@ static int tail_quiet = 0;       // -q, --quiet: don't print headers
 static int tail_verbose = 0;     // -v, --verbose: always print headers
 
 int cmd_tail(int argc, char** argv) {
-    // argv[0] is already the command name, so we can use it directly
-    // Reset getopt
-    optind = 1;
-    opterr = 0;
-    
     // Reset options
     tail_lines = 10;
     tail_bytes = -1;

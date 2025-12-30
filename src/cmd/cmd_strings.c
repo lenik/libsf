@@ -12,11 +12,6 @@ static int strings_print_offset = 0; // -t, --radix: print offset
 static int strings_radix = 0;     // radix format: 0=octal, 1=hex, 2=decimal
 
 int cmd_strings(int argc, char** argv) {
-    // argv[0] is already the command name, so we can use it directly
-    // Reset getopt
-    optind = 1;
-    opterr = 0;
-    
     // Reset options
     strings_min_len = 4;
     strings_all = 0;
