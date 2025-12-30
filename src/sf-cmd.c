@@ -24,6 +24,18 @@ char current_drive[256] = "";
 char current_path[MAX_PATH] = "/";
 
 
+// Helper function to normalize path (remove trailing slash except for root)
+static void normalize_path(char* path, size_t size) {
+    if (!path || size == 0) return;
+    
+    size_t len = strlen(path);
+    // Remove trailing slashes, but keep "/" as is
+    while (len > 1 && path[len - 1] == '/') {
+        path[len - 1] = '\0';
+        len--;
+    }
+}
+
 // Helper function to build full path (without partition prefix - sfx_ functions will add it)
 void build_full_path(char* full_path, size_t size, const char* path) {
     if (path[0] == '/') {
@@ -33,7 +45,12 @@ void build_full_path(char* full_path, size_t size, const char* path) {
     } else {
         // Relative path - combine with current_path
         if (strcmp(current_path, "/") != 0) {
-            snprintf(full_path, size, "%s/%s", current_path, path);
+            // Normalize current_path to remove trailing slash
+            char normalized_current[MAX_PATH];
+            strncpy(normalized_current, current_path, sizeof(normalized_current) - 1);
+            normalized_current[sizeof(normalized_current) - 1] = '\0';
+            normalize_path(normalized_current, sizeof(normalized_current));
+            snprintf(full_path, size, "%s/%s", normalized_current, path);
         } else {
             snprintf(full_path, size, "/%s", path);
         }
@@ -77,6 +94,8 @@ void update_current_path_from_drive(void) {
     if (cwd) {
         strncpy(current_path, cwd->cwd, sizeof(current_path) - 1);
         current_path[sizeof(current_path) - 1] = '\0';
+        // Normalize path (remove trailing slash except for root)
+        normalize_path(current_path, sizeof(current_path));
         partition_number = cwd->partition;
         sfx_setPartition(cwd->partition);
     } else {
@@ -280,6 +299,10 @@ extern const CommandDescriptor cmd_rmdir_desc;
 extern const CommandDescriptor cmd_mv_desc;
 extern const CommandDescriptor cmd_cat_desc;
 extern const CommandDescriptor cmd_echo_desc;
+extern const CommandDescriptor cmd_printf_desc;
+extern const CommandDescriptor cmd_println_desc;
+extern const CommandDescriptor cmd_echoli_desc;
+extern const CommandDescriptor cmd_echoln_desc;
 extern const CommandDescriptor cmd_sort_desc;
 extern const CommandDescriptor cmd_mktemp_desc;
 extern const CommandDescriptor cmd_pwd_desc;
@@ -291,6 +314,8 @@ extern const CommandDescriptor cmd_quit_desc;
 extern const CommandDescriptor cmd_status_desc;
 extern const CommandDescriptor cmd_df_desc;
 extern const CommandDescriptor cmd_tree_desc;
+extern const CommandDescriptor cmd_du_desc;
+extern const CommandDescriptor cmd_find_desc;
 extern const CommandDescriptor cmd_alias_desc;
 extern const CommandDescriptor cmd_unalias_desc;
 extern const CommandDescriptor cmd_touch_desc;
@@ -304,6 +329,8 @@ extern const CommandDescriptor cmd_wc_desc;
 extern const CommandDescriptor cmd_perf_desc;
 extern const CommandDescriptor cmd_stat_desc;
 extern const CommandDescriptor cmd_man_desc;
+extern const CommandDescriptor cmd_sn_desc;
+extern const CommandDescriptor cmd_cdinfo_desc;
 
 // Alias functions (from cmd_alias.c)
 extern const char* alias_get(const char* name);
@@ -318,6 +345,10 @@ void install_all_commands(void) {
     register_command(&cmd_mv_desc);
     register_command(&cmd_cat_desc);
     register_command(&cmd_echo_desc);
+    register_command(&cmd_printf_desc);
+    register_command(&cmd_println_desc);
+    register_command(&cmd_echoli_desc);
+    register_command(&cmd_echoln_desc);
     register_command(&cmd_sort_desc);
     register_command(&cmd_mktemp_desc);
     register_command(&cmd_pwd_desc);
@@ -329,6 +360,8 @@ void install_all_commands(void) {
     register_command(&cmd_status_desc);
     register_command(&cmd_df_desc);
     register_command(&cmd_tree_desc);
+    register_command(&cmd_du_desc);
+    register_command(&cmd_find_desc);
     register_command(&cmd_alias_desc);
     register_command(&cmd_unalias_desc);
     register_command(&cmd_touch_desc);
@@ -342,6 +375,8 @@ void install_all_commands(void) {
     register_command(&cmd_perf_desc);
     register_command(&cmd_stat_desc);
     register_command(&cmd_man_desc);
+    register_command(&cmd_sn_desc);
+    register_command(&cmd_cdinfo_desc);
 }
 
 // ============================================================================
@@ -511,7 +546,7 @@ int main(int argc, char *argv[]) {
         strncpy(current_path, "/", sizeof(current_path) - 1);
         current_path[sizeof(current_path) - 1] = '\0';
     }
-    logmesg_fmt("Current path set to: %s\n", current_path);
+    logmesg_fmt("Current path set to: %s", current_path);
     
     // If command arguments provided, execute and exit
     if (cmd_arg_start >= 0) {
@@ -1111,6 +1146,10 @@ int main(int argc, char *argv[]) {
             break;  // Exit main loop
         }
     }
+    
+    // Clean up temporary files before closing the drive
+    // (atexit handler will also try to clean up, but drive will be closed by then)
+    sfx_cleanupTempFiles();
     
     // Close the drive
     SFDiskClose();

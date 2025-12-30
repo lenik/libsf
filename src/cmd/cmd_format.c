@@ -18,12 +18,12 @@ int cmd_format(int argc, char** argv) {
     return 0;
 }
 
-static const char* format_aliases[] = { "f", NULL };
+static const char* format_aliases[] = { NULL };
 
 const CommandDescriptor cmd_format_desc = {
     .name = "format",
     .aliases = format_aliases,
-    .min_prefix_len = 2,
+    .min_prefix_len = 6,
     .description = "Format the drive",
     .usage = "format",
     .help_text = "Formats the current drive partition.\n  WARNING: This will erase all data on the partition!",

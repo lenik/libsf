@@ -102,6 +102,10 @@ cmd_sources = files(
   'src/cmd/cmd_cp.c',
   'src/cmd/cmd_cat.c',
   'src/cmd/cmd_echo.c',
+  'src/cmd/cmd_printf.c',
+  'src/cmd/cmd_println.c',
+  'src/cmd/cmd_echoli.c',
+  'src/cmd/cmd_echoln.c',
   'src/cmd/cmd_sort.c',
   'src/cmd/cmd_mktemp.c',
   'src/cmd/cmd_pwd.c',
@@ -109,6 +113,8 @@ cmd_sources = files(
   'src/cmd/cmd_help.c',
   'src/cmd/cmd_df.c',
   'src/cmd/cmd_tree.c',
+  'src/cmd/cmd_du.c',
+  'src/cmd/cmd_find.c',
   'src/cmd/cmd_alias.c',
   'src/cmd/cmd_touch.c',
   'src/cmd/cmd_status.c',
@@ -122,7 +128,10 @@ cmd_sources = files(
   'src/cmd/cmd_wc.c',
   'src/cmd/cmd_perf.c',
   'src/cmd/cmd_stat.c',
-  'src/cmd/cmd_man.c'
+  'src/cmd/cmd_man.c',
+  'src/cmd/cmd_sn.c',
+  'src/cmd/cmd_cdinfo.c',
+  'src/cdrom.c'
 )
 
 # Build sf-cmd (main interactive command)

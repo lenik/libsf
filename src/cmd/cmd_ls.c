@@ -181,13 +181,12 @@ static void list_directory(const char* path, const list_options* opts, int depth
             if (strcmp(path, "/") == 0) {
                 snprintf(subpath, sizeof(subpath), "/%s", name);
             } else {
-                // Remove trailing / from path if present
+                // Normalize path - remove trailing / if present, then add /name
                 size_t path_len = strlen(path);
-                if (path[path_len - 1] == '/') {
-                    snprintf(subpath, sizeof(subpath), "%.*s%s", (int)(path_len - 1), path, name);
-                } else {
-                    snprintf(subpath, sizeof(subpath), "%s/%s", path, name);
+                while (path_len > 1 && path[path_len - 1] == '/') {
+                    path_len--;
                 }
+                snprintf(subpath, sizeof(subpath), "%.*s/%s", (int)path_len, path, name);
             }
             // Ensure subpath ends with /
             if (subpath[strlen(subpath) - 1] != '/') {

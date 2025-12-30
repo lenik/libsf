@@ -9,8 +9,10 @@
 #define LOG_BEGIN(fmt, ...) loglog_fmt("Invoke %s(" fmt ")", __func__, ##__VA_ARGS__)
 #define LOG_BEGIN2(fmt, ...) logdebug_fmt("Invoke %s(" fmt ")", __func__, ##__VA_ARGS__)
 #define LOG_ERROR(ret, fmt, ...) logerror_fmt("    error %s(" fmt ") => %d (%s)", __func__, ##__VA_ARGS__, (ret), getErrorName(ret))
-#define LOG_OK(ret) loglog_fmt("    %s => %d", __func__, (ret))
-#define LOG_OK2(ret) logdebug_fmt("    %s => %d", __func__, (ret))
+#define LOG_RET(ret) loglog_fmt("    %s => %d", __func__, (ret))
+#define LOG_RET2(ret) logdebug_fmt("    %s => %d", __func__, (ret))
+#define LOG_OK(ret, fmt, ...) loglog_fmt("    ok %s(" fmt ") => %d", __func__, ##__VA_ARGS__, (ret))
+#define LOG_OK2(ret, fmt, ...) logdebug_fmt("    ok %s(" fmt ") => %d", __func__, ##__VA_ARGS__, (ret))
 
 // Helper function to convert attribute flags to flag names separated by '|'
 static const char* getAttrFlagNames(uint32_t attr) {
@@ -97,112 +99,116 @@ static const char* formatBufferPreview(const uint8_t *p_buffer, uint32_t i_len) 
 int sf_diskSetDriverMode(int nDriverMode) {
     LOG_BEGIN("%d", nDriverMode);
     int ret = SFDiskSetDriverMode(nDriverMode);
-    if (ret != 0) LOG_ERROR(ret, "%d", nDriverMode); else LOG_OK(ret);
+    if (ret != 0) LOG_ERROR(ret, "%d", nDriverMode); else LOG_RET(ret);
     return ret;
 }
 
 int sf_diskGetCount(void) {
     LOG_BEGIN("");
     int ret = SFDiskGetCount();
-    LOG_OK(ret);
+    LOG_RET(ret);
     return ret;
 }
 
 int sf_diskGetCountByID(uint16_t wVID, uint16_t wPID) {
     LOG_BEGIN("%u, %u", wVID, wPID);
     int ret = SFDiskGetCountByID(wVID, wPID);
-    if (ret < 0) LOG_ERROR(ret, "%u, %u", wVID, wPID); else LOG_OK(ret);
+    if (ret < 0) LOG_ERROR(ret, "%u, %u", wVID, wPID); else LOG_RET(ret);
     return ret;
 }
 
 int sf_diskSetUSBTransHelper(size_t helper_control_transfer, size_t helper_bulk_transfer) {
     LOG_BEGIN("%zu, %zu", helper_control_transfer, helper_bulk_transfer);
     int ret = SFDiskSetUSBTransHelper(helper_control_transfer, helper_bulk_transfer);
-    if (ret != 0) LOG_ERROR(ret, "%zu, %zu", helper_control_transfer, helper_bulk_transfer); else LOG_OK(ret);
+    if (ret != 0) LOG_ERROR(ret, "%zu, %zu", helper_control_transfer, helper_bulk_transfer); else LOG_RET(ret);
     return ret;
 }
 
 int sf_diskGetDrives(char *szDrives, int nBufferLength) {
     LOG_BEGIN("%p, %d", szDrives, nBufferLength);
     int ret = SFDiskGetDrives(szDrives, nBufferLength);
-    if (ret <= 0) LOG_ERROR(ret, "%p, %d", szDrives, nBufferLength); else LOG_OK(ret);
+    if (ret <= 0) LOG_ERROR(ret, "%p, %d", szDrives, nBufferLength); else LOG_RET(ret);
     return ret;
 }
 
 int sf_diskGetConnectionAddress(const char *szDrive, uint32_t *nBusNum, uint32_t *nDevAddr) {
     LOG_BEGIN("%s, %p, %p", szDrive, nBusNum, nDevAddr);
     int ret = SFDiskGetConnectionAddress(szDrive, nBusNum, nDevAddr);
-    if (ret != 0) LOG_ERROR(ret, "%s, %p, %p", szDrive, nBusNum, nDevAddr); else LOG_OK(ret);
+    if (ret != 0) LOG_ERROR(ret, "%s, %p, %p", szDrive, nBusNum, nDevAddr); else LOG_RET(ret);
     return ret;
 }
 
 int sf_diskGetSN(const char *szDrive, char *szSerial, int32_t nBufferLength) {
     LOG_BEGIN("%s, %p, %d", szDrive, szSerial, nBufferLength);
     int ret = SFDiskGetSN(szDrive, szSerial, nBufferLength);
-    if (ret != 0) LOG_ERROR(ret, "%s, %p, %d", szDrive, szSerial, nBufferLength); else LOG_OK(ret);
+    // ret is serial length on success (>0), error code on failure (<=0)
+    if (ret <= 0) 
+        LOG_ERROR(ret, "%s, %p, %d", szDrive, szSerial, nBufferLength); 
+    else 
+        LOG_OK(ret, "%s", szSerial);
     return ret;
 }
 
 int sf_diskGetCapacity(const char *szDrive, int64_t *nSize) {
     LOG_BEGIN("%s, %p", szDrive, nSize);
     int ret = SFDiskGetCapacity(szDrive, nSize);
-    if (ret != 0) LOG_ERROR(ret, "%s, %p", szDrive, nSize); else LOG_OK(ret);
+    if (ret != 0) LOG_ERROR(ret, "%s, %p", szDrive, nSize); else LOG_RET(ret);
     return ret;
 }
 
 int sf_diskGetLUNInfoList(const char *szDrive, struct TFSLUNInfoList *aLUNInfoList) {
     LOG_BEGIN("%s, %p", szDrive, aLUNInfoList);
     int ret = SFDiskGetLUNInfoList(szDrive, aLUNInfoList);
-    if (ret != 0) LOG_ERROR(ret, "%s, %p", szDrive, aLUNInfoList); else LOG_OK(ret);
+    if (ret != 0) LOG_ERROR(ret, "%s, %p", szDrive, aLUNInfoList); else LOG_RET(ret);
     return ret;
 }
 
 int sf_diskSetLUNReadOnly(const char *szDrive, struct TFSLUNReadOnlyInfoList *aLUNReadOnlyInfoList, int32_t bTemp) {
     LOG_BEGIN("%s, %p, %d", szDrive, aLUNReadOnlyInfoList, bTemp);
     int ret = SFDiskSetLUNReadOnly(szDrive, aLUNReadOnlyInfoList, bTemp);
-    if (ret != 0) LOG_ERROR(ret, "%s, %p, %d", szDrive, aLUNReadOnlyInfoList, bTemp); else LOG_OK(ret);
+    if (ret != 0) LOG_ERROR(ret, "%s, %p, %d", szDrive, aLUNReadOnlyInfoList, bTemp); else LOG_RET(ret);
     return ret;
 }
 
 int sf_diskOpen(const char *szDrive, const char *szPwd) {
     LOG_BEGIN("%s, %s", szDrive, szPwd ? szPwd : "(null)");
     int ret = SFDiskOpen(szDrive, szPwd);
-    if (ret != 0) LOG_ERROR(ret, "%s, %s", szDrive, szPwd ? szPwd : "(null)"); else LOG_OK(ret);
+    if (ret != 0) LOG_ERROR(ret, "%s, %s", szDrive, szPwd ? szPwd : "(null)"); else LOG_RET(ret);
     return ret;
 }
 
 int sf_diskOpenAsUser(const char *szDrive, const char *szUser, const char *szPwd) {
     LOG_BEGIN("%s, %s, %s", szDrive, szUser ? szUser : "(null)", szPwd ? szPwd : "(null)");
     int ret = SFDiskOpenAsUser(szDrive, szUser, szPwd);
-    if (ret != 0) LOG_ERROR(ret, "%s, %s, %s", szDrive, szUser ? szUser : "(null)", szPwd ? szPwd : "(null)"); else LOG_OK(ret);
+    if (ret != 0) LOG_ERROR(ret, "%s, %s, %s", szDrive, szUser ? szUser : "(null)", szPwd ? szPwd : "(null)"); else LOG_RET(ret);
     return ret;
 }
 
 int sf_diskClose(void) {
     LOG_BEGIN("");
     int ret = SFDiskClose();
-    if (ret != 0) LOG_ERROR(ret, ""); else LOG_OK(ret);
+    if (ret != 0) LOG_ERROR(ret, ""); else LOG_RET(ret);
     return ret;
 }
 
 int sf_diskSetPassword(const char *szNewPwd) {
     LOG_BEGIN("%s", szNewPwd ? szNewPwd : "(null)");
     int ret = SFDiskSetPassword(szNewPwd);
-    if (ret != 0) LOG_ERROR(ret, "%s", szNewPwd ? szNewPwd : "(null)"); else LOG_OK(ret);
+    if (ret != 0) LOG_ERROR(ret, "%s", szNewPwd ? szNewPwd : "(null)"); else LOG_RET(ret);
     return ret;
 }
 
 int sf_diskUpdateCDROM(const char *szDrive, const char *szISOFile, void *pCallBack, size_t pCustomData) {
     LOG_BEGIN("%s, %s, %p, %zu", szDrive, szISOFile, pCallBack, pCustomData);
     int ret = SFDiskUpdateCDROM(szDrive, szISOFile, pCallBack, pCustomData);
-    if (ret != 0) LOG_ERROR(ret, "%s, %s, %p, %zu", szDrive, szISOFile, pCallBack, pCustomData); else LOG_OK(ret);
+    if (ret != 0) LOG_ERROR(ret, "%s, %s, %p, %zu", szDrive, szISOFile, pCallBack, pCustomData); else LOG_RET(ret);
     return ret;
 }
 
 // int sf_diskUpdateCDROMWithFileHandle(const char *szDrive, size_t hISOFile, void *pCallBack, size_t pCustomData) {
 //     LOG_BEGIN("%s, %zu, %p, %zu", szDrive, hISOFile, pCallBack, pCustomData);
 //     int ret = SFDiskUpdateCDROMWithFileHandle(szDrive, hISOFile, pCallBack, pCustomData);
-//     if (ret != 0) LOG_ERROR(ret, "%s, %zu, %p, %zu", szDrive, hISOFile, pCallBack, pCustomData); else LOG_OK(ret);
+//     if (ret != 0) LOG_ERROR(ret, "%s, %zu, %p, %zu", szDrive, hISOFile, pCallBack, pCustomData); else LOG_RET(ret);
 //     return ret;
 // }
 
@@ -212,7 +218,7 @@ int sf_commonAreaReadBuffer(const char *szDrive, int64_t nOffset, uint8_t *p_buf
         loglog_fmt("    buffer[%u]: \"%s\"", i_len, formatBufferPreview(p_buffer, i_len));
     }
     int ret = SFCommonAreaReadBuffer(szDrive, nOffset, p_buffer, i_len, i_retlen);
-    if (ret != 0) LOG_ERROR(ret, "%s, %lld, %p, %u, %p", szDrive, (long long)nOffset, p_buffer, i_len, i_retlen); else LOG_OK(ret);
+    if (ret != 0) LOG_ERROR(ret, "%s, %lld, %p, %u, %p", szDrive, (long long)nOffset, p_buffer, i_len, i_retlen); else LOG_RET(ret);
     return ret;
 }
 
@@ -222,35 +228,35 @@ int sf_commonAreaWriteBuffer(const char *szDrive, int64_t nOffset, uint8_t *p_bu
         loglog_fmt("    buffer[%u]: \"%s\"", i_len, formatBufferPreview(p_buffer, i_len));
     }
     int ret = SFCommonAreaWriteBuffer(szDrive, nOffset, p_buffer, i_len, i_retlen);
-    if (ret != 0) LOG_ERROR(ret, "%s, %lld, %p, %u, %p", szDrive, (long long)nOffset, p_buffer, i_len, i_retlen); else LOG_OK(ret);
+    if (ret != 0) LOG_ERROR(ret, "%s, %lld, %p, %u, %p", szDrive, (long long)nOffset, p_buffer, i_len, i_retlen); else LOG_RET(ret);
     return ret;
 }
 
 int sf_getCapacity(const char *szRootDir, int64_t *nTotalSize, int64_t *nFreeSize) {
     LOG_BEGIN("%s, %p, %p", szRootDir, nTotalSize, nFreeSize);
     int ret = SFGetCapacity(szRootDir, nTotalSize, nFreeSize);
-    if (ret != 0) LOG_ERROR(ret, "%s, %p, %p", szRootDir, nTotalSize, nFreeSize); else LOG_OK(ret);
+    if (ret != 0) LOG_ERROR(ret, "%s, %p, %p", szRootDir, nTotalSize, nFreeSize); else LOG_RET(ret);
     return ret;
 }
 
 int sf_format(const char *szRootDir) {
     LOG_BEGIN("%s", szRootDir);
     int ret = SFFormat(szRootDir);
-    if (ret != 0) LOG_ERROR(ret, "%s", szRootDir); else LOG_OK(ret);
+    if (ret != 0) LOG_ERROR(ret, "%s", szRootDir); else LOG_RET(ret);
     return ret;
 }
 
 int sf_newDir(const char *szDir, ...) {
     LOG_BEGIN("%s", szDir);
     int ret = SFNewDir(szDir);
-    if (ret != 0) LOG_ERROR(ret, "%s", szDir); else LOG_OK(ret);
+    if (ret != 0) LOG_ERROR(ret, "%s", szDir); else LOG_RET(ret);
     return ret;
 }
 
 int sf_removeDir(const char *szDir, ...) {
     LOG_BEGIN("%s", szDir);
     int ret = SFRemoveDir(szDir);
-    if (ret != 0) LOG_ERROR(ret, "%s", szDir); else LOG_OK(ret);
+    if (ret != 0) LOG_ERROR(ret, "%s", szDir); else LOG_RET(ret);
     return ret;
 }
 
@@ -261,7 +267,7 @@ int sf_create(const char *szFileName, ...) {
         int error = SFGetLastError();
         LOG_ERROR(fd, "error %d, file %s", error, szFileName); 
     } else {
-        LOG_OK(fd);
+        LOG_RET(fd);
     }
     return fd;
 }
@@ -273,7 +279,7 @@ int sf_openReadOnly(const char *szFileName, ...) {
         int error = SFGetLastError();
         LOG_ERROR(fd, "error %d, file %s", error, szFileName); 
     } else {
-        LOG_OK(fd);
+        LOG_RET(fd);
     }
     return fd;
 }
@@ -285,7 +291,7 @@ int sf_open(const char *szFileName, ...) {
         int error = SFGetLastError();
         LOG_ERROR(fd, "error %d, file %s", error, szFileName); 
     } else {
-        LOG_OK(fd);
+        LOG_RET(fd);
     }
     return fd;
 }
@@ -297,7 +303,7 @@ int sf_openW(const uint16_t *szFileName, ...) {
         int error = SFGetLastError();
         LOG_ERROR(fd, "error %d, file %p", error, szFileName); 
     } else {
-        LOG_OK(fd);
+        LOG_RET(fd);
     }
     return fd;
 }
@@ -309,7 +315,7 @@ int sf_openAsDir(const char *szDirName, ...) {
         int error = SFGetLastError();
         LOG_ERROR(fd, "error %d, file %s", error, szDirName); 
     } else {
-        LOG_OK(fd);
+        LOG_RET(fd);
     }
     return fd;
 }
@@ -317,21 +323,21 @@ int sf_openAsDir(const char *szDirName, ...) {
 int sf_close(int fd) {
     LOG_BEGIN("%d", fd);
     int ret = SFClose(fd);
-    if (ret != 0) LOG_ERROR(ret, "%d", fd); else LOG_OK(ret);
+    if (ret != 0) LOG_ERROR(ret, "%d", fd); else LOG_RET(ret);
     return ret;
 }
 
 int sf_delete(const char *szFileName) {
     LOG_BEGIN("%s", szFileName);
     int ret = SFDelete(szFileName);
-    if (ret != 0) LOG_ERROR(ret, "%s", szFileName); else LOG_OK(ret);
+    if (ret != 0) LOG_ERROR(ret, "%s", szFileName); else LOG_RET(ret);
     return ret;
 }
 
 int sf_rename(const char *szOldName, const char *szNewName) {
     LOG_BEGIN("%s, %s", szOldName, szNewName);
     int ret = SFRename(szOldName, szNewName);
-    if (ret != 0) LOG_ERROR(ret, "%s, %s", szOldName, szNewName); else LOG_OK(ret);
+    if (ret != 0) LOG_ERROR(ret, "%s, %s", szOldName, szNewName); else LOG_RET(ret);
     return ret;
 }
 
@@ -384,7 +390,7 @@ uint32_t sf_read(int fd, uint8_t *p_buffer, uint32_t i_len) {
 // int sf_readv(int fd, const struct iovec *p_iovec, int i_blocks) {
 //     LOG_BEGIN("%d, %p, %d", fd, p_iovec, i_blocks);
 //     int ret = SFReadv(fd, p_iovec, i_blocks);
-//     if (ret < 0) LOG_ERROR(ret, "%d, %p, %d", fd, p_iovec, i_blocks); else LOG_OK(ret);
+//     if (ret < 0) LOG_ERROR(ret, "%d, %p, %d", fd, p_iovec, i_blocks); else LOG_RET(ret);
 //     return ret;
 // }
 
@@ -408,35 +414,35 @@ int64_t sf_getSize(int fd) {
 int sf_setSize(int fd, int64_t nSize) {
     LOG_BEGIN("%d, %lld", fd, (long long)nSize);
     int ret = SFSetSize(fd, nSize);
-    if (ret != 0) LOG_ERROR(ret, "%d, %lld", fd, (long long)nSize); else LOG_OK(ret);
+    if (ret != 0) LOG_ERROR(ret, "%d, %lld", fd, (long long)nSize); else LOG_RET(ret);
     return ret;
 }
 
 int sf_getTime(int fd, int64_t *nCreateTime, int64_t *nModifyTime, int64_t *nAccessTime) {
     LOG_BEGIN("%d, %p, %p, %p", fd, nCreateTime, nModifyTime, nAccessTime);
     int ret = SFGetTime(fd, nCreateTime, nModifyTime, nAccessTime);
-    if (ret != 0) LOG_ERROR(ret, "%d, %p, %p, %p", fd, nCreateTime, nModifyTime, nAccessTime); else LOG_OK(ret);
+    if (ret != 0) LOG_ERROR(ret, "%d, %p, %p, %p", fd, nCreateTime, nModifyTime, nAccessTime); else LOG_RET(ret);
     return ret;
 }
 
 int sf_setTime(int fd, int64_t *nCreateTime, int64_t *nModifyTime, int64_t *nAccessTime) {
     LOG_BEGIN("%d, %p, %p, %p", fd, nCreateTime, nModifyTime, nAccessTime);
     int ret = SFSetTime(fd, nCreateTime, nModifyTime, nAccessTime);
-    if (ret != 0) LOG_ERROR(ret, "%d, %p, %p, %p", fd, nCreateTime, nModifyTime, nAccessTime); else LOG_OK(ret);
+    if (ret != 0) LOG_ERROR(ret, "%d, %p, %p, %p", fd, nCreateTime, nModifyTime, nAccessTime); else LOG_RET(ret);
     return ret;
 }
 
 int sf_findDirFile(const char *path, const char *file, char *filename) {
     LOG_BEGIN("%s, %s, %p", path, file, filename);
     int ret = SFFindDirFile(path, file, filename);
-    if (ret != 0) LOG_ERROR(ret, "%s, %s, %p", path, file, filename); else LOG_OK(ret);
+    if (ret != 0) LOG_ERROR(ret, "%s, %s, %p", path, file, filename); else LOG_RET(ret);
     return ret;
 }
 
 int sf_setFileListSeparators(const char *szDirHead, const char *szFileHead, const char *szHeadNameSeparator, const char *szItemSeparator) {
     LOG_BEGIN("%s, %s, %s, %s", szDirHead, szFileHead, szHeadNameSeparator, szItemSeparator);
     int ret = SFSetFileListSeparators(szDirHead, szFileHead, szHeadNameSeparator, szItemSeparator);
-    if (ret != 0) LOG_ERROR(ret, "%s, %s, %s, %s", szDirHead, szFileHead, szHeadNameSeparator, szItemSeparator); else LOG_OK(ret);
+    if (ret != 0) LOG_ERROR(ret, "%s, %s, %s, %s", szDirHead, szFileHead, szHeadNameSeparator, szItemSeparator); else LOG_RET(ret);
     return ret;
 }
 
@@ -449,42 +455,42 @@ extern int SFGetFileListW(const uint16_t *path, uint16_t *szList, unsigned int i
 int sf_getFileList(const char *path, char *szFileList, uint32_t i_len) {
     LOG_BEGIN("%s, %p, %p", path, szFileList, i_len);
     int32_t ret = SFGetFileList(path, szFileList, i_len);
-    if (ret < 0) LOG_ERROR(ret, "%s, %p, %p", path, szFileList, i_len); else LOG_OK(ret);
+    if (ret < 0) LOG_ERROR(ret, "%s, %p, %p", path, szFileList, i_len); else LOG_RET(ret);
     return ret;
 }
 
 int sf_getFileListW(const uint16_t *path, uint16_t *szFileList, uint32_t i_len) {
     LOG_BEGIN("%p, %p, %p", path, szFileList, i_len);
     int32_t ret = SFGetFileListW(path, szFileList, i_len);
-    if (ret < 0) LOG_ERROR(ret, "%p, %p, %p", path, szFileList, i_len); else LOG_OK(ret);
+    if (ret < 0) LOG_ERROR(ret, "%p, %p, %p", path, szFileList, i_len); else LOG_RET(ret);
     return ret;
 }
 
 // int32_t sf_getFileListEx(const char *path, char **szFileList, int32_t *nCount) {
 //     LOG_BEGIN("%s, %p, %p", path, szFileList, nCount);
 //     int32_t ret = SFGetFileListEx(path, szFileList, nCount);
-//     if (ret < 0) LOG_ERROR(ret, "%s, %p, %p", path, szFileList, nCount); else LOG_OK(ret);
+//     if (ret < 0) LOG_ERROR(ret, "%s, %p, %p", path, szFileList, nCount); else LOG_RET(ret);
 //     return ret;
 // }
 
 // int32_t sf_getFileListExW(const uint16_t *path, uint16_t **szFileList, int32_t *nCount) {
 //     LOG_BEGIN("%p, %p, %p", path, szFileList, nCount);
 //     int32_t ret = SFGetFileListExW(path, szFileList, nCount);
-//     if (ret < 0) LOG_ERROR(ret, "%p, %p, %p", path, szFileList, nCount); else LOG_OK(ret);
+//     if (ret < 0) LOG_ERROR(ret, "%p, %p, %p", path, szFileList, nCount); else LOG_RET(ret);
 //     return ret;
 // }
 
 int sf_logToTemp(const char *szLog) {
     LOG_BEGIN("%s", szLog);
     int ret = SFLogToTemp(szLog);
-    if (ret != 0) LOG_ERROR(ret, "%s", szLog); else LOG_OK(ret);
+    if (ret != 0) LOG_ERROR(ret, "%s", szLog); else LOG_RET(ret);
     return ret;
 }
 
 int32_t sf_setLogFunc(void *pFunc) {
     LOG_BEGIN("%p", pFunc);
     int32_t ret = SFSetLogFunc(pFunc);
-    if (ret != 0) LOG_ERROR(ret, "%p", pFunc); else LOG_OK(ret);
+    if (ret != 0) LOG_ERROR(ret, "%p", pFunc); else LOG_RET(ret);
     return ret;
 }
 

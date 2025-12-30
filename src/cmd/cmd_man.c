@@ -40,6 +40,68 @@ static int file_exists(const char* path) {
     return (stat(path, &st) == 0 && S_ISREG(st.st_mode));
 }
 
+// Function to get project directory
+static char* get_project_dir(void) {
+    static char project_dir[MAX_PATH] = {0};
+    static int initialized = 0;
+    
+    if (initialized) {
+        return project_dir[0] != '\0' ? project_dir : NULL;
+    }
+    
+    initialized = 1;
+    
+    // Try to find project root by looking for common markers
+    // Check current directory and parent directories
+    char current_path[MAX_PATH];
+    if (getcwd(current_path, sizeof(current_path)) == NULL) {
+        return NULL;
+    }
+    
+    char search_path[MAX_PATH];
+    strncpy(search_path, current_path, sizeof(search_path) - 1);
+    search_path[sizeof(search_path) - 1] = '\0';
+    
+    // Walk up the directory tree looking for project markers
+    for (int depth = 0; depth < 10; depth++) {
+        char marker_path[MAX_PATH];
+        
+        // Check for meson.build (project root marker)
+        snprintf(marker_path, sizeof(marker_path), "%s/meson.build", search_path);
+        if (file_exists(marker_path)) {
+            strncpy(project_dir, search_path, sizeof(project_dir) - 1);
+            project_dir[sizeof(project_dir) - 1] = '\0';
+            logdebug_fmt("get_project_dir: found project root at: %s (meson.build)", project_dir);
+            return project_dir;
+        }
+        
+        // Check for Makefile in root
+        snprintf(marker_path, sizeof(marker_path), "%s/Makefile", search_path);
+        if (file_exists(marker_path)) {
+            // Also check if src/cmd directory exists
+            char src_cmd_path[MAX_PATH];
+            snprintf(src_cmd_path, sizeof(src_cmd_path), "%s/src/cmd", search_path);
+            struct stat st;
+            if (stat(src_cmd_path, &st) == 0 && S_ISDIR(st.st_mode)) {
+                strncpy(project_dir, search_path, sizeof(project_dir) - 1);
+                project_dir[sizeof(project_dir) - 1] = '\0';
+                logdebug_fmt("get_project_dir: found project root at: %s (Makefile + src/cmd)", project_dir);
+                return project_dir;
+            }
+        }
+        
+        // Go up one level
+        char* last_slash = strrchr(search_path, '/');
+        if (last_slash == NULL || last_slash == search_path) {
+            break;  // Reached root or can't go up
+        }
+        *last_slash = '\0';
+    }
+    
+    logdebug_fmt("get_project_dir: project root not found, using current directory: %s", current_path);
+    return NULL;
+}
+
 // Function to find man page in search order
 static char* find_man_page(const char* cmd_name) {
     static char path_buffer[MAX_PATH];
@@ -48,8 +110,14 @@ static char* find_man_page(const char* cmd_name) {
     // 1. project dir/src/cmd/<cmd>.[1-9] (new location)
     // 2. <prefix>/share/man/sf-cmd/<cmd>.[1-9]
     
+    char project_src_cmd[MAX_PATH] = {0};
+    const char* project_dir = get_project_dir();
+    if (project_dir) {
+        snprintf(project_src_cmd, sizeof(project_src_cmd), "%s/src/cmd", project_dir);
+    }
+    
     const char* search_dirs[] = {
-        "src/cmd",
+        project_src_cmd[0] != '\0' ? project_src_cmd : NULL,
         SF_MANDIR,
         NULL
     };
@@ -57,6 +125,9 @@ static char* find_man_page(const char* cmd_name) {
     const char* extensions[] = { "1", "2", "3", "4", "5", "6", "7", "8", "9", NULL };
     
     for (int i = 0; search_dirs[i] != NULL; i++) {
+        if (strlen(search_dirs[i]) == 0) {
+            continue;  // Skip empty entries
+        }
         for (int j = 0; extensions[j] != NULL; j++) {
             snprintf(path_buffer, sizeof(path_buffer), "%s/%s.%s", 
                     search_dirs[i], cmd_name, extensions[j]);
@@ -80,29 +151,63 @@ static char* find_man_page(const char* cmd_name) {
 
 // Function to display man page
 static int display_man_page(const char* man_path) {
+    if (!man_path || strlen(man_path) == 0) {
+        return -1;
+    }
+    
+    // Check if file exists before trying to display it
+    struct stat st;
+    if (stat(man_path, &st) != 0 || !S_ISREG(st.st_mode)) {
+        printf("man: cannot open manual page: %s\n", man_path);
+        return -1;
+    }
+    
     char command[MAX_PATH * 2];
     
     // Check if it's a compressed file
     if (strstr(man_path, ".gz") != NULL) {
-        snprintf(command, sizeof(command), "zcat '%s' | man -l -", man_path);
+        snprintf(command, sizeof(command), "zcat '%s' | man -l - 2>/dev/null", man_path);
     } else {
-        snprintf(command, sizeof(command), "man -l '%s'", man_path);
+        snprintf(command, sizeof(command), "man -l '%s' 2>/dev/null", man_path);
     }
     
-    return system(command);
+    int result = system(command);
+    if (result != 0) {
+        // Fallback: try to display as plain text
+        FILE* fp = fopen(man_path, "r");
+        if (fp) {
+            char line[1024];
+            while (fgets(line, sizeof(line), fp)) {
+                printf("%s", line);
+            }
+            fclose(fp);
+            return 0;
+        }
+    }
+    
+    return result;
 }
 
 // Function to list available man pages
 static void list_man_pages(void) {
     printf("Available man pages:\n\n");
     
+    char project_src_cmd[MAX_PATH] = {0};
+    const char* project_dir = get_project_dir();
+    if (project_dir) {
+        snprintf(project_src_cmd, sizeof(project_src_cmd), "%s/src/cmd", project_dir);
+    }
+    
     const char* search_dirs[] = {
-        "src/cmd",
+        project_src_cmd[0] != '\0' ? project_src_cmd : NULL,
         SF_MANDIR,
         NULL
     };
     
     for (int i = 0; search_dirs[i] != NULL; i++) {
+        if (strlen(search_dirs[i]) == 0) {
+            continue;  // Skip empty entries
+        }
         printf("In %s:\n", search_dirs[i]);
         
         char command[MAX_PATH];

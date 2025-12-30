@@ -75,16 +75,36 @@ int cmd_cd(int argc, char** argv) {
             if (strlen(path) > 2 && path[2] == '/') {
                 path = path + 3;
                 if (strlen(path) > 0) {
+                    // Normalize current_path to remove trailing slash
+                    char normalized_current[MAX_PATH];
+                    strncpy(normalized_current, current_path, sizeof(normalized_current) - 1);
+                    normalized_current[sizeof(normalized_current) - 1] = '\0';
+                    // Remove trailing slash if present
+                    size_t len = strlen(normalized_current);
+                    while (len > 1 && normalized_current[len - 1] == '/') {
+                        normalized_current[len - 1] = '\0';
+                        len--;
+                    }
                     char temp_path[1024];
-                    snprintf(temp_path, sizeof(temp_path), "%s/%s", current_path, path);
+                    snprintf(temp_path, sizeof(temp_path), "%s/%s", normalized_current, path);
                     strncpy(current_path, temp_path, sizeof(current_path) - 1);
                 }
             }
         } else {
             // Normal relative path
             if (strcmp(current_path, "/") != 0) {
+                // Normalize current_path to remove trailing slash
+                char normalized_current[MAX_PATH];
+                strncpy(normalized_current, current_path, sizeof(normalized_current) - 1);
+                normalized_current[sizeof(normalized_current) - 1] = '\0';
+                // Remove trailing slash if present
+                size_t len = strlen(normalized_current);
+                while (len > 1 && normalized_current[len - 1] == '/') {
+                    normalized_current[len - 1] = '\0';
+                    len--;
+                }
                 char temp_path[1024];
-                snprintf(temp_path, sizeof(temp_path), "%s/%s", current_path, path);
+                snprintf(temp_path, sizeof(temp_path), "%s/%s", normalized_current, path);
                 strncpy(current_path, temp_path, sizeof(current_path) - 1);
             } else {
                 snprintf(current_path, sizeof(current_path), "/%s", path);
@@ -92,6 +112,13 @@ int cmd_cd(int argc, char** argv) {
         }
     }
     current_path[sizeof(current_path) - 1] = '\0';
+    
+    // Normalize path (remove trailing slash except for root)
+    size_t len = strlen(current_path);
+    while (len > 1 && current_path[len - 1] == '/') {
+        current_path[len - 1] = '\0';
+        len--;
+    }
     
     // Save to drive-specific CWD
     save_current_path_to_drive();

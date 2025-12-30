@@ -14,6 +14,9 @@
 #include <readline/history.h>
 #endif
 
+// Forward declaration for alias functions
+extern const char* alias_get(const char* name);
+
 // Readline options
 static int use_rledit = 1;      // --rledit: enable readline editing (default: enabled)
 static int use_rlwrap = 0;     // --rlwrap/--no-rlwrap: -1=auto, 0=no (default), 1=yes
@@ -150,6 +153,7 @@ void completion_auto_rlwrap(int argc, char *argv[], int is_interactive) {
 
 static struct termios old_termios;
 static int raw_mode_enabled = 0;
+static int insert_mode = 1;  // 1 = insert mode, 0 = replace mode
 
 // Command history
 #define MAX_HISTORY 100
@@ -176,6 +180,40 @@ static void disable_raw_mode(void) {
     if (!raw_mode_enabled) return;
     tcsetattr(STDIN_FILENO, TCSANOW, &old_termios);
     raw_mode_enabled = 0;
+}
+
+// Expand alias and extract the real command name
+// Returns the real command name in real_cmd (must be at least 64 bytes)
+// Returns 1 if alias was expanded, 0 otherwise
+static int expand_alias_to_real_cmd(const char* alias_name, char* real_cmd, size_t real_cmd_size) {
+    if (!alias_name || !real_cmd || real_cmd_size < 64) return 0;
+    
+    // Get alias value
+    const char* alias_value = alias_get(alias_name);
+    if (!alias_value) return 0;
+    
+    // Extract first word from alias value (the real command)
+    // Skip leading spaces
+    const char* start = alias_value;
+    while (*start == ' ' || *start == '\t') {
+        start++;
+    }
+    
+    // Find end of first word
+    const char* end = start;
+    while (*end != '\0' && *end != ' ' && *end != '\t') {
+        end++;
+    }
+    
+    // Copy the real command name
+    size_t len = end - start;
+    if (len > 0 && len < real_cmd_size - 1) {
+        strncpy(real_cmd, start, len);
+        real_cmd[len] = '\0';
+        return 1;
+    }
+    
+    return 0;
 }
 
 // Commands that accept file/directory arguments
@@ -467,8 +505,15 @@ static int handle_tab_completion(char* line, int* cursor_pos, int max_len) {
             strncpy(cmd_name, line + cmd_start, cmd_end - cmd_start);
             cmd_name[cmd_end - cmd_start] = '\0';
             
+            // Check if cmd_name is an alias and expand it to get the real command
+            char real_cmd[64] = {0};
+            const char* cmd_to_check = cmd_name;
+            if (expand_alias_to_real_cmd(cmd_name, real_cmd, sizeof(real_cmd))) {
+                cmd_to_check = real_cmd;
+            }
+            
             // Check if this command accepts path arguments
-            if (command_accepts_path_args(cmd_name)) {
+            if (command_accepts_path_args(cmd_to_check)) {
                 is_path_completion = 1;
             }
         }
@@ -731,7 +776,76 @@ static void add_to_history(const char* line) {
     history_index = -1;  // Reset history browsing
 }
 
-// Read escape sequence (for arrow keys)
+// Find start of word (backward from cursor)
+static int find_word_start(const char* line, int cursor_pos) {
+    if (cursor_pos <= 0) return 0;
+    
+    // Skip trailing spaces
+    int pos = cursor_pos;
+    while (pos > 0 && line[pos - 1] == ' ') {
+        pos--;
+    }
+    
+    // Find start of word
+    while (pos > 0 && line[pos - 1] != ' ') {
+        pos--;
+    }
+    
+    return pos;
+}
+
+// Find end of word (forward from cursor)
+static int find_word_end(const char* line, int cursor_pos, int line_len) {
+    if (cursor_pos >= line_len) return line_len;
+    
+    // Skip current word if we're in the middle
+    int pos = cursor_pos;
+    while (pos < line_len && line[pos] != ' ') {
+        pos++;
+    }
+    
+    // Skip spaces
+    while (pos < line_len && line[pos] == ' ') {
+        pos++;
+    }
+    
+    return pos;
+}
+
+// Delete word backward
+static void delete_word_backward(char* line, int* cursor_pos, int* pos) {
+    if (*cursor_pos <= 0) return;
+    
+    int word_start = find_word_start(line, *cursor_pos);
+    int remaining = *pos - *cursor_pos;
+    
+    // Shift characters left
+    for (int i = 0; i < remaining; i++) {
+        line[word_start + i] = line[*cursor_pos + i];
+    }
+    
+    *pos = word_start + remaining;
+    *cursor_pos = word_start;
+    line[*pos] = '\0';
+}
+
+// Delete word forward
+static void delete_word_forward(char* line, int* cursor_pos, int* pos) {
+    if (*cursor_pos >= *pos) return;
+    
+    int word_end = find_word_end(line, *cursor_pos, *pos);
+    int remaining = *pos - word_end;
+    
+    // Shift characters left
+    for (int i = 0; i < remaining; i++) {
+        line[*cursor_pos + i] = line[word_end + i];
+    }
+    
+    *pos = *cursor_pos + remaining;
+    line[*pos] = '\0';
+}
+
+// Read escape sequence (for arrow keys and other sequences)
 static int read_escape_sequence(void) {
     int c1 = getchar();
     if (c1 == '[' || c1 == 'O') {
@@ -740,6 +854,44 @@ static int read_escape_sequence(void) {
         if (c2 == 'B') return 2;  // Down arrow
         if (c2 == 'C') return 3;  // Right arrow
         if (c2 == 'D') return 4;  // Left arrow
+        if (c2 == 'H') return 21;  // Home (ESC[H)
+        if (c2 == 'F') return 22;  // End (ESC[F)
+        if (c2 == '1' || c2 == '2' || c2 == '3' || c2 == '4' || c2 == '5') {
+            // Extended sequence like [1;5C (Ctrl-Right) or [3~ (Delete)
+            int c3 = getchar();
+            if (c3 == ';') {
+                int c4 = getchar();  // Modifier (5 = Ctrl, 3 = Alt)
+                int c5 = getchar();  // Final key
+                if (c4 == '5') {
+                    if (c5 == 'C') return 13;  // Ctrl-Right
+                    if (c5 == 'D') return 14;  // Ctrl-Left
+                } else if (c4 == '3') {
+                    if (c5 == 'C') return 17;  // Alt-Right
+                    if (c5 == 'D') return 18;  // Alt-Left
+                    // Check for Alt-Delete: [3;3~ (Delete key with Alt modifier)
+                    if (c2 == '3' && c5 == '~') {
+                        return 19;  // Alt-Delete
+                    }
+                }
+            } else if (c3 == '~') {
+                if (c2 == '1') return 21;  // Home (ESC[1~)
+                if (c2 == '2') return 15;  // Insert
+                if (c2 == '3') return 16;  // Delete
+                if (c2 == '4') return 22;  // End (ESC[4~)
+                if (c2 == '7') return 21;  // Home (ESC[7~)
+                if (c2 == '8') return 22;  // End (ESC[8~)
+            }
+        }
+    } else if (c1 >= 'a' && c1 <= 'z') {
+        // Alt key sequence (ESC followed by lowercase letter)
+        return 100 + (c1 - 'a');  // Return 100+ for Alt keys
+    } else if (c1 >= 'A' && c1 <= 'Z') {
+        // Alt key sequence (ESC followed by uppercase letter)
+        return 100 + (c1 - 'A');  // Return 100+ for Alt keys
+    } else if (c1 == 127 || c1 == 8) {
+        // Alt-Backspace (ESC followed by backspace/DEL)
+        // Many terminals send ESC (27) followed by DEL (127) for Alt-Backspace
+        return 20;  // Special code for Alt-Backspace
     }
     return 0;  // Unknown sequence
 }
@@ -778,7 +930,10 @@ int read_line_with_completion(char* line, size_t size) {
                 pos = cursor_pos;
                 redraw_line(current_line, cursor_pos);
             }
-        } else if (c == 27) {  // ESC - might be arrow key
+        } else if (c == 27) {  // ESC - might be arrow key or Alt key
+            // Peek at next character to determine if it's Alt key or escape sequence
+            // We need to read it and potentially unget it, but we can't unget in raw mode
+            // So we'll read it and handle it in read_escape_sequence
             int arrow = read_escape_sequence();
             if (arrow == 1) {  // Up arrow - previous history (go to older commands)
                 if (history_count > 0) {
@@ -797,6 +952,8 @@ int read_line_with_completion(char* line, size_t size) {
                         }
                     }
                     if (history_index >= 0 && history_index < history_count && history[history_index]) {
+                        // Clear the buffer first to remove any leftover characters
+                        memset(current_line, 0, sizeof(current_line));
                         strncpy(current_line, history[history_index], size - 1);
                         current_line[size - 1] = '\0';
                         cursor_pos = strlen(current_line);
@@ -809,6 +966,7 @@ int read_line_with_completion(char* line, size_t size) {
                     history_index++;
                     if (history_index >= history_count) {
                         // Back to saved current line (beyond most recent)
+                        memset(current_line, 0, sizeof(current_line));
                         strncpy(current_line, saved_current_line, size - 1);
                         current_line[size - 1] = '\0';
                         cursor_pos = strlen(current_line);
@@ -816,6 +974,8 @@ int read_line_with_completion(char* line, size_t size) {
                         history_index = -1;
                         redraw_line(current_line, cursor_pos);
                     } else if (history[history_index]) {
+                        // Clear the buffer first to remove any leftover characters
+                        memset(current_line, 0, sizeof(current_line));
                         strncpy(current_line, history[history_index], size - 1);
                         current_line[size - 1] = '\0';
                         cursor_pos = strlen(current_line);
@@ -833,8 +993,56 @@ int read_line_with_completion(char* line, size_t size) {
                     cursor_pos--;
                     redraw_line(current_line, cursor_pos);
                 }
+            } else if (arrow == 13) {  // Ctrl-Right - jump word forward
+                int word_end = find_word_end(current_line, cursor_pos, pos);
+                cursor_pos = word_end;
+                redraw_line(current_line, cursor_pos);
+            } else if (arrow == 14) {  // Ctrl-Left - jump word backward
+                int word_start = find_word_start(current_line, cursor_pos);
+                cursor_pos = word_start;
+                redraw_line(current_line, cursor_pos);
+            } else if (arrow == 17) {  // Alt-Right - jump word forward
+                int word_end = find_word_end(current_line, cursor_pos, pos);
+                cursor_pos = word_end;
+                redraw_line(current_line, cursor_pos);
+            } else if (arrow == 18) {  // Alt-Left - jump word backward
+                int word_start = find_word_start(current_line, cursor_pos);
+                cursor_pos = word_start;
+                redraw_line(current_line, cursor_pos);
+            } else if (arrow == 15) {  // Insert - toggle insert/replace mode
+                insert_mode = !insert_mode;
+                // Could show mode indicator, but for now just toggle silently
+            } else if (arrow == 16) {  // Delete key - delete word forward
+                delete_word_forward(current_line, &cursor_pos, &pos);
+                redraw_line(current_line, cursor_pos);
+            } else if (arrow == 19) {  // Alt-Delete - delete word forward
+                delete_word_forward(current_line, &cursor_pos, &pos);
+                redraw_line(current_line, cursor_pos);
+            } else if (arrow >= 100) {  // Alt key sequences (ESC followed by letter)
+                int alt_key = arrow - 100;
+                if (alt_key == ('d' - 'a')) {  // Alt-D - delete word forward
+                    delete_word_forward(current_line, &cursor_pos, &pos);
+                    redraw_line(current_line, cursor_pos);
+                } else if (alt_key == ('b' - 'a')) {  // Alt-B - jump word backward
+                    int word_start = find_word_start(current_line, cursor_pos);
+                    cursor_pos = word_start;
+                    redraw_line(current_line, cursor_pos);
+                } else if (alt_key == ('f' - 'a')) {  // Alt-F - jump word forward
+                    int word_end = find_word_end(current_line, cursor_pos, pos);
+                    cursor_pos = word_end;
+                    redraw_line(current_line, cursor_pos);
+                }
+            } else if (arrow == 20) {  // Alt-Backspace - delete word backward
+                delete_word_backward(current_line, &cursor_pos, &pos);
+                redraw_line(current_line, cursor_pos);
+            } else if (arrow == 21) {  // Home - move to beginning of line
+                cursor_pos = 0;
+                redraw_line(current_line, cursor_pos);
+            } else if (arrow == 22) {  // End - move to end of line
+                cursor_pos = pos;
+                redraw_line(current_line, cursor_pos);
             }
-        } else if (c == 127 || c == 8) { // Backspace
+        } else if (c == 127 || c == 8) { // Backspace or Ctrl-Backspace (same behavior)
             if (cursor_pos > 0) {
                 // Shift characters left
                 for (int i = cursor_pos - 1; i < pos; i++) {
@@ -878,6 +1086,7 @@ int read_line_with_completion(char* line, size_t size) {
                     }
                 }
                 if (history_index >= 0 && history_index < history_count && history[history_index]) {
+                    memset(current_line, 0, sizeof(current_line));
                     strncpy(current_line, history[history_index], size - 1);
                     current_line[size - 1] = '\0';
                     cursor_pos = strlen(current_line);
@@ -890,6 +1099,7 @@ int read_line_with_completion(char* line, size_t size) {
                 history_index++;
                 if (history_index >= history_count) {
                     // Back to saved current line (beyond most recent)
+                    memset(current_line, 0, sizeof(current_line));
                     strncpy(current_line, saved_current_line, size - 1);
                     current_line[size - 1] = '\0';
                     cursor_pos = strlen(current_line);
@@ -897,6 +1107,7 @@ int read_line_with_completion(char* line, size_t size) {
                     history_index = -1;
                     redraw_line(current_line, cursor_pos);
                 } else if (history[history_index]) {
+                    memset(current_line, 0, sizeof(current_line));
                     strncpy(current_line, history[history_index], size - 1);
                     current_line[size - 1] = '\0';
                     cursor_pos = strlen(current_line);
@@ -949,16 +1160,31 @@ int read_line_with_completion(char* line, size_t size) {
             fflush(stdout);
             redraw_line(current_line, cursor_pos);
         } else if (c >= 32 && c < 127) { // Printable character
-            // Insert character at cursor position
+            // Insert or replace character at cursor position
             if (pos < (int)(size - 1)) {
-                // Shift characters right
-                for (int i = pos; i >= cursor_pos; i--) {
-                    current_line[i + 1] = current_line[i];
+                if (insert_mode) {
+                    // Insert mode: shift characters right
+                    for (int i = pos; i >= cursor_pos; i--) {
+                        current_line[i + 1] = current_line[i];
+                    }
+                    current_line[cursor_pos] = c;
+                    cursor_pos++;
+                    pos++;
+                    current_line[pos] = '\0';
+                } else {
+                    // Replace mode: overwrite character
+                    if (cursor_pos < pos) {
+                        // Overwrite existing character
+                        current_line[cursor_pos] = c;
+                        cursor_pos++;
+                    } else {
+                        // Append at end
+                        current_line[cursor_pos] = c;
+                        cursor_pos++;
+                        pos++;
+                        current_line[pos] = '\0';
+                    }
                 }
-                current_line[cursor_pos] = c;
-                cursor_pos++;
-                pos++;
-                current_line[pos] = '\0';
                 redraw_line(current_line, cursor_pos);
             }
         } else if (c == 3) { // Ctrl-C - cancel current input (clear line)

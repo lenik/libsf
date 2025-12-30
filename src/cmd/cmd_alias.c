@@ -166,6 +166,7 @@ int cmd_unalias(int argc, char** argv) {
 // Initialize default aliases
 void init_default_aliases(void) {
     set_alias("d", "ls -al");
+    set_alias("cd..", "cd ..");
 }
 
 // Get all aliases for completion (exported)

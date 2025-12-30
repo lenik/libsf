@@ -92,7 +92,7 @@ static const char* get_file_type(const char* path, int mime_type) {
 int cmd_file(int argc, char** argv) {
     int mime_type = 0;  // -i flag
     
-    // Reset getopt
+    // Reset getopt (skip argv[0] which is the command name)
     optind = 1;
     opterr = 0;
     

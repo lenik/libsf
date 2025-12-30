@@ -22,6 +22,7 @@
 
 // Options
 static int delete_extras = 0; // --delete option
+static char* chdir_path = NULL; // -C/--chdir option
 
 // Use sfx_start/sfx_stop from base for connection and defaults
 
@@ -318,6 +319,7 @@ void print_usage(const char* program_name) {
     printf("  -P <password>    Password for the device\n");
     printf("  -p <partition>   Partition number (default: 0)\n");
     printf("  -b <drive>       Drive to sync with (default: auto-detect)\n");
+    printf("  -C, --chdir DIR  Change working directory before sync\n");
     printf("  --delete         Delete extra files on device\n");
     printf("  -v               Verbose output\n");
     printf("  -q               Quiet output\n");
@@ -341,10 +343,11 @@ int main(int argc, char* argv[]) {
     int long_index = 0;
     struct option long_options[] = {
         {"delete", no_argument, 0, 0},
+        {"chdir", required_argument, 0, 'C'},
         {0, 0, 0, 0}
     };
     
-    while ((opt = getopt_long(argc, argv, "P:p:b:hvq", long_options, &long_index)) != -1) {
+    while ((opt = getopt_long(argc, argv, "P:p:b:C:hvq", long_options, &long_index)) != -1) {
         switch (opt) {
             case 0:
                 if (strcmp(long_options[long_index].name, "delete") == 0) {
@@ -364,6 +367,9 @@ int main(int argc, char* argv[]) {
                 use_specific_drive = 1;
                 strncpy(drive_name, optarg, sizeof(drive_name) - 1);
                 drive_name[sizeof(drive_name) - 1] = '\0';
+                break;
+            case 'C':
+                chdir_path = optarg;
                 break;
             case 'v':
                 log_more();
@@ -385,6 +391,15 @@ int main(int argc, char* argv[]) {
         printf("Error: Insufficient arguments\n");
         print_usage(argv[0]);
         return 1;
+    }
+    
+    // Change working directory if -C/--chdir option was specified
+    if (chdir_path != NULL) {
+        if (chdir(chdir_path) != 0) {
+            logmesg_fmt("Error: Cannot change to directory %s: %s\n", chdir_path, strerror(errno));
+            return 1;
+        }
+        logmesg_fmt("Changed working directory to: %s\n", chdir_path);
     }
     
     // Get arguments

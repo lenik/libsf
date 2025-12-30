@@ -2,8 +2,8 @@
 #include <stdio.h>
 #include <stdarg.h>
 
-static int loglevel_default = 1;
-static int loglevel = 1;
+int loglevel_default = 1;
+int loglevel = 1;
 
 // ANSI color codes
 #define COLOR_RESET   "\033[0m"
