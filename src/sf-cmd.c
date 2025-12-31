@@ -274,8 +274,8 @@ static void init_command_maps(void) {
     }
 }
 
-// Cleanup command maps
-static void cleanup_command_maps(void) {
+// Cleanup command maps (currently unused, but may be needed for cleanup in future)
+__attribute__((unused)) static void cleanup_command_maps(void) {
     if (cmdname_map) {
         prefix_map_free(cmdname_map);
         cmdname_map = NULL;

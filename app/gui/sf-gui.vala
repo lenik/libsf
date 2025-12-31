@@ -139,7 +139,7 @@ extern static uint SFGetAttrEx(string localPath);
 extern static int SFFormat(string szRootDir);
 
 [CCode (cname = "SFDiskGetDrives", cheader_filename = "sf-api.h")]
-extern static int SFDiskGetDrives(uint8[] szDrives);
+extern static int SFDiskGetDrives(char[] szDrives);
 
 [CCode (cname = "SFDelete", cheader_filename = "sf-api.h")]
 extern static int SFDelete(string localPath);
@@ -355,7 +355,7 @@ public class SFStorageGUIModular : Gtk.Window {
         }
         
         // Get drive list
-        uint8[] drives_buffer = new uint8[256];
+        char[] drives_buffer = new char[256];
         int len = SFDiskGetDrives(drives_buffer);
         loginfo_fmt("Drive list length: %d", len);
         

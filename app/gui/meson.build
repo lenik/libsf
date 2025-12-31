@@ -32,6 +32,7 @@ if gtk3_dep.found()
       '-Wno-unused-variable',
       '-Wno-unused-but-set-variable',
       '-Wno-unused-function',
+      '-Wno-unused-label',
       '-Wno-discarded-qualifiers',
       '-Wno-incompatible-pointer-types',
       '-Wno-deprecated-declarations',
