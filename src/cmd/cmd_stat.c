@@ -15,9 +15,9 @@
 
 #include "sf-cmd.h"
 #include "sf-base.h"
+#include "opt_parser.h"
 #include <stdio.h>
 #include <string.h>
-#include <getopt.h>
 #include <stdint.h>
 #include <time.h>
 
@@ -123,8 +123,11 @@ int cmd_stat(int argc, char** argv) {
         {0, 0, 0, 0}
     };
     
+    opt_parser_t parser;
+    opt_parser_init(&parser);
+    
     int opt;
-    while ((opt = getopt_long(argc, argv, "th", long_options, NULL)) != -1) {
+    while ((opt = opt_parse_long(&parser, argc, argv, "th", long_options, NULL)) != -1) {
         switch (opt) {
             case 't':
                 show_terse = 1;
@@ -149,15 +152,15 @@ int cmd_stat(int argc, char** argv) {
         return 0;
     }
     
-    if (optind >= argc) {
+    if (parser.optind >= argc) {
         printf("stat: missing operand\n");
         printf("Try 'stat --help' for more information.\n");
         return -1;
     }
     
     int error_count = 0;
-    for (int i = optind; i < argc; i++) {
-        if (i > optind && !show_terse) {
+    for (int i = parser.optind; i < argc; i++) {
+        if (i > parser.optind && !show_terse) {
             printf("\n");  // Separate multiple files with blank line in detailed mode
         }
         

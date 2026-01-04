@@ -1,20 +1,14 @@
 #include "sf-cmd.h"
 #include "sf-api.h"
 #include "sf-base.h"
+#include "opt_parser.h"
 #include <stdio.h>
 #include <string.h>
-#include <getopt.h>
 
 static int print_serial_for_drive(const char* drive, int show_drive_label) {
     // Validate drive string
     if (!drive || strlen(drive) == 0) {
         logerror("sn: invalid drive string");
-        return -1;
-    }
-    
-    // Ensure drive is in correct format (should be "A:" or similar)
-    if (strlen(drive) < 2 || drive[1] != ':') {
-        logerror_fmt("sn: invalid drive format: %s (expected format: A:)", drive);
         return -1;
     }
     
@@ -94,20 +88,14 @@ int cmd_sn(int argc, char** argv) {
         return -1;
     }
     
-    // Debug: log received arguments
-    logdebug_fmt("sn: argc=%d", argc);
-    for (int i = 0; i < argc; i++) {
-        if (argv[i]) {
-            logdebug_fmt("sn: argv[%d]='%s' (len=%zu)", i, argv[i], strlen(argv[i]));
-        } else {
-            logdebug_fmt("sn: argv[%d]=NULL", i);
-        }
-    }
-    
     // Ensure argv[0] is the command name (should be "sn")
     if (argc > 0 && argv[0] && strcmp(argv[0], "sn") != 0) {
         logdebug_fmt("sn: warning: argv[0] is '%s', expected 'sn'", argv[0]);
     }
+
+    opt_parser_t parser;
+    opt_parser_init(&parser);
+    parser.opterr = 0;  // Don't print errors ourselves
     
     static struct option long_options[] = {
         {"all", no_argument, 0, 'a'},
@@ -116,7 +104,9 @@ int cmd_sn(int argc, char** argv) {
     };
     
     int opt;
-    while ((opt = getopt_long(argc, argv, "ah", long_options, NULL)) != -1) {
+    int has_error = 0;
+    // Only parse options if there are arguments (argc > 1, since argv[0] is command name)
+    while (argc > 1 && (opt = opt_parse_long(&parser, argc, argv, "ah", long_options, NULL)) != -1) {
         switch (opt) {
             case 'a':
                 show_all = 1;
@@ -126,21 +116,26 @@ int cmd_sn(int argc, char** argv) {
                 break;
             case '?':
                 // Unknown option - check if optopt is valid
-                if (optopt != 0 && optopt >= 32 && optopt < 127) {
-                    logerror_fmt("sn: invalid option: -%c (optopt=%d, optind=%d)", optopt, optopt, optind);
+                if (parser.optopt != 0 && parser.optopt >= 32 && parser.optopt < 127) {
+                    logerror_fmt("sn: invalid option: -%c (optopt=%d, optind=%d)", parser.optopt, parser.optopt, parser.optind);
                     // Also show the argument that caused the error
-                    if (optind > 0 && optind <= argc && argv[optind - 1]) {
-                        logerror_fmt("sn: problematic argument: '%s'", argv[optind - 1]);
+                    if (parser.optind > 0 && parser.optind - 1 < argc && argv[parser.optind - 1]) {
+                        logerror_fmt("sn: problematic argument: '%s'", argv[parser.optind - 1]);
                     }
-                } else if (optind > 0 && optind <= argc && argv[optind - 1]) {
-                    logerror_fmt("sn: invalid option: %s (optind=%d)", argv[optind - 1], optind);
+                } else if (parser.optind > 0 && parser.optind - 1 < argc && argv[parser.optind - 1]) {
+                    logerror_fmt("sn: invalid option: %s (optind=%d)", argv[parser.optind - 1], parser.optind);
                 } else {
-                    logerror_fmt("sn: invalid option (optopt=%d, optind=%d, argc=%d)", optopt, optind, argc);
+                    logerror_fmt("sn: invalid option (optopt=%d, optind=%d, argc=%d)", parser.optopt, parser.optind, argc);
                 }
-                return -1;
+                has_error = 1;
+                break;
             default:
                 break;
         }
+    }
+    
+    if (has_error) {
+        return -1;
     }
     
     if (show_help) {
@@ -174,6 +169,7 @@ int cmd_sn(int argc, char** argv) {
     int error_count = 0;
     
     if (show_all) {
+        logdebug_fmt("sn: printing serial number for all drives");
         // Close current drive if open (needed before querying all drives)
         if (was_drive_open) {
             SFDiskClose();
@@ -195,14 +191,15 @@ int cmd_sn(int argc, char** argv) {
                 }
             }
         }
-    } else if (optind < argc) {
+    } else if (parser.optind < argc) {
+        logdebug_fmt("sn: printing serial number for specified drives");
         // Close current drive if open (needed before querying specified drives)
         if (was_drive_open) {
             SFDiskClose();
         }
         
         // Show specified drives
-        for (int i = optind; i < argc; i++) {
+        for (int i = parser.optind; i < argc; i++) {
             char drive[4] = {0};
             // Handle both "A" and "A:" formats
             if (strlen(argv[i]) > 0) {
@@ -215,11 +212,13 @@ int cmd_sn(int argc, char** argv) {
                 continue;
             }
             
+            loginfo_fmt("sn: printing serial number for drive %s", drive);
             if (print_serial_for_drive(drive, 1) != 0) {
                 error_count++;
             }
         }
     } else {
+        logdebug_fmt("sn: printing serial number for default drive");
         // Show default drive (no label) - must close before SFDiskGetSN
         // Close current drive if open (needed before querying serial number)
         if (was_drive_open) {

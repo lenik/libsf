@@ -1,12 +1,12 @@
 #include "sf-cmd.h"
 #include "sf-api.h"
 #include "string_list.h"
+#include "opt_parser.h"
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
 #include <stdlib.h>
 #include <stdint.h>
-#include <getopt.h>
 
 // Options structure for listing
 typedef struct {
@@ -252,10 +252,14 @@ int cmd_ls(int argc, char** argv) {
         {0, 0, 0, 0}
     };
     
+    opt_parser_t parser;
+    opt_parser_init(&parser);
+    
     int opt;
+    int show_help_flag = 0;
     // Only parse options if there are arguments (argc > 1, since argv[0] is command name)
-    // getopt_long stops at the first non-option argument (one that doesn't start with '-')
-    while (argc > 1 && (opt = getopt_long(argc, argv, "alRrt1h", long_options, NULL)) != -1) {
+    // opt_parse_long stops at the first non-option argument (one that doesn't start with '-')
+    while (argc > 1 && (opt = opt_parse_long(&parser, argc, argv, "alRrt1h", long_options, NULL)) != -1) {
         switch (opt) {
             case 'a':
                 show_all = 1;
@@ -279,25 +283,30 @@ int cmd_ls(int argc, char** argv) {
                 test_mode = 1;
                 break;
             case 'h':
-                printf("Usage: ls [OPTION]... [FILE]...\n");
-                printf("List directory contents.\n\n");
-                printf("Options:\n");
-                printf("  -a, --all          do not ignore entries starting with .\n");
-                printf("  -l, --long         use long listing format\n");
-                printf("  -R, --recursive    list subdirectories recursively\n");
-                printf("  -r, --reverse      reverse order while sorting\n");
-                printf("  -t                 sort by modification time\n");
-                printf("  -1                 list one file per line\n");
-                printf("  --test             test mode (debug file list buffer)\n");
-                printf("  -h, --help         display this help and exit\n");
-                return 0;
+                show_help_flag = 1;
+                break;
             default:
                 break;
         }
     }
     
+    if (show_help_flag) {
+        printf("Usage: ls [OPTION]... [FILE]...\n");
+        printf("List directory contents.\n\n");
+        printf("Options:\n");
+        printf("  -a, --all          do not ignore entries starting with .\n");
+        printf("  -l, --long         use long listing format\n");
+        printf("  -R, --recursive    list subdirectories recursively\n");
+        printf("  -r, --reverse      reverse order while sorting\n");
+        printf("  -t                 sort by modification time\n");
+        printf("  -1                 list one file per line\n");
+        printf("  --test             test mode (debug file list buffer)\n");
+        printf("  -h, --help         display this help and exit\n");
+        return 0;
+    }
+    
     // Collect remaining arguments as paths
-    for (int i = optind; i < argc; i++) {
+    for (int i = parser.optind; i < argc; i++) {
         if (path_count < 16) {
             strncpy(paths[path_count], argv[i], sizeof(paths[path_count]) - 1);
             paths[path_count][sizeof(paths[path_count]) - 1] = '\0';

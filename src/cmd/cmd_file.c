@@ -1,8 +1,8 @@
 #include "sf-cmd.h"
 #include "sf-base.h"
+#include "opt_parser.h"
 #include <stdio.h>
 #include <string.h>
-#include <getopt.h>
 #include <stdint.h>
 #include <magic.h>
 
@@ -98,27 +98,36 @@ int cmd_file(int argc, char** argv) {
         {0, 0, 0, 0}
     };
     
+    opt_parser_t parser;
+    opt_parser_init(&parser);
+    
     int opt;
-    // Parse options - getopt_long stops at first non-option argument
+    int show_help_flag = 0;
+    // Parse options - opt_parse_long stops at first non-option argument
     // This means all file arguments must come after any options
-    while ((opt = getopt_long(argc, argv, "ih", long_options, NULL)) != -1) {
+    while ((opt = opt_parse_long(&parser, argc, argv, "ih", long_options, NULL)) != -1) {
         switch (opt) {
             case 'i':
                 mime_type = 1;
                 break;
             case 'h':
-                printf("Usage: file [OPTION]... FILE...\n");
-                printf("Determine file type.\n\n");
-                printf("Options:\n");
-                printf("  -i, --mime-type     output MIME type strings\n");
-                printf("  -h, --help         display this help and exit\n");
-                return 0;
+                show_help_flag = 1;
+                break;
             default:
                 break;
         }
     }
     
-    if (optind >= argc) {
+    if (show_help_flag) {
+        printf("Usage: file [OPTION]... FILE...\n");
+        printf("Determine file type.\n\n");
+        printf("Options:\n");
+        printf("  -i, --mime-type     output MIME type strings\n");
+        printf("  -h, --help         display this help and exit\n");
+        return 0;
+    }
+    
+    if (parser.optind >= argc) {
         printf("Usage: file [OPTION]... FILE...\n");
         printf("Try 'file --help' for more information.\n");
         return -1;
@@ -131,8 +140,8 @@ int cmd_file(int argc, char** argv) {
     
     int error_count = 0;
     // Process all remaining arguments as files
-    // Start from optind (first non-option argument) to argc (end of arguments)
-    for (int i = optind; i < argc; i++) {
+    // Start from parser.optind (first non-option argument) to argc (end of arguments)
+    for (int i = parser.optind; i < argc; i++) {
         // Skip arguments that look like options (start with '-') unless they're actually files
         // But in practice, file paths shouldn't start with '-', so we process all
         if (argv[i] && strlen(argv[i]) > 0) {

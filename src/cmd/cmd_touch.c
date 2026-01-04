@@ -1,9 +1,9 @@
 #include "sf-cmd.h"
 #include "sf-base.h"
+#include "opt_parser.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
-#include <getopt.h>
 #include <time.h>
 
 static int touch_verbose = 0;
@@ -30,40 +30,49 @@ int cmd_touch(int argc, char** argv) {
         {0, 0, 0, 0}
     };
     
+    opt_parser_t parser;
+    opt_parser_init(&parser);
+    
     int file_start = 1;
-    while ((opt = getopt_long(argc, argv, "ct:r:vh", long_options, NULL)) != -1) {
+    int show_help_flag = 0;
+    while ((opt = opt_parse_long(&parser, argc, argv, "ct:r:vh", long_options, NULL)) != -1) {
         switch (opt) {
             case 'c':
                 touch_no_create = 1;
                 break;
             case 't':
-                time_string = optarg;
+                time_string = parser.optarg;
                 break;
             case 'r':
                 touch_reference = 1;
-                reference_file = optarg;
+                reference_file = parser.optarg;
                 break;
             case 'v':
                 touch_verbose = 1;
                 break;
             case 'h':
-                printf("Usage: touch [OPTION]... FILE...\n");
-                printf("Update the access and modification times of each FILE to the current time.\n\n");
-                printf("Options:\n");
-                printf("  -c, --no-create    do not create any files\n");
-                printf("  -t TIME            use specified time instead of current time\n");
-                printf("  -r, --reference=FILE  use this file's times instead of current time\n");
-                printf("  -v, --verbose      print a message for each file processed\n");
-                printf("  -h, --help         display this help and exit\n");
-                return 0;
+                show_help_flag = 1;
+                break;
             default:
                 // Unknown option, treat as file
-                file_start = optind - 1;
+                file_start = parser.optind - 1;
                 goto process_files;
         }
     }
     
-    file_start = optind;
+    if (show_help_flag) {
+        printf("Usage: touch [OPTION]... FILE...\n");
+        printf("Update the access and modification times of each FILE to the current time.\n\n");
+        printf("Options:\n");
+        printf("  -c, --no-create    do not create any files\n");
+        printf("  -t TIME            use specified time instead of current time\n");
+        printf("  -r, --reference=FILE  use this file's times instead of current time\n");
+        printf("  -v, --verbose      print a message for each file processed\n");
+        printf("  -h, --help         display this help and exit\n");
+        return 0;
+    }
+    
+    file_start = parser.optind;
     
 process_files:
     // Check if we have any file arguments

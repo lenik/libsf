@@ -1,9 +1,9 @@
 #include "sf-cmd.h"
 #include "sf-base.h"
+#include "opt_parser.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
-#include <getopt.h>
 #include <ctype.h>
 
 static int hd_offset = 0;        // -s, --skip: skip bytes
@@ -30,15 +30,19 @@ int cmd_hd(int argc, char** argv) {
         {0, 0, 0, 0}
     };
     
+    opt_parser_t parser;
+    opt_parser_init(&parser);
+    
     int opt;
     int file_start = 1;
-    while ((opt = getopt_long(argc, argv, "s:n:Cpc:h", long_options, NULL)) != -1) {
+    int show_help_flag = 0;
+    while ((opt = opt_parse_long(&parser, argc, argv, "s:n:Cpc:h", long_options, NULL)) != -1) {
         switch (opt) {
             case 's':
-                hd_offset = strtol(optarg, NULL, 0);
+                hd_offset = strtol(parser.optarg, NULL, 0);
                 break;
             case 'n':
-                hd_length = strtol(optarg, NULL, 0);
+                hd_length = strtol(parser.optarg, NULL, 0);
                 break;
             case 'C':
                 hd_canonical = 1;
@@ -47,28 +51,33 @@ int cmd_hd(int argc, char** argv) {
                 hd_plain = 1;
                 break;
             case 'c':
-                hd_columns = strtol(optarg, NULL, 0);
+                hd_columns = strtol(parser.optarg, NULL, 0);
                 if (hd_columns < 1) hd_columns = 16;
                 if (hd_columns > 256) hd_columns = 256;
                 break;
             case 'h':
-                printf("Usage: hd [OPTION]... FILE\n");
-                printf("Display file contents in hexadecimal format.\n\n");
-                printf("Options:\n");
-                printf("  -s, --skip=N        skip N bytes from start\n");
-                printf("  -n, --length=N      read only N bytes\n");
-                printf("  -C, --canonical     canonical hex+ASCII display\n");
-                printf("  -p, --plain         plain hex dump\n");
-                printf("  -c, --columns=N     bytes per line (default: 16)\n");
-                printf("  -h, --help          display this help and exit\n");
-                return 0;
+                show_help_flag = 1;
+                break;
             default:
-                file_start = optind - 1;
+                file_start = parser.optind - 1;
                 goto process_file;
         }
     }
     
-    file_start = optind;
+    if (show_help_flag) {
+        printf("Usage: hd [OPTION]... FILE\n");
+        printf("Display file contents in hexadecimal format.\n\n");
+        printf("Options:\n");
+        printf("  -s, --skip=N        skip N bytes from start\n");
+        printf("  -n, --length=N      read only N bytes\n");
+        printf("  -C, --canonical     canonical hex+ASCII display\n");
+        printf("  -p, --plain         plain hex dump\n");
+        printf("  -c, --columns=N     bytes per line (default: 16)\n");
+        printf("  -h, --help          display this help and exit\n");
+        return 0;
+    }
+    
+    file_start = parser.optind;
     
 process_file:
     if (file_start >= argc || file_start < 1) {

@@ -70,6 +70,10 @@ void show_command_help(const char* cmd);
 void show_help(const char* prog_name);
 int read_line_with_completion(char* line, size_t size);
 
+// CLI parser access (for alias commands)
+struct cli_parser;
+struct cli_parser* get_cli_parser(void);
+
 // Argument parsing helper
 // Parses command arguments using args module and returns argc/argv
 // Caller must call args_free_parsed() to free the result

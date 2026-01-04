@@ -1,17 +1,16 @@
 #include "sf-cmd.h"
+#include "opt_parser.h"
 #include <string.h>
 #include <stdio.h>
-#include <getopt.h>
 
 int cmd_mv(int argc, char** argv) {
     int force = 0;      // -f flag
     int interactive = 0; // -i flag
     int verbose_count = 0;  // -v flag count
     
-    // Reset getopt_long state to ensure clean parsing
-    optind = 1;
-    opterr = 0;
-    optopt = 0;
+    opt_parser_t parser;
+    opt_parser_init(&parser);
+    parser.opterr = 0;  // Don't print errors ourselves
     
     static struct option long_options[] = {
         {"force", no_argument, 0, 'f'},
@@ -22,7 +21,9 @@ int cmd_mv(int argc, char** argv) {
     };
     
     int opt;
-    while ((opt = getopt_long(argc, argv, "fivh", long_options, NULL)) != -1) {
+    int show_help_flag = 0;
+    int has_error = 0;
+    while ((opt = opt_parse_long(&parser, argc, argv, "fivh", long_options, NULL)) != -1) {
         switch (opt) {
             case 'f':
                 force = 1;
@@ -35,29 +36,39 @@ int cmd_mv(int argc, char** argv) {
                 log_more();
                 break;
             case 'h':
-                printf("Usage: mv [OPTION]... SOURCE... DEST\n");
-                printf("Rename SOURCE(s) to DEST.\n\n");
-                printf("Options:\n");
-                printf("  -f, --force         do not prompt before overwriting\n");
-                printf("  -i, --interactive   prompt before overwrite\n");
-                printf("  -v, --verbose       explain what is being done (can be repeated)\n");
-                printf("  -h, --help          display this help and exit\n");
-                return 0;
+                show_help_flag = 1;
+                break;
             case '?':
                 // Unknown option - getopt_long already printed error message
-                return -1;
+                has_error = 1;
+                break;
             default:
                 break;
         }
     }
     
-    if (optind + 2 > argc) {
+    if (show_help_flag) {
+        printf("Usage: mv [OPTION]... SOURCE... DEST\n");
+        printf("Rename SOURCE(s) to DEST.\n\n");
+        printf("Options:\n");
+        printf("  -f, --force         do not prompt before overwriting\n");
+        printf("  -i, --interactive   prompt before overwrite\n");
+        printf("  -v, --verbose       explain what is being done (can be repeated)\n");
+        printf("  -h, --help          display this help and exit\n");
+        return 0;
+    }
+    
+    if (has_error) {
+        return -1;
+    }
+    
+    if (parser.optind + 2 > argc) {
         printf("Usage: mv [OPTION]... SOURCE... DEST\n");
         printf("Try 'mv --help' for more information.\n");
         return -1;
     }
     
-    int source_count = argc - optind - 1;
+    int source_count = argc - parser.optind - 1;
     char* dest_name = argv[argc - 1];
     
     if (source_count < 1) {
@@ -82,7 +93,7 @@ int cmd_mv(int argc, char** argv) {
     
     // Process each source
     for (int i = 0; i < source_count; i++) {
-        char* src_name = argv[optind + i];
+        char* src_name = argv[parser.optind + i];
         char src_path[MAX_PATH];
         build_full_path(src_path, sizeof(src_path), src_name);
         

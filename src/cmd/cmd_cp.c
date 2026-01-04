@@ -1,8 +1,8 @@
 #include "sf-cmd.h"
 #include "sf-base.h"
+#include "opt_parser.h"
 #include <stdio.h>
 #include <string.h>
-#include <getopt.h>
 
 static int copy_file(const char* src, const char* dst, int force, int interactive) {
     char src_path[MAX_PATH];
@@ -94,10 +94,14 @@ int cmd_cp(int argc, char** argv) {
         {0, 0, 0, 0}
     };
     
+    opt_parser_t parser;
+    opt_parser_init(&parser);
+    
     int opt;
+    int show_help_flag = 0;
     // Only parse options if there are arguments (argc > 1, since argv[0] is command name)
-    // Note: getopt_long expects argv[0] to be program name, but we pass command name.
-    while (argc > 1 && (opt = getopt_long(argc, argv, "rfivh", long_options, NULL)) != -1) {
+    // Note: opt_parse_long expects argv[0] to be program name, but we pass command name.
+    while (argc > 1 && (opt = opt_parse_long(&parser, argc, argv, "rfivh", long_options, NULL)) != -1) {
         switch (opt) {
             case 'r':
                 recursive = 1;
@@ -113,30 +117,35 @@ int cmd_cp(int argc, char** argv) {
                 log_more();
                 break;
             case 'h':
-                printf("Usage: cp [OPTION]... SOURCE... DEST\n");
-                printf("Copy SOURCE(s) to DEST.\n\n");
-                printf("Options:\n");
-                printf("  -r, --recursive    copy directories recursively\n");
-                printf("  -f, --force         do not prompt before overwriting\n");
-                printf("  -i, --interactive   prompt before overwrite\n");
-                printf("  -v, --verbose       explain what is being done (can be repeated)\n");
-                printf("  -h, --help          display this help and exit\n");
-                return 0;
+                show_help_flag = 1;
+                break;
             default:
                 break;
         }
     }
     
-    // Need at least 2 arguments: source and destination (optind points to first non-option arg)
-    // After getopt, optind points to first non-option argument
-    // We need: optind (source) and at least one more (dest), so optind + 1 < argc
-    if (optind + 1 >= argc) {
+    if (show_help_flag) {
+        printf("Usage: cp [OPTION]... SOURCE... DEST\n");
+        printf("Copy SOURCE(s) to DEST.\n\n");
+        printf("Options:\n");
+        printf("  -r, --recursive    copy directories recursively\n");
+        printf("  -f, --force         do not prompt before overwriting\n");
+        printf("  -i, --interactive   prompt before overwrite\n");
+        printf("  -v, --verbose       explain what is being done (can be repeated)\n");
+        printf("  -h, --help          display this help and exit\n");
+        return 0;
+    }
+    
+    // Need at least 2 arguments: source and destination (parser.optind points to first non-option arg)
+    // After opt_parse_long, parser.optind points to first non-option argument
+    // We need: parser.optind (source) and at least one more (dest), so parser.optind + 1 < argc
+    if (parser.optind + 1 >= argc) {
         printf("Usage: cp [OPTION]... SOURCE... DEST\n");
         printf("Try 'cp --help' for more information.\n");
         return -1;
     }
     
-    int source_count = argc - optind - 1;
+    int source_count = argc - parser.optind - 1;
     char* dest_name = argv[argc - 1];
     
     if (source_count < 1) {
@@ -161,7 +170,7 @@ int cmd_cp(int argc, char** argv) {
     
     // Process each source
     for (int i = 0; i < source_count; i++) {
-        char* src_name = argv[optind + i];
+        char* src_name = argv[parser.optind + i];
         char src_path[MAX_PATH];
         build_full_path(src_path, sizeof(src_path), src_name);
         

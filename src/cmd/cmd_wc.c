@@ -1,8 +1,8 @@
 #include "sf-cmd.h"
 #include "sf-base.h"
+#include "opt_parser.h"
 #include <stdio.h>
 #include <string.h>
-#include <getopt.h>
 #include <ctype.h>
 
 int cmd_wc(int argc, char** argv) {
@@ -20,8 +20,12 @@ int cmd_wc(int argc, char** argv) {
         {0, 0, 0, 0}
     };
     
+    opt_parser_t parser;
+    opt_parser_init(&parser);
+    
     int opt;
-    while ((opt = getopt_long(argc, argv, "lwcmh", long_options, NULL)) != -1) {
+    int show_help_flag = 0;
+    while ((opt = opt_parse_long(&parser, argc, argv, "lwcmh", long_options, NULL)) != -1) {
         switch (opt) {
             case 'l':
                 count_lines = 1;
@@ -36,20 +40,25 @@ int cmd_wc(int argc, char** argv) {
                 count_chars = 1;
                 break;
             case 'h':
-                printf("Usage: wc [OPTION]... [FILE]...\n");
-                printf("Print newline, word, and byte counts for each FILE.\n\n");
-                printf("Options:\n");
-                printf("  -l, --lines         print the newline counts\n");
-                printf("  -w, --words         print the word counts\n");
-                printf("  -c, --bytes         print the byte counts\n");
-                printf("  -m, --chars         print the character counts\n");
-                printf("  -h, --help          display this help and exit\n");
-                printf("\n");
-                printf("If no option is specified, -lwc is assumed.\n");
-                return 0;
+                show_help_flag = 1;
+                break;
             default:
                 break;
         }
+    }
+    
+    if (show_help_flag) {
+        printf("Usage: wc [OPTION]... [FILE]...\n");
+        printf("Print newline, word, and byte counts for each FILE.\n\n");
+        printf("Options:\n");
+        printf("  -l, --lines         print the newline counts\n");
+        printf("  -w, --words         print the word counts\n");
+        printf("  -c, --bytes         print the byte counts\n");
+        printf("  -m, --chars         print the character counts\n");
+        printf("  -h, --help          display this help and exit\n");
+        printf("\n");
+        printf("If no option is specified, -lwc is assumed.\n");
+        return 0;
     }
     
     // If no specific option, count all
@@ -60,7 +69,7 @@ int cmd_wc(int argc, char** argv) {
     }
     
     // If no files specified, read from stdin (not supported in this environment)
-    if (optind >= argc) {
+    if (parser.optind >= argc) {
         printf("Usage: wc [OPTION]... [FILE]...\n");
         printf("Try 'wc --help' for more information.\n");
         return -1;
@@ -73,7 +82,7 @@ int cmd_wc(int argc, char** argv) {
     int file_count = 0;
     int error_count = 0;
     
-    for (int i = optind; i < argc; i++) {
+    for (int i = parser.optind; i < argc; i++) {
         char full_path[MAX_PATH];
         build_full_path(full_path, sizeof(full_path), argv[i]);
         

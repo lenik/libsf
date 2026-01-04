@@ -15,9 +15,9 @@
 
 #include "sf-cmd.h"
 #include "sf-base.h"
+#include "opt_parser.h"
 #include <stdio.h>
 #include <string.h>
-#include <getopt.h>
 #include <stdlib.h>
 #include <unistd.h>
 #include <sys/stat.h>
@@ -241,8 +241,11 @@ int cmd_man(int argc, char** argv) {
         {0, 0, 0, 0}
     };
     
+    opt_parser_t parser;
+    opt_parser_init(&parser);
+    
     int opt;
-    while ((opt = getopt_long(argc, argv, "lh", long_options, NULL)) != -1) {
+    while ((opt = opt_parse_long(&parser, argc, argv, "lh", long_options, NULL)) != -1) {
         switch (opt) {
             case 'l':
                 list_pages = 1;
@@ -275,13 +278,13 @@ int cmd_man(int argc, char** argv) {
         return 0;
     }
     
-    if (optind >= argc) {
+    if (parser.optind >= argc) {
         printf("man: missing command name\n");
         printf("Try 'man --help' for more information.\n");
         return -1;
     }
     
-    const char* cmd_name = argv[optind];
+    const char* cmd_name = argv[parser.optind];
     char* man_path = find_man_page(cmd_name);
     
     if (man_path == NULL) {

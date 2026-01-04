@@ -1,95 +1,35 @@
 #include "sf-cmd.h"
+#include "cli_parser.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
 
-// Alias storage structure
-typedef struct AliasEntry {
-    char name[64];
-    char value[512];
-    struct AliasEntry* next;
-} AliasEntry;
-
-static AliasEntry* alias_list = NULL;
-
-// Get alias value by name (exported)
+// Get alias value by name (exported, for backward compatibility)
+// Now uses cli_parser internally
 const char* alias_get(const char* name) {
-    AliasEntry* entry = alias_list;
-    while (entry) {
-        if (strcmp(entry->name, name) == 0) {
-            return entry->value;
-        }
-        entry = entry->next;
+    struct cli_parser* parser = get_cli_parser();
+    if (!parser) {
+        return NULL;
     }
-    return NULL;
+    return cli_parser_get_alias(parser, name);
 }
 
-// Set alias
-static void set_alias(const char* name, const char* value) {
-    // Check if alias already exists
-    AliasEntry* entry = alias_list;
-    while (entry) {
-        if (strcmp(entry->name, name) == 0) {
-            // Update existing alias
-            strncpy(entry->value, value, sizeof(entry->value) - 1);
-            entry->value[sizeof(entry->value) - 1] = '\0';
-            return;
-        }
-        entry = entry->next;
-    }
-    
-    // Create new alias
-    entry = malloc(sizeof(AliasEntry));
-    if (!entry) {
-        logerror_fmt("alias: failed to allocate memory");
-        return;
-    }
-    
-    strncpy(entry->name, name, sizeof(entry->name) - 1);
-    entry->name[sizeof(entry->name) - 1] = '\0';
-    strncpy(entry->value, value, sizeof(entry->value) - 1);
-    entry->value[sizeof(entry->value) - 1] = '\0';
-    entry->next = alias_list;
-    alias_list = entry;
-}
-
-// Remove alias
-static void remove_alias(const char* name) {
-    AliasEntry* prev = NULL;
-    AliasEntry* entry = alias_list;
-    
-    while (entry) {
-        if (strcmp(entry->name, name) == 0) {
-            if (prev) {
-                prev->next = entry->next;
-            } else {
-                alias_list = entry->next;
-            }
-            free(entry);
-            return;
-        }
-        prev = entry;
-        entry = entry->next;
-    }
-}
-
-// List all aliases
-static void list_aliases(void) {
-    AliasEntry* entry = alias_list;
-    if (!entry) {
-        return;
-    }
-    
-    while (entry) {
-        printf("alias %s='%s'\n", entry->name, entry->value);
-        entry = entry->next;
-    }
+// Callback for listing aliases
+static void list_alias_callback(const char* name, const char* value, void* user_data) {
+    (void)user_data;
+    printf("alias %s='%s'\n", name, value);
 }
 
 int cmd_alias(int argc, char** argv) {
+    struct cli_parser* parser = get_cli_parser();
+    if (!parser) {
+        logerror_fmt("alias: CLI parser not initialized");
+        return -1;
+    }
+    
     if (argc < 2) {
         // List all aliases
-        list_aliases();
+        cli_parser_enumerate_aliases(parser, list_alias_callback, NULL);
         return 0;
     }
     
@@ -131,16 +71,28 @@ int cmd_alias(int argc, char** argv) {
     
     if (value_len == 0) {
         // Remove alias if value is empty
-        remove_alias(name);
+        if (cli_parser_remove_alias(parser, name) != 0) {
+            logerror_fmt("alias: alias '%s' not found", name);
+            return -1;
+        }
     } else {
         // Set alias
-        set_alias(name, value);
+        if (cli_parser_set_alias(parser, name, value) != 0) {
+            logerror_fmt("alias: failed to set alias");
+            return -1;
+        }
     }
     
     return 0;
 }
 
 int cmd_unalias(int argc, char** argv) {
+    struct cli_parser* parser = get_cli_parser();
+    if (!parser) {
+        logerror_fmt("unalias: CLI parser not initialized");
+        return -1;
+    }
+    
     if (argc < 2) {
         logerror_fmt("unalias: usage: unalias NAME");
         return -1;
@@ -154,28 +106,32 @@ int cmd_unalias(int argc, char** argv) {
     }
     
     // Check if alias exists
-    if (!alias_get(name)) {
+    if (!cli_parser_get_alias(parser, name)) {
         logerror_fmt("unalias: alias '%s' not found", name);
         return -1;
     }
     
-    remove_alias(name);
+    if (cli_parser_remove_alias(parser, name) != 0) {
+        logerror_fmt("unalias: failed to remove alias '%s'", name);
+        return -1;
+    }
+    
     return 0;
 }
 
-// Initialize default aliases
+// Initialize default aliases (now a no-op, handled by cli_parser initialization)
 void init_default_aliases(void) {
-    set_alias("d", "ls -al");
-    set_alias("cd..", "cd ..");
+    // Aliases are now initialized in initialize_sf_cmd() using cli_parser
+    // This function is kept for backward compatibility
 }
 
 // Get all aliases for completion (exported)
 void alias_enumerate(void (*callback)(const char* name, const char* value, void* user_data), void* user_data) {
-    AliasEntry* entry = alias_list;
-    while (entry) {
-        callback(entry->name, entry->value, user_data);
-        entry = entry->next;
+    struct cli_parser* parser = get_cli_parser();
+    if (!parser) {
+        return;
     }
+    cli_parser_enumerate_aliases(parser, callback, user_data);
 }
 
 static const char* alias_aliases[] = { NULL };

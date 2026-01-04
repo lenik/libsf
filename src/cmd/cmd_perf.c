@@ -1,9 +1,9 @@
 #include "sf-cmd.h"
 #include "sf-base.h"
+#include "opt_parser.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
-#include <getopt.h>
 #include <stdint.h>
 #include <time.h>
 #include <sys/time.h>
@@ -703,24 +703,28 @@ int cmd_perf(int argc, char** argv) {
         {0, 0, 0, 0}
     };
     
+    opt_parser_t parser;
+    opt_parser_init(&parser);
+    
     int opt;
+    int show_help_flag = 0;
     // Only parse options if there are arguments (argc > 1, since argv[0] is command name)
-    while (argc > 1 && (opt = getopt_long(argc, argv, "s:i:b:hr", long_options, NULL)) != -1) {
+    while (argc > 1 && (opt = opt_parse_long(&parser, argc, argv, "s:i:b:hr", long_options, NULL)) != -1) {
         switch (opt) {
             case 's':
-                if (optarg) {
-                config.test_size = atoi(optarg) * 1024;  // Convert KB to bytes
+                if (parser.optarg) {
+                config.test_size = atoi(parser.optarg) * 1024;  // Convert KB to bytes
                 }
                 break;
             case 'i':
-                if (optarg) {
-                config.num_iterations = atoi(optarg);
+                if (parser.optarg) {
+                config.num_iterations = atoi(parser.optarg);
                 }
                 break;
             case 'b':
                 // Add custom block size
-                if (optarg && config.num_block_sizes < 16) {
-                    config.block_sizes[config.num_block_sizes++] = atoi(optarg);
+                if (parser.optarg && config.num_block_sizes < 16) {
+                    config.block_sizes[config.num_block_sizes++] = atoi(parser.optarg);
                 }
                 break;
             case 'r':
@@ -739,20 +743,25 @@ int cmd_perf(int argc, char** argv) {
                 config.integrity_check = 1;
                 break;
             case 'h':
-                printf("Usage: perf [OPTIONS]\n");
-                printf("Perform I/O performance testing.\n\n");
-                printf("Options:\n");
-                printf("  -s, --size SIZE       Test size in KB (default: 1024)\n");
-                printf("  -i, --iterations N   Number of iterations (default: 1)\n");
-                printf("  -b, --block-size N    Block size in bytes (can be repeated)\n");
-                printf("  --sequential          Run sequential read/write tests\n");
-                printf("  -r, --random          Run random read/write tests\n");
-                printf("  --integrity           Run integrity checks\n");
-                printf("  -h, --help           Show this help\n");
-                return 0;
+                show_help_flag = 1;
+                break;
             default:
                 break;
         }
+    }
+    
+    if (show_help_flag) {
+        printf("Usage: perf [OPTIONS]\n");
+        printf("Perform I/O performance testing.\n\n");
+        printf("Options:\n");
+        printf("  -s, --size SIZE       Test size in KB (default: 1024)\n");
+        printf("  -i, --iterations N   Number of iterations (default: 1)\n");
+        printf("  -b, --block-size N    Block size in bytes (can be repeated)\n");
+        printf("  --sequential          Run sequential read/write tests\n");
+        printf("  -r, --random          Run random read/write tests\n");
+        printf("  --integrity           Run integrity checks\n");
+        printf("  -h, --help           Show this help\n");
+        return 0;
     }
     
     // Default: run all tests if none specified

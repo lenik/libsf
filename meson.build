@@ -91,7 +91,9 @@ common_sources = files(
 # Utility sources
 util_sources = files(
   'src/util/prefix_map.c',
-  'src/util/args.c'
+  'src/util/args.c',
+  'src/util/opt_parser.c',
+  'src/cli_parser.c'
 )
 
 # Command sources
@@ -230,6 +232,8 @@ install_headers(
   'include/logging.h',
   'include/prefix_map.h',
   'include/args.h',
+  'include/opt_parser.h',
+  'include/cli_parser.h',
   'include/string_list.h',
   'include/wstring_list.h',
   'include/fileent_list.h',

@@ -1,9 +1,9 @@
 #include "sf-cmd.h"
 #include "sf-base.h"
+#include "opt_parser.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
-#include <getopt.h>
 
 static int head_lines = 10;      // -n, --lines: number of lines (default: 10)
 static int head_bytes = -1;      // -c, --bytes: number of bytes
@@ -26,16 +26,20 @@ int cmd_head(int argc, char** argv) {
         {0, 0, 0, 0}
     };
     
+    opt_parser_t parser;
+    opt_parser_init(&parser);
+    
     int opt;
     int file_start = 1;
-    while ((opt = getopt_long(argc, argv, "n:c:qvh", long_options, NULL)) != -1) {
+    int show_help_flag = 0;
+    while ((opt = opt_parse_long(&parser, argc, argv, "n:c:qvh", long_options, NULL)) != -1) {
         switch (opt) {
             case 'n':
-                head_lines = strtol(optarg, NULL, 0);
+                head_lines = strtol(parser.optarg, NULL, 0);
                 if (head_lines < 0) head_lines = 10;
                 break;
             case 'c':
-                head_bytes = strtol(optarg, NULL, 0);
+                head_bytes = strtol(parser.optarg, NULL, 0);
                 if (head_bytes < 0) head_bytes = -1;
                 break;
             case 'q':
@@ -47,22 +51,27 @@ int cmd_head(int argc, char** argv) {
                 head_quiet = 0;
                 break;
             case 'h':
-                printf("Usage: head [OPTION]... FILE\n");
-                printf("Print the first 10 lines (or bytes) of FILE.\n\n");
-                printf("Options:\n");
-                printf("  -n, --lines=N       print first N lines (default: 10)\n");
-                printf("  -c, --bytes=N      print first N bytes\n");
-                printf("  -q, --quiet         never print file headers\n");
-                printf("  -v, --verbose       always print file headers\n");
-                printf("  -h, --help          display this help and exit\n");
-                return 0;
+                show_help_flag = 1;
+                break;
             default:
-                file_start = optind - 1;
+                file_start = parser.optind - 1;
                 goto process_file;
         }
     }
     
-    file_start = optind;
+    if (show_help_flag) {
+        printf("Usage: head [OPTION]... FILE\n");
+        printf("Print the first 10 lines (or bytes) of FILE.\n\n");
+        printf("Options:\n");
+        printf("  -n, --lines=N       print first N lines (default: 10)\n");
+        printf("  -c, --bytes=N      print first N bytes\n");
+        printf("  -q, --quiet         never print file headers\n");
+        printf("  -v, --verbose       always print file headers\n");
+        printf("  -h, --help          display this help and exit\n");
+        return 0;
+    }
+    
+    file_start = parser.optind;
     
 process_file:
     if (file_start >= argc || file_start < 1) {

@@ -1,8 +1,8 @@
 #include "sf-cmd.h"
+#include "opt_parser.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
-#include <getopt.h>
 
 static void print_tree_recursive(const char* path, const char* prefix, int is_last, int show_all, int dirs_only, int max_depth, int current_depth) {
     if (max_depth >= 0 && current_depth >= max_depth) {
@@ -133,8 +133,12 @@ int cmd_tree(int argc, char** argv) {
         {0, 0, 0, 0}
     };
     
+    opt_parser_t parser;
+    opt_parser_init(&parser);
+    
     int opt;
-    while ((opt = getopt_long(argc, argv, "adL:h", long_options, NULL)) != -1) {
+    int show_help_flag = 0;
+    while ((opt = opt_parse_long(&parser, argc, argv, "adL:h", long_options, NULL)) != -1) {
         switch (opt) {
             case 'a':
                 show_all = 1;
@@ -143,23 +147,28 @@ int cmd_tree(int argc, char** argv) {
                 dirs_only = 1;
                 break;
             case 'L':
-                max_depth = strtol(optarg, NULL, 0);
+                max_depth = strtol(parser.optarg, NULL, 0);
                 break;
             case 'h':
-                printf("Usage: tree [OPTION]... [DIRECTORY]\n");
-                printf("List directory contents in tree format.\n\n");
-                printf("Options:\n");
-                printf("  -a, --all          do not ignore entries starting with .\n");
-                printf("  -d, --dirsfirst    list directories only\n");
-                printf("  -L, --max-depth=N   max display depth of the directory tree\n");
-                printf("  -h, --help         display this help and exit\n");
-                return 0;
+                show_help_flag = 1;
+                break;
             default:
                 break;
         }
     }
     
-    const char* path = (optind < argc && argv[optind]) ? argv[optind] : current_path;
+    if (show_help_flag) {
+        printf("Usage: tree [OPTION]... [DIRECTORY]\n");
+        printf("List directory contents in tree format.\n\n");
+        printf("Options:\n");
+        printf("  -a, --all          do not ignore entries starting with .\n");
+        printf("  -d, --dirsfirst    list directories only\n");
+        printf("  -L, --max-depth=N   max display depth of the directory tree\n");
+        printf("  -h, --help         display this help and exit\n");
+        return 0;
+    }
+    
+    const char* path = (parser.optind < argc && argv[parser.optind]) ? argv[parser.optind] : current_path;
     
     char full_path[MAX_PATH];
     build_full_path(full_path, sizeof(full_path), path);

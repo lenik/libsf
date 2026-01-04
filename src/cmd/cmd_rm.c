@@ -1,7 +1,7 @@
 #include "sf-cmd.h"
+#include "opt_parser.h"
 #include <stdio.h>
 #include <string.h>
-#include <getopt.h>
 
 int cmd_rm(int argc, char** argv) {
     int force = 0;      // -f flag
@@ -16,8 +16,12 @@ int cmd_rm(int argc, char** argv) {
         {0, 0, 0, 0}
     };
     
+    opt_parser_t parser;
+    opt_parser_init(&parser);
+    
     int opt;
-    while ((opt = getopt_long(argc, argv, "fivh", long_options, NULL)) != -1) {
+    int show_help_flag = 0;
+    while ((opt = opt_parse_long(&parser, argc, argv, "fivh", long_options, NULL)) != -1) {
         switch (opt) {
             case 'f':
                 force = 1;
@@ -29,27 +33,32 @@ int cmd_rm(int argc, char** argv) {
                 verbose = 1;
                 break;
             case 'h':
-                printf("Usage: rm [OPTION]... FILE...\n");
-                printf("Remove files.\n\n");
-                printf("Options:\n");
-                printf("  -f, --force         ignore nonexistent files, never prompt\n");
-                printf("  -i, --interactive   prompt before every removal\n");
-                printf("  -v, --verbose       explain what is being done\n");
-                printf("  -h, --help          display this help and exit\n");
-                return 0;
+                show_help_flag = 1;
+                break;
             default:
                 break;
         }
     }
     
-    if (optind >= argc) {
+    if (show_help_flag) {
+        printf("Usage: rm [OPTION]... FILE...\n");
+        printf("Remove files.\n\n");
+        printf("Options:\n");
+        printf("  -f, --force         ignore nonexistent files, never prompt\n");
+        printf("  -i, --interactive   prompt before every removal\n");
+        printf("  -v, --verbose       explain what is being done\n");
+        printf("  -h, --help          display this help and exit\n");
+        return 0;
+    }
+    
+    if (parser.optind >= argc) {
         printf("Usage: rm [OPTION]... FILE...\n");
         printf("Try 'rm --help' for more information.\n");
         return -1;
     }
     
     int error_count = 0;
-    for (int i = optind; i < argc; i++) {
+    for (int i = parser.optind; i < argc; i++) {
         char full_path[MAX_PATH];
         build_full_path(full_path, sizeof(full_path), argv[i]);
         

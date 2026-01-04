@@ -1,9 +1,9 @@
 #include "sf-cmd.h"
 #include "sf-base.h"
+#include "opt_parser.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
-#include <getopt.h>
 #include <ctype.h>
 
 static int strings_min_len = 4;   // -n, --bytes: minimum string length
@@ -27,12 +27,16 @@ int cmd_strings(int argc, char** argv) {
         {0, 0, 0, 0}
     };
     
+    opt_parser_t parser;
+    opt_parser_init(&parser);
+    
     int opt;
     int file_start = 1;
-    while ((opt = getopt_long(argc, argv, "n:af:t:h", long_options, NULL)) != -1) {
+    int show_help_flag = 0;
+    while ((opt = opt_parse_long(&parser, argc, argv, "n:af:t:h", long_options, NULL)) != -1) {
         switch (opt) {
             case 'n':
-                strings_min_len = strtol(optarg, NULL, 0);
+                strings_min_len = strtol(parser.optarg, NULL, 0);
                 if (strings_min_len < 1) strings_min_len = 4;
                 break;
             case 'a':
@@ -42,34 +46,39 @@ int cmd_strings(int argc, char** argv) {
                 strings_print_offset = 1;
                 break;
             case 't':
-                if (strcmp(optarg, "o") == 0 || strcmp(optarg, "octal") == 0) {
+                if (strcmp(parser.optarg, "o") == 0 || strcmp(parser.optarg, "octal") == 0) {
                     strings_radix = 0;
                     strings_print_offset = 1;
-                } else if (strcmp(optarg, "x") == 0 || strcmp(optarg, "hex") == 0) {
+                } else if (strcmp(parser.optarg, "x") == 0 || strcmp(parser.optarg, "hex") == 0) {
                     strings_radix = 1;
                     strings_print_offset = 1;
-                } else if (strcmp(optarg, "d") == 0 || strcmp(optarg, "decimal") == 0) {
+                } else if (strcmp(parser.optarg, "d") == 0 || strcmp(parser.optarg, "decimal") == 0) {
                     strings_radix = 2;
                     strings_print_offset = 1;
                 }
                 break;
             case 'h':
-                printf("Usage: strings [OPTION]... FILE\n");
-                printf("Print the sequences of printable characters in files.\n\n");
-                printf("Options:\n");
-                printf("  -n, --bytes=N       print sequences of at least N characters (default: 4)\n");
-                printf("  -a, --all          scan entire file (default: scan data sections)\n");
-                printf("  -f, --print-file-name  print file name before each string\n");
-                printf("  -t, --radix={o|x|d}  print offset before each string (o=octal, x=hex, d=decimal)\n");
-                printf("  -h, --help         display this help and exit\n");
-                return 0;
+                show_help_flag = 1;
+                break;
             default:
-                file_start = optind - 1;
+                file_start = parser.optind - 1;
                 goto process_file;
         }
     }
     
-    file_start = optind;
+    if (show_help_flag) {
+        printf("Usage: strings [OPTION]... FILE\n");
+        printf("Print the sequences of printable characters in files.\n\n");
+        printf("Options:\n");
+        printf("  -n, --bytes=N       print sequences of at least N characters (default: 4)\n");
+        printf("  -a, --all          scan entire file (default: scan data sections)\n");
+        printf("  -f, --print-file-name  print file name before each string\n");
+        printf("  -t, --radix={o|x|d}  print offset before each string (o=octal, x=hex, d=decimal)\n");
+        printf("  -h, --help         display this help and exit\n");
+        return 0;
+    }
+    
+    file_start = parser.optind;
     
 process_file:
     if (file_start >= argc || file_start < 1) {

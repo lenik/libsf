@@ -12,6 +12,7 @@
 #include "sf-cmd.h"
 #include "prefix_map.h"
 #include "args.h"
+#include "cli_parser.h"
 
 // ============================================================================
 // Global state and common functions (from cmd_common.c)
@@ -496,18 +497,46 @@ int check_sigint(void) {
     return 0;
 }
 
-int run_cmd(const char *type, CommandDescriptor *cmd_desc, int argc, char** argv) {
-    optind = 0;
+int run_cmd(const char *type, const CommandDescriptor *cmd_desc, int argc, char** argv) {
+    optind = 1;
     opterr = 0;
     optopt = 0;
-    loglog_fmt("Executing command (%s): %s", type, cmd_desc->name);
+    loglog_fmt("Executing command (%s): %s, argc=%d", type, cmd_desc->name, argc);
     for (int i = 0; i < argc; i++) {
         loglog_fmt("argv[%d]=%s", i, argv[i]);
     }
     return cmd_desc->execute(argc, argv);
 }
 
-int main(int argc, char *argv[]) {
+// Forward declarations
+static void initialize_sf_cmd(void);
+static int parse_main_options(int argc, char *argv[]);
+static int setup_drive(void);
+static int execute_non_interactive(int argc, char *argv[], int cmd_arg_start);
+static void run_interactive_loop(void);
+
+// CLI parser handlers
+static bool drive_change_handler_can_handle(cli_handler_t* handler, const char* cmd_name, int argc, char** argv);
+static int drive_change_handler_handle(cli_handler_t* handler, const char* cmd_name, int argc, char** argv, cli_redirection_t* redir);
+static bool cmd_handler_can_handle(cli_handler_t* handler, const char* cmd_name, int argc, char** argv);
+static int cmd_handler_handle(cli_handler_t* handler, const char* cmd_name, int argc, char** argv, cli_redirection_t* redir);
+
+// Global CLI parser instance
+static cli_parser_t* g_cli_parser = NULL;
+
+// Get the global CLI parser (for use by alias commands)
+cli_parser_t* get_cli_parser(void) {
+    return g_cli_parser;
+}
+
+// Error callback for CLI parser
+static void cli_parser_error_callback(const char* message, void* context) {
+    (void)context;
+    fprintf(stderr, "%s\n", message);
+}
+
+// Initialize sf-cmd: SIGINT handler, completion, commands, aliases
+static void initialize_sf_cmd(void) {
     // Install SIGINT handler to catch Ctrl-C
     struct sigaction sa;
     sa.sa_handler = sigint_handler;
@@ -524,10 +553,43 @@ int main(int argc, char *argv[]) {
     // Install all commands
     install_all_commands();
     
-    // Initialize default aliases
-    init_default_aliases();
+    // Create CLI parser (no external alias resolver - will use internal)
+    g_cli_parser = cli_parser_create(NULL, NULL);
+    if (!g_cli_parser) {
+        fprintf(stderr, "Failed to create CLI parser\n");
+        exit(1);
+    }
     
-    // Parse command line options using getopt
+    // Set error callback
+    cli_parser_set_error_callback(g_cli_parser, cli_parser_error_callback, NULL);
+    
+    // Set args context for wildcard expansion
+    cli_parser_set_args_context(g_cli_parser, (void*)enum_dir_items, (void*)current_path, NULL);
+    
+    // Register drive change handler (first, so it's tried before cmd_handler)
+    cli_handler_t drive_handler = {
+        .can_handle = drive_change_handler_can_handle,
+        .handle = drive_change_handler_handle,
+        .context = NULL
+    };
+    cli_parser_register_handler(g_cli_parser, &drive_handler);
+    
+    // Register command handler (second)
+    cli_handler_t cmd_handler = {
+        .can_handle = cmd_handler_can_handle,
+        .handle = cmd_handler_handle,
+        .context = NULL
+    };
+    cli_parser_register_handler(g_cli_parser, &cmd_handler);
+    
+    // Initialize default aliases using cli_parser
+    cli_parser_set_alias(g_cli_parser, "d", "ls -al");
+    cli_parser_set_alias(g_cli_parser, "cd..", "cd ..");
+}
+
+// Parse main command-line options
+// Returns: cmd_arg_start index, or -1 if no command arguments
+static int parse_main_options(int argc, char *argv[]) {
     optind = 1;  // Reset getopt
     opterr = 0;  // Don't print errors ourselves
     
@@ -543,13 +605,13 @@ int main(int argc, char *argv[]) {
     };
     
     int opt;
-    int cmd_arg_start = -1;
-    
+    int should_show_help = 0;
+    int has_error = 0;
     while ((opt = getopt_long(argc, argv, "hb:P:p:vq", long_options, NULL)) != -1) {
         switch (opt) {
             case 'h':
-                show_help(argv[0]);
-                return 0;
+                should_show_help = 1;
+                break;
             case 'b':
                 set_drive_name(optarg);
                 break;
@@ -582,19 +644,25 @@ int main(int argc, char *argv[]) {
                 } else {
                     fprintf(stderr, "Unknown option: %s\n", argv[optind - 1]);
                 }
-                show_help(argv[0]);
-                return 1;
+                has_error = 1;
+                should_show_help = 1;
+                break;
             default:
                 break;
         }
     }
     
+    if (should_show_help) {
+        show_help(argv[0]);
+        return -2;  // Special return value to indicate help was shown or error
+    }
+    
     // Command arguments start at optind
-    cmd_arg_start = (optind < argc) ? optind : -1;
+    return (optind < argc) ? optind : -1;
+}
 
-    // Auto-exec with rlwrap if needed (only in interactive mode, before opening drive)
-    completion_auto_rlwrap(argc, argv, (cmd_arg_start < 0));
-
+// Setup drive: get drive, open it, initialize CWD
+static int setup_drive(void) {
     logmesg("Starting sf-cmd utility");
     
     // If no password specified, try to read from $HOME/.sfpass
@@ -613,14 +681,14 @@ int main(int argc, char *argv[]) {
         logmesg("No specific drive specified, finding first available drive");
         if (get_first_drive(drive, sizeof(drive)) != 0) {
             fprintf(stderr, "Failed to find available drive\n");
-            return 1;
+            return -1;
         }
     }
     
     // Open the drive
     if (open_drive(drive) != 0) {
         fprintf(stderr, "Failed to open drive\n");
-        return 1;
+        return -1;
     }
     
     // Initialize drive CWD
@@ -638,167 +706,83 @@ int main(int argc, char *argv[]) {
     }
     logmesg_fmt("Current path set to: %s", current_path);
     
+    return 0;
+}
+
+
+// Execute commands from command line arguments (non-interactive mode)
+// Returns 0 on success, -1 on error
+static int execute_non_interactive(int argc, char *argv[], int cmd_arg_start) {
+    // Build command string from remaining arguments
+    char cmd_line[1024] = {0};
+    int cmd_len = 0;
+    for (int i = cmd_arg_start; i < argc && cmd_len < sizeof(cmd_line) - 1; i++) {
+        int arg_len = strlen(argv[i]);
+        if (cmd_len > 0 && cmd_len + 1 < sizeof(cmd_line) - 1) {
+            cmd_line[cmd_len++] = ' ';
+        }
+        int copy_len = sizeof(cmd_line) - cmd_len - 1;
+        if (arg_len < copy_len) copy_len = arg_len;
+        strncpy(cmd_line + cmd_len, argv[i], copy_len);
+        cmd_len += copy_len;
+    }
+    cmd_line[cmd_len] = '\0';
+    
+    // Update args context with current path (for wildcard expansion)
+    cli_parser_set_args_context(g_cli_parser, (void*)enum_dir_items, (void*)current_path, NULL);
+    
+    // Parse and execute using cli_parser
+    int result = cli_parser_parse_line(g_cli_parser, cmd_line);
+    
+    return (result == 0) ? 0 : -1;
+}
+
+int main(int argc, char *argv[]) {
+    // Initialize sf-cmd
+    initialize_sf_cmd();
+    
+    // Parse command line options
+    int cmd_arg_start = parse_main_options(argc, argv);
+    if (cmd_arg_start == -2) {
+        // Help was shown or error occurred
+        return 1;
+    }
+    
+    // Auto-exec with rlwrap if needed (only in interactive mode, before opening drive)
+    completion_auto_rlwrap(argc, argv, (cmd_arg_start < 0));
+    
+    // Setup drive: get drive, open it, initialize CWD
+    if (setup_drive() != 0) {
+        return 1;
+    }
+    
     // If command arguments provided, execute and exit
     if (cmd_arg_start >= 0) {
-        // Build command string from remaining arguments
-        char cmd_line[1024] = {0};
-        int cmd_len = 0;
-        for (int i = cmd_arg_start; i < argc && cmd_len < sizeof(cmd_line) - 1; i++) {
-            int arg_len = strlen(argv[i]);
-            if (cmd_len > 0 && cmd_len + 1 < sizeof(cmd_line) - 1) {
-                cmd_line[cmd_len++] = ' ';
-            }
-            int copy_len = sizeof(cmd_line) - cmd_len - 1;
-            if (arg_len < copy_len) copy_len = arg_len;
-            strncpy(cmd_line + cmd_len, argv[i], copy_len);
-            cmd_len += copy_len;
+        if (execute_non_interactive(argc, argv, cmd_arg_start) != 0) {
+            return 1;
         }
-        cmd_line[cmd_len] = '\0';
-        
-        // Split commands by semicolon and execute each (similar to interactive loop)
-        char* cmd_start = cmd_line;
-        char* cmd_end;
-        
-        do {
-            // Find next semicolon or end of string
-            cmd_end = strchr(cmd_start, ';');
-            char single_cmd[512];
-            
-            if (cmd_end) {
-                // Found semicolon - extract command up to semicolon
-                int cmd_len = cmd_end - cmd_start;
-                if (cmd_len >= sizeof(single_cmd)) {
-                    cmd_len = sizeof(single_cmd) - 1;
-                }
-                strncpy(single_cmd, cmd_start, cmd_len);
-                single_cmd[cmd_len] = '\0';
-                cmd_start = cmd_end + 1;
-            } else {
-                // No more semicolons - use rest of command
-                strncpy(single_cmd, cmd_start, sizeof(single_cmd) - 1);
-                single_cmd[sizeof(single_cmd) - 1] = '\0';
-                cmd_start = NULL;
-            }
-            
-            // Trim leading/trailing spaces from command
-            char* cmd_trim = single_cmd;
-            while (*cmd_trim == ' ' || *cmd_trim == '\t') cmd_trim++;
-            int trim_len = strlen(cmd_trim);
-            while (trim_len > 0 && (cmd_trim[trim_len - 1] == ' ' || cmd_trim[trim_len - 1] == '\t')) {
-                cmd_trim[trim_len - 1] = '\0';
-                trim_len--;
-            }
-            
-            if (strlen(cmd_trim) == 0) {
-                // Empty command after trimming, skip
-                continue;
-            }
-            
-            // Extract command name and arguments
-            char cmd_name[256];
-            char* args = NULL;
-            const char* cmd_name_start = cmd_trim;
-            while (*cmd_name_start == ' ') cmd_name_start++;
-            const char* cmd_name_end = cmd_name_start;
-            while (*cmd_name_end && *cmd_name_end != ' ') cmd_name_end++;
-            int cmd_name_len = cmd_name_end - cmd_name_start;
-            if (cmd_name_len >= sizeof(cmd_name)) {
-                cmd_name_len = sizeof(cmd_name) - 1;
-            }
-            strncpy(cmd_name, cmd_name_start, cmd_name_len);
-            cmd_name[cmd_name_len] = '\0';
-            
-            if (*cmd_name_end == ' ') {
-                args = (char*)(cmd_name_end + 1);
-                while (*args == ' ') args++;
-                if (*args == '\0') args = NULL;
-            }
-            
-            // Check for alias expansion (for non-interactive mode)
-            const char* alias_value = alias_get(cmd_name);
-            if (alias_value) {
-                // Expand alias
-                char expanded_cmd[1024];
-                if (args && strlen(args) > 0) {
-                    snprintf(expanded_cmd, sizeof(expanded_cmd), "%s %s", alias_value, args);
-                } else {
-                    strncpy(expanded_cmd, alias_value, sizeof(expanded_cmd) - 1);
-                    expanded_cmd[sizeof(expanded_cmd) - 1] = '\0';
-                }
-                
-                // Re-extract from expanded command
-                cmd_name_start = expanded_cmd;
-                while (*cmd_name_start == ' ') cmd_name_start++;
-                cmd_name_end = cmd_name_start;
-                while (*cmd_name_end && *cmd_name_end != ' ') cmd_name_end++;
-                cmd_name_len = cmd_name_end - cmd_name_start;
-                if (cmd_name_len >= sizeof(cmd_name)) {
-                    cmd_name_len = sizeof(cmd_name) - 1;
-                }
-                strncpy(cmd_name, cmd_name_start, cmd_name_len);
-                cmd_name[cmd_name_len] = '\0';
-                
-                if (*cmd_name_end == ' ') {
-                    args = (char*)(cmd_name_end + 1);
-                    while (*args == ' ') args++;
-                    if (*args == '\0') args = NULL;
-                } else {
-                    args = NULL;
-                }
-            }
-            
-            // Parse arguments using args module
-            int parsed_argc = 0;
-            char** parsed_argv = NULL;
-            if (args && strlen(args) > 0) {
-                if (parse_cmd_args(args, &parsed_argc, &parsed_argv) != 0) {
-                    fprintf(stderr, "Failed to parse command arguments\n");
-                    SFDiskClose();
-                    return 1;
-                }
-            }
-            
-            // Build argv array with command name prepended (argv[0] = command name)
-            int cmd_argc = parsed_argc + 1;
-            char* cmd_argv[65];  // Max 64 args + command name
-            cmd_argv[0] = (char*)cmd_name;  // argv[0] is command name
-            
-            for (int i = 0; i < parsed_argc; i++) {
-                cmd_argv[i + 1] = parsed_argv[i];
-            }
-            cmd_argv[cmd_argc] = NULL;
-            
-            // Find and execute command
-            const CommandDescriptor* cmd_desc = find_command(cmd_name);
-            if (cmd_desc) {
-                if (strcmp(cmd_desc->name, "partition") == 0) {
-                    save_current_path_to_drive();
-                    run_cmd("statement", cmd_desc, cmd_argc, cmd_argv);
-                    update_current_path_from_drive();
-                } else {
-                    run_cmd("statement", cmd_desc, cmd_argc, cmd_argv);
-                }
-            } else {
-                fprintf(stderr, "Unknown command: %s\n", cmd_name);
-                if (parsed_argv) {
-                    args_free_parsed(parsed_argv, parsed_argc);
-                }
-                SFDiskClose();
-                return 1;
-            }
-            
-            // Free parsed arguments (but not cmd_argv array itself, as it's on stack)
-            if (parsed_argv != NULL) {
-                args_free_parsed(parsed_argv, parsed_argc);
-            }
-        } while (cmd_start != NULL);
-        
         // Close drive and exit
         SFDiskClose();
         return 0;
     }
     
-    // Main command loop
+    // Run interactive command loop
+    run_interactive_loop();
+    
+    // Clean up temporary files before closing the drive
+    // (atexit handler will also try to clean up, but drive will be closed by then)
+    sfx_cleanupTempFiles();
+    
+    // Close the drive
+    SFDiskClose();
+    logmesg("Closed drive connection");
+    printf("Exited SF Shell\n");
+    
+    return 0;
+}
+
+// Run the interactive command loop
+static void run_interactive_loop(void) {
     char command[512];
     printf("SF Shell (Text Mode). Type 'help' for available commands.\n");
     
@@ -822,464 +806,217 @@ int main(int argc, char *argv[]) {
             continue;
         }
         
-        // Split commands by semicolon and execute each
-        char* cmd_start = command;
-        char* cmd_end;
-        int should_exit = 0;
+        // Update args context with current path (for wildcard expansion)
+        cli_parser_set_args_context(g_cli_parser, (void*)enum_dir_items, (void*)current_path, NULL);
         
-        do {
-            // Find next semicolon or end of string
-            cmd_end = strchr(cmd_start, ';');
-            char single_cmd[512];
-            
-            if (cmd_end) {
-                // Found semicolon - extract command up to semicolon
-                int cmd_len = cmd_end - cmd_start;
-                if (cmd_len >= sizeof(single_cmd)) {
-                    cmd_len = sizeof(single_cmd) - 1;
-                }
-                strncpy(single_cmd, cmd_start, cmd_len);
-                single_cmd[cmd_len] = '\0';
-                cmd_start = cmd_end + 1;
-            } else {
-                // No more semicolons - use rest of command
-                strncpy(single_cmd, cmd_start, sizeof(single_cmd) - 1);
-                single_cmd[sizeof(single_cmd) - 1] = '\0';
-                cmd_start = NULL;
-            }
-            
-        // Trim leading/trailing spaces from command
-        char* cmd_trim = single_cmd;
-        while (*cmd_trim == ' ' || *cmd_trim == '\t') cmd_trim++;
-        int cmd_len = strlen(cmd_trim);
-        while (cmd_len > 0 && (cmd_trim[cmd_len - 1] == ' ' || cmd_trim[cmd_len - 1] == '\t')) {
-            cmd_trim[cmd_len - 1] = '\0';
-            cmd_len--;
-        }
+        // Parse and execute using cli_parser
+        int result = cli_parser_parse_line(g_cli_parser, command);
         
-        if (strlen(cmd_trim) == 0) {
-            // Empty command after trimming, skip
-            continue;
-        }
-            
-            // Check for drive switch command: <drive>:
-            char* colon_pos = strchr(cmd_trim, ':');
-            if (colon_pos && colon_pos == cmd_trim + strlen(cmd_trim) - 1) {
-                // Command ends with ':', treat as drive switch
-                *colon_pos = '\0';
-                char* drive_switch = cmd_trim;
-                while (*drive_switch == ' ') drive_switch++;
-                
-                if (strlen(drive_switch) > 0) {
-                    // Save current CWD before switching
-                    save_current_path_to_drive();
-                    
-                    // Try to switch drive (don't change if invalid)
-                    const char* old_drive = sfx_getCurrentDrive();
-                    
-                    // Close current drive before opening new one
-                    if (old_drive && strlen(old_drive) > 0) {
-                        // Check if we're switching to a different drive
-                        if (strcmp(old_drive, drive_switch) != 0) {
-                            logmesg_fmt("Closing current drive: %s", old_drive);
-                            sfx_stop();  // Close current drive connection
-                        } else {
-                            // Same drive, no need to switch
-                            continue;
-                        }
-                    }
-                    
-                    // Set new drive and open it
-                    sfx_setDrive(drive_switch);
-                    if (open_drive(drive_switch) == 0) {
-                        strncpy(current_drive, drive_switch, sizeof(current_drive) - 1);
-                        current_drive[sizeof(current_drive) - 1] = '\0';
-                        update_current_path_from_drive();
-                        printf("Switched to drive: %s\n", drive_switch);
-                    } else {
-                        // Restore old drive if switch failed
-                        if (old_drive && strlen(old_drive) > 0) {
-                            sfx_setDrive(old_drive);
-                            // Try to reopen old drive
-                            if (open_drive(old_drive) != 0) {
-                                logerror_fmt("Failed to reopen old drive: %s", old_drive);
-                            }
-                        }
-                        fprintf(stderr, "Failed to open drive: %s\n", drive_switch);
-                    }
-                }
-                continue;
-            }
-            
-            // Extract command name (first word) for alias expansion BEFORE redirection parsing
-            char cmd_name[256];
-            int cmd_name_len = 0;
-            const char* cmd_start = cmd_trim;
-            while (*cmd_start == ' ') cmd_start++;
-            const char* cmd_end = cmd_start;
-            while (*cmd_end && *cmd_end != ' ' && *cmd_end != '>' && *cmd_end != ':') cmd_end++;
-            cmd_name_len = cmd_end - cmd_start;
-            if (cmd_name_len >= sizeof(cmd_name)) {
-                cmd_name_len = sizeof(cmd_name) - 1;
-            }
-            strncpy(cmd_name, cmd_start, cmd_name_len);
-            cmd_name[cmd_name_len] = '\0';
-            
-            // Check for alias expansion BEFORE parsing redirection
-            const char* alias_value = alias_get(cmd_name);
-            if (alias_value) {
-                // Save the part after the command (args + redirection)
-                const char* after_cmd = cmd_end;
-                while (*after_cmd == ' ') after_cmd++;
-                
-                // Expand alias: replace command with alias value, preserve everything after
-                char expanded_cmd[1024];
-                if (*after_cmd != '\0') {
-                    snprintf(expanded_cmd, sizeof(expanded_cmd), "%s %s", alias_value, after_cmd);
-                } else {
-                    strncpy(expanded_cmd, alias_value, sizeof(expanded_cmd) - 1);
-                    expanded_cmd[sizeof(expanded_cmd) - 1] = '\0';
-                }
-                
-                // Replace the command with expanded version
-                strncpy(single_cmd, expanded_cmd, sizeof(single_cmd) - 1);
-                single_cmd[sizeof(single_cmd) - 1] = '\0';
-                
-                // Re-trim
-                cmd_trim = single_cmd;
-                while (*cmd_trim == ' ' || *cmd_trim == '\t') cmd_trim++;
-                cmd_len = strlen(cmd_trim);
-                while (cmd_len > 0 && (cmd_trim[cmd_len - 1] == ' ' || cmd_trim[cmd_len - 1] == '\t')) {
-                    cmd_trim[cmd_len - 1] = '\0';
-                    cmd_len--;
-                }
-                
-                if (strlen(cmd_trim) == 0) {
-                    continue;
-                }
-                
-                // Re-extract command name from expanded command immediately
-                cmd_start = cmd_trim;
-                while (*cmd_start == ' ') cmd_start++;
-                cmd_end = cmd_start;
-                while (*cmd_end && *cmd_end != ' ' && *cmd_end != '>' && *cmd_end != ':') cmd_end++;
-                cmd_name_len = cmd_end - cmd_start;
-                if (cmd_name_len >= sizeof(cmd_name)) {
-                    cmd_name_len = sizeof(cmd_name) - 1;
-                }
-                strncpy(cmd_name, cmd_start, cmd_name_len);
-                cmd_name[cmd_name_len] = '\0';
-            }
-            
-            // Check for output redirection (after alias expansion)
-            char* redirect_file = NULL;
-            int append_mode = 0;
-            
-            // Look for > or >> - try with spaces first, then without
-            char* gt_pos = NULL;
-            
-            // Try " >> " (with spaces)
-            gt_pos = strstr(cmd_trim, " >> ");
-            if (gt_pos) {
-                append_mode = 1;
-                *gt_pos = '\0';
-                redirect_file = gt_pos + 4;
-            } else {
-                // Try ">> " (space after)
-                gt_pos = strstr(cmd_trim, ">> ");
-                if (gt_pos) {
-                    append_mode = 1;
-                    *gt_pos = '\0';
-                    redirect_file = gt_pos + 3;
-                } else {
-                    // Try " >>" (space before)
-                    gt_pos = strstr(cmd_trim, " >>");
-                    if (gt_pos) {
-                        append_mode = 1;
-                        *gt_pos = '\0';
-                        redirect_file = gt_pos + 3;
-                    } else {
-                        // Try ">>" (no spaces)
-                        gt_pos = strstr(cmd_trim, ">>");
-                        if (gt_pos) {
-                            append_mode = 1;
-                            *gt_pos = '\0';
-                            redirect_file = gt_pos + 2;
-                        }
-                    }
-                }
-            }
-            
-            // If not found, try single >
-            if (!gt_pos) {
-                // Try " > " (with spaces)
-                gt_pos = strstr(cmd_trim, " > ");
-                if (gt_pos) {
-                    append_mode = 0;
-                    *gt_pos = '\0';
-                    redirect_file = gt_pos + 3;
-                } else {
-                    // Try "> " (space after)
-                    gt_pos = strstr(cmd_trim, "> ");
-                    if (gt_pos) {
-                        append_mode = 0;
-                        *gt_pos = '\0';
-                        redirect_file = gt_pos + 2;
-                    } else {
-                        // Try " >" (space before)
-                        gt_pos = strstr(cmd_trim, " >");
-                        if (gt_pos) {
-                            append_mode = 0;
-                            *gt_pos = '\0';
-                            redirect_file = gt_pos + 2;
-                        } else {
-                            // Try ">" (no spaces) - search from end to find last occurrence
-                            // This handles cases like "echo j>k"
-                            char* last_gt = strrchr(cmd_trim, '>');
-                            if (last_gt) {
-                                // Check if it's not part of a >> sequence
-                                if (last_gt == cmd_trim || *(last_gt - 1) != '>') {
-                                    append_mode = 0;
-                                    *last_gt = '\0';
-                                    redirect_file = last_gt + 1;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            
-            // Trim leading/trailing spaces from redirect_file
-            if (redirect_file) {
-                while (*redirect_file == ' ' || *redirect_file == '\t') redirect_file++;
-                // Trim trailing spaces from command
-                char* cmd_end = cmd_trim + strlen(cmd_trim) - 1;
-                while (cmd_end >= cmd_trim && (*cmd_end == ' ' || *cmd_end == '\t')) {
-                    *cmd_end = '\0';
-                    cmd_end--;
-                }
-            }
-            
-            // Allocate output buffer if redirection is needed
-            char* output_buffer = NULL;
-            size_t output_size = 0;
-            FILE* output_file = NULL;
-            int saved_stdout = -1;
-            
-            if (redirect_file && strlen(redirect_file) > 0) {
-                output_buffer = malloc(OUTPUT_BUFFER_SIZE);
-                if (output_buffer) {
-                    output_size = OUTPUT_BUFFER_SIZE;
-                    output_buffer[0] = '\0';
-                    // Use a temporary file to capture output
-                    output_file = tmpfile();
-                    if (output_file) {
-                        // Redirect stdout to temp file
-                        fflush(stdout);
-                        saved_stdout = dup(fileno(stdout));
-                        dup2(fileno(output_file), fileno(stdout));
-                    }
-                }
-            }
-            
-            // Parse command using registry
-            char* args = NULL;
-            int cmd_result = 0;
-            
-            // Extract command name (first word) - re-extract after alias expansion
-            cmd_start = cmd_trim;
-            while (*cmd_start == ' ') cmd_start++;
-            cmd_end = cmd_start;
-            while (*cmd_end && *cmd_end != ' ') cmd_end++;
-            cmd_name_len = cmd_end - cmd_start;
-            if (cmd_name_len >= sizeof(cmd_name)) {
-                cmd_name_len = sizeof(cmd_name) - 1;
-            }
-            strncpy(cmd_name, cmd_start, cmd_name_len);
-            cmd_name[cmd_name_len] = '\0';
-            
-            // Extract arguments if any
-            if (*cmd_end == ' ') {
-                args = (char*)(cmd_end + 1);
-                while (*args == ' ') args++;
-                if (*args == '\0') args = NULL;
-            }
-            
-            // Check for Ctrl-C before executing command
-            if (sigint_received) {
-                sigint_received = 0;
-                // Skip this command, continue to next
-                if (redirect_file && output_file) {
-                    fflush(stdout);
-                    dup2(saved_stdout, fileno(stdout));
-                    close(saved_stdout);
-                    fclose(output_file);
-                    free(output_buffer);
-                }
-            continue;
-            }
-            
-            // Parse arguments using args module
-            int parsed_argc = 0;
-            char** parsed_argv = NULL;
-            if (args && strlen(args) > 0) {
-                if (parse_cmd_args(args, &parsed_argc, &parsed_argv) != 0) {
-                    logerror_fmt("Failed to parse command arguments");
-                    cmd_result = -1;
-                    continue;
-                }
-            }
-            
-            // Build argv array with command name prepended (argv[0] = command name)
-            int cmd_argc = parsed_argc + 1;
-            char* cmd_argv[65];  // Max 64 args + command name
-            cmd_argv[0] = (char*)cmd_name;  // argv[0] is command name
-            
-            for (int i = 0; i < parsed_argc; i++) {
-                cmd_argv[i + 1] = parsed_argv[i];
-            }
-            cmd_argv[cmd_argc] = NULL;
-            
-            // Handle syntax sugar shortcuts before command lookup
-            // -v for set loglevel +1
-            if (strcmp(cmd_name, "-v") == 0) {
-                int current_level = get_loglevel();
-                if (current_level < 4) {
-                    set_loglevel(current_level + 1);
-                    printf("loglevel = %d\n", current_level + 1);
-                } else {
-                    printf("loglevel already at maximum (4)\n");
-                }
-                cmd_result = 0;
-            }
-            // -q for set loglevel -1
-            else if (strcmp(cmd_name, "-q") == 0) {
-                int current_level = get_loglevel();
-                if (current_level > 0) {
-                    set_loglevel(current_level - 1);
-                    printf("loglevel = %d\n", current_level - 1);
-                } else {
-                    printf("loglevel already at minimum (0)\n");
-                }
-                cmd_result = 0;
-            }
-            // variable=value for set variable=value
-            else if (strchr(cmd_name, '=') != NULL) {
-                // This is a variable assignment - parse it as "set variable=value"
-                char* set_cmd = malloc(strlen(cmd_name) + 5);
-                if (set_cmd) {
-                    snprintf(set_cmd, strlen(cmd_name) + 5, "set %s", cmd_name);
-                    const CommandDescriptor* set_desc = find_command("set");
-                    if (set_desc) {
-                        // Reset getopt state before executing command
-                        optind = 1;
-                        opterr = 0;
-                        optopt = 0;
-                        
-                        // Parse the "set variable=value" string
-                        int set_argc = 0;
-                        char** set_argv = NULL;
-                        if (parse_cmd_args(set_cmd + 4, &set_argc, &set_argv) == 0) {
-                            cmd_result = run_cmd("set", set_desc, set_argc, set_argv);
-                            args_free_parsed(set_argv, set_argc);
-                        } else {
-                            logerror_fmt("Failed to parse set arguments");
-                            cmd_result = -1;
-                        }
-                    } else {
-                        logerror_fmt("set command not found");
-                        cmd_result = -1;
-                    }
-                    free(set_cmd);
-                } else {
-                    logerror_fmt("Out of memory");
-                    cmd_result = -1;
-                }
-            }
-            // Find command in registry
-            else {
-                const CommandDescriptor* cmd_desc = find_command(cmd_name);
-                if (cmd_desc) {
-                    // Special handling for partition command (needs to save/restore CWD)
-                    if (strcmp(cmd_desc->name, "partition") == 0) {
-                        save_current_path_to_drive();
-                        cmd_result = run_cmd("registry", cmd_desc, cmd_argc, cmd_argv);
-                        update_current_path_from_drive();
-                    } else {
-                        cmd_result = run_cmd("registry", cmd_desc, cmd_argc, cmd_argv);
-                    }
-                } else {
-                    printf("Unknown command: %s. Type 'help' for available commands.\n", cmd_trim);
-                    cmd_result = -1;
-                }
-            }
-            
-            // Free parsed arguments (but not cmd_argv array itself, as it's on stack)
-            if (parsed_argv != NULL) {
-                args_free_parsed(parsed_argv, parsed_argc);
-            }
-            
-            if (cmd_result != -1) {
-                // Check for Ctrl-C after command execution
-                if (sigint_received) {
-                    sigint_received = 0;
-                    // Cancel output redirection if active
-                    if (redirect_file && output_file) {
-                        fflush(stdout);
-                        dup2(saved_stdout, fileno(stdout));
-                        close(saved_stdout);
-                        fclose(output_file);
-                        free(output_buffer);
-                    }
-                    continue;
-                }
-                
-                // Check if command signals exit
-                const CommandDescriptor* cmd_desc = find_command(cmd_name);
-                if (cmd_desc && cmd_result == 1 && (strcmp(cmd_desc->name, "quit") == 0 || 
-                                        strcmp(cmd_desc->name, "exit") == 0)) {
-                    should_exit = 1;
-                }
-            }
-            
-            // Handle output redirection for this command
-            if (redirect_file && strlen(redirect_file) > 0 && output_file) {
-                // Restore stdout
-                fflush(stdout);
-                dup2(saved_stdout, fileno(stdout));
-                close(saved_stdout);
-                
-                // Read from temp file
-                rewind(output_file);
-                size_t read_size = fread(output_buffer, 1, output_size - 1, output_file);
-                output_buffer[read_size] = '\0';
-                fclose(output_file);
-                
-                // Write to destination file
-                if (read_size > 0) {
-                    write_output_to_file(redirect_file, output_buffer, append_mode);
-                }
-                
-                free(output_buffer);
-                output_file = NULL;
-                output_buffer = NULL;
-            }
-            
-        } while (cmd_start != NULL && !should_exit);  // Continue processing commands separated by ;
-        
-        if (should_exit) {
+        // Check if command signals exit (quit/exit commands return 1)
+        if (result == 1) {
             break;  // Exit main loop
+        }
+        
+        // Check for Ctrl-C
+        if (sigint_received) {
+            sigint_received = 0;
+            continue;
+        }
+        
+        // Continue loop (result == 0 means success, -1 means error but continue)
+    }
+}
+
+// CLI parser handler implementations
+
+// Drive change handler: handles syntax like "A:" (drive letter + colon)
+static bool drive_change_handler_can_handle(cli_handler_t* handler, const char* cmd_name, int argc, char** argv) {
+    (void)handler;
+    (void)argc;
+    (void)argv;
+    
+    if (!cmd_name || strlen(cmd_name) == 0) {
+        return false;
+    }
+    
+    // Check if command ends with ':' and is a single drive letter
+    size_t len = strlen(cmd_name);
+    if (len >= 2 && cmd_name[len - 1] == ':') {
+        // Check if it's a single letter (A-Z or a-z) followed by colon
+        if (len == 2 && ((cmd_name[0] >= 'A' && cmd_name[0] <= 'Z') || 
+                         (cmd_name[0] >= 'a' && cmd_name[0] <= 'z'))) {
+            return true;
         }
     }
     
-    // Clean up temporary files before closing the drive
-    // (atexit handler will also try to clean up, but drive will be closed by then)
-    sfx_cleanupTempFiles();
+    return false;
+}
+
+static int drive_change_handler_handle(cli_handler_t* handler, const char* cmd_name, int argc, char** argv, cli_redirection_t* redir) {
+    (void)handler;
+    (void)argc;
+    (void)argv;
+    (void)redir;
     
-    // Close the drive
-    SFDiskClose();
-    logmesg("Closed drive connection");
-    printf("Exited SF Shell\n");
+    if (!cmd_name) {
+        return -1;
+    }
     
-    return 0;
+    // Extract drive letter (remove colon)
+    char drive_switch[4] = {0};
+    drive_switch[0] = cmd_name[0];
+    // drive_switch[1] = ':';
+    drive_switch[1] = '\0';
+    
+    // Convert to uppercase if needed
+    if (drive_switch[0] >= 'a' && drive_switch[0] <= 'z') {
+        drive_switch[0] = drive_switch[0] - 'a' + 'A';
+    }
+    
+    // Save current CWD before switching
+    save_current_path_to_drive();
+    
+    // Try to switch drive
+    const char* old_drive = sfx_getCurrentDrive();
+    
+    // Close current drive before opening new one
+    if (old_drive && strlen(old_drive) > 0) {
+        // Check if we're switching to a different drive
+        if (strcmp(old_drive, drive_switch) != 0) {
+            logmesg_fmt("Closing current drive: %s", old_drive);
+            sfx_stop();  // Close current drive connection
+        } else {
+            // Same drive, no need to switch
+            return 0;
+        }
+    }
+    
+    // Set new drive and open it
+    sfx_setDrive(drive_switch);
+    if (open_drive(drive_switch) == 0) {
+        strncpy(current_drive, drive_switch, sizeof(current_drive) - 1);
+        current_drive[sizeof(current_drive) - 1] = '\0';
+        update_current_path_from_drive();
+        printf("Switched to drive: %s\n", drive_switch);
+        return 0;
+    } else {
+        // Restore old drive if switch failed
+        if (old_drive && strlen(old_drive) > 0) {
+            sfx_setDrive(old_drive);
+            // Try to reopen old drive
+            if (open_drive(old_drive) != 0) {
+                logerror_fmt("Failed to reopen old drive: %s", old_drive);
+            }
+        }
+        fprintf(stderr, "Failed to open drive: %s\n", drive_switch);
+        return -1;
+    }
+}
+
+// Command handler: handles regular commands
+static bool cmd_handler_can_handle(cli_handler_t* handler, const char* cmd_name, int argc, char** argv) {
+    (void)handler;
+    (void)argc;
+    (void)argv;
+    
+    if (!cmd_name) {
+        return false;
+    }
+    
+    // Check if it's a registered command
+    const CommandDescriptor* cmd_desc = find_command(cmd_name);
+    if (cmd_desc) {
+        return true;
+    }
+    
+    // Check for syntax sugar shortcuts: -v, -q, variable=value
+    if (strcmp(cmd_name, "-v") == 0 || strcmp(cmd_name, "-q") == 0) {
+        return true;
+    }
+    
+    if (strchr(cmd_name, '=') != NULL) {
+        return true;  // Variable assignment
+    }
+    
+    return false;
+}
+
+static int cmd_handler_handle(cli_handler_t* handler, const char* cmd_name, int argc, char** argv, cli_redirection_t* redir) {
+    (void)handler;
+    (void)redir;  // Redirection handling will be added later
+    
+    if (!cmd_name) {
+        return -1;
+    }
+    
+    // Handle syntax sugar shortcuts
+    if (strcmp(cmd_name, "-v") == 0) {
+        int current_level = get_loglevel();
+        if (current_level < 4) {
+            set_loglevel(current_level + 1);
+            printf("loglevel = %d\n", current_level + 1);
+        } else {
+            printf("loglevel already at maximum (4)\n");
+        }
+        return 0;
+    }
+    
+    if (strcmp(cmd_name, "-q") == 0) {
+        int current_level = get_loglevel();
+        if (current_level > 0) {
+            set_loglevel(current_level - 1);
+            printf("loglevel = %d\n", current_level - 1);
+        } else {
+            printf("loglevel already at minimum (0)\n");
+        }
+        return 0;
+    }
+    
+    // Handle variable assignment: variable=value
+    if (strchr(cmd_name, '=') != NULL) {
+        // This is a variable assignment - parse it as "set variable=value"
+        char* set_cmd = malloc(strlen(cmd_name) + 5);
+        if (set_cmd) {
+            snprintf(set_cmd, strlen(cmd_name) + 5, "set %s", cmd_name);
+            const CommandDescriptor* set_desc = find_command("set");
+            if (set_desc) {
+                // Parse the "set variable=value" string
+                int set_argc = 0;
+                char** set_argv = NULL;
+                if (parse_cmd_args(set_cmd + 4, &set_argc, &set_argv) == 0) {
+                    int result = run_cmd("set", set_desc, set_argc, set_argv);
+                    args_free_parsed(set_argv, set_argc);
+                    free(set_cmd);
+                    return result;
+                } else {
+                    logerror_fmt("Failed to parse set arguments");
+                    free(set_cmd);
+                    return -1;
+                }
+            } else {
+                logerror_fmt("set command not found");
+                free(set_cmd);
+                return -1;
+            }
+        } else {
+            logerror_fmt("Out of memory");
+            return -1;
+        }
+    }
+    
+    // Handle regular commands
+    const CommandDescriptor* cmd_desc = find_command(cmd_name);
+    if (cmd_desc) {
+        // Special handling for partition command (needs to save/restore CWD)
+        if (strcmp(cmd_desc->name, "partition") == 0) {
+            save_current_path_to_drive();
+            int result = run_cmd("partition", cmd_desc, argc, argv);
+            update_current_path_from_drive();
+            return result;
+        } else {
+            return run_cmd("found", cmd_desc, argc, argv);
+        }
+    }
+    
+    return -1;
 }
