@@ -476,6 +476,69 @@ int64_t get_cdrom_used_size_from_iso(const char* device_path) {
     return used_size;
 }
 
+int get_cdrom_usage(const cdrom_info* info, const char* serial, cdrom_usage* usage) {
+    if (!usage) {
+        return -1;
+    }
+    
+    // Initialize usage struct
+    usage->capacity = 0;
+    usage->used_size = 0;
+    usage->iso_size = 0;
+    
+    cdrom_info cdrom_info_local;
+    const cdrom_info* cdrom = NULL;
+    
+    // Get cdrom_info if not provided
+    if (info) {
+        cdrom = info;
+    } else if (serial) {
+        if (find_cdrom_by_serial(serial, &cdrom_info_local) != 0) {
+            logdebug_fmt("get_cdrom_usage: failed to find CDROM by serial: %s", serial);
+            return -1;
+        }
+        cdrom = &cdrom_info_local;
+    } else {
+        logdebug_fmt("get_cdrom_usage: no info or serial provided");
+        return -1;
+    }
+    
+    // Get system size from /sys/block/sr*/size (in 512-byte sectors)
+    char size_path[512];
+    snprintf(size_path, sizeof(size_path), "/sys/block/%s/size", cdrom->device_name);
+    logdebug_fmt("get_cdrom_usage: reading system size from: %s", size_path);
+    FILE* fp = fopen(size_path, "r");
+    if (fp) {
+        char size_str[64] = {0};
+        if (fgets(size_str, sizeof(size_str) - 1, fp)) {
+            // Size is in 512-byte sectors
+            int64_t sectors = strtoll(size_str, NULL, 10);
+            usage->capacity = sectors * 512;
+            loginfo_fmt("get_cdrom_usage: system CDROM size: %lld bytes (%lld MB)", 
+                       (long long)usage->capacity, (long long)(usage->capacity / (1024 * 1024)));
+        }
+        fclose(fp);
+    } else {
+        logdebug_fmt("get_cdrom_usage: failed to open size file: %s", size_path);
+    }
+    
+    // Get ISO size from ISO headers
+    const char* dev_path = cdrom->device_path;
+    if (strlen(cdrom->cdrom_path) > 0) {
+        dev_path = cdrom->cdrom_path;
+    }
+    usage->iso_size = get_cdrom_used_size_from_iso(dev_path);
+    
+    // Set used_size to iso_size by default
+    if (usage->iso_size > 0) {
+        usage->used_size = usage->iso_size;
+        loginfo_fmt("get_cdrom_usage: ISO volume size: %lld bytes (%lld MB)", 
+                   (long long)usage->iso_size, (long long)(usage->iso_size / (1024 * 1024)));
+    }
+    
+    return 0;
+}
+
 #else
 
 // Non-Linux: return error
@@ -499,6 +562,13 @@ int find_cdrom_in_sys_devices(const char* serial, cdrom_info* info) {
 
 int64_t get_cdrom_used_size_from_iso(const char* device_path) {
     (void)device_path;
+    return -1;
+}
+
+int get_cdrom_usage(const cdrom_info* info, const char* serial, cdrom_usage* usage) {
+    (void)info;
+    (void)serial;
+    (void)usage;
     return -1;
 }
 

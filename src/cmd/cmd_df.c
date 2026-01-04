@@ -213,14 +213,36 @@ int cmd_df(int argc, char** argv) {
                     logdebug_fmt("df: SFGetCapacity(%s) => err=%d, total=%lld, free=%lld", 
                                 root_path, err, (long long)total, (long long)free);
                     
-                    // Try to get additional size info from system device
-                    int64_t system_size = 0;
+                    // Must close drive before calling SFDiskGetSN for CDROM
+                    // Save password before closing
+                    const char* current_pwd = sfx_getCurrentPassword();
+                    const char* pwd_for_reopen = current_pwd ? current_pwd : "123456";
+                    SFDiskClose();
+                    logdebug_fmt("df: closed drive %s before SFDiskGetSN", drive);
+                    
+                    // Get CDROM usage information (capacity, used_size, iso_size)
+                    // Drive must be closed before calling SFDiskGetSN
                     char szSerial[256] = {0};
                     int sn_ret = SFDiskGetSN(drive, szSerial, sizeof(szSerial) - 1);
                     logdebug_fmt("df: SFDiskGetSN(%s) => ret=%d", drive, sn_ret);
                     
-                    cdrom_info cdrom_info;
-                    int cdrom_found = 0;
+                    // Reopen the drive for subsequent partition processing
+                    sfx_setDrive(drive);
+                    int reopen_err = SFDiskOpen(drive, pwd_for_reopen);
+                    if (reopen_err != 0) {
+                        logwarn_fmt("df: failed to reopen drive %s after SFDiskGetSN (err=%d)", drive, reopen_err);
+                        // Continue anyway, but subsequent partitions may fail
+                    } else {
+                        logdebug_fmt("df: reopened drive %s after SFDiskGetSN", drive);
+                    }
+                    
+                    int64_t display_total = total;
+                    int64_t display_used = 0;
+                    int64_t display_free = 0;
+                    int display_use_percent = 0;
+                    
+                    cdrom_usage usage = {0};
+                    int usage_result = -1;
                     
                     if (sn_ret > 0) {
                         // Ensure null termination
@@ -229,80 +251,45 @@ int cmd_df(int argc, char** argv) {
                         } else {
                             szSerial[sn_ret] = '\0';
                         }
-                        logdebug_fmt("df: drive serial number: %s", szSerial);
+                        logdebug_fmt("df: drive %s serial number: %s (length: %d)", drive, szSerial, sn_ret);
                         
-#ifdef __linux__
-                        // Find CDROM device by serial
-                        logdebug_fmt("df: searching for CDROM device with serial: %s", szSerial);
-                        if (find_cdrom_by_serial(szSerial, &cdrom_info) == 0) {
-                            cdrom_found = 1;
-                            loginfo_fmt("df: found CDROM device: %s (%s)", 
-                                       cdrom_info.device_path, cdrom_info.device_name);
-                            
-                            // Try to get size from /sys/block/sr*/size (in 512-byte sectors)
-                            char size_path[512];
-                            snprintf(size_path, sizeof(size_path), "/sys/block/%s/size", cdrom_info.device_name);
-                            logdebug_fmt("df: reading system size from: %s", size_path);
-                            FILE* fp = fopen(size_path, "r");
-                            if (fp) {
-                                char size_str[64] = {0};
-                                if (fgets(size_str, sizeof(size_str) - 1, fp)) {
-                                    // Size is in 512-byte sectors
-                                    system_size = strtoll(size_str, NULL, 10) * 512;
-                                    loginfo_fmt("df: system CDROM size: %lld bytes (%lld MB)", 
-                                               (long long)system_size, (long long)(system_size / (1024 * 1024)));
-                                }
-                                fclose(fp);
-                            } else {
-                                logdebug_fmt("df: failed to open size file: %s", size_path);
-                            }
+                        // Get CDROM usage information
+                        usage_result = get_cdrom_usage(NULL, szSerial, &usage);
+                        if (usage_result == 0) {
+                            loginfo_fmt("df: CDROM usage - capacity: %lld MB, iso_size: %lld MB, used_size: %lld MB",
+                                       (long long)(usage.capacity / (1024 * 1024)),
+                                       (long long)(usage.iso_size / (1024 * 1024)),
+                                       (long long)(usage.used_size / (1024 * 1024)));
                         } else {
-                            logdebug_fmt("df: no CDROM device found matching serial: %s", szSerial);
+                            logdebug_fmt("df: failed to get CDROM usage information for drive %s", drive);
                         }
-#endif
                     } else {
                         logdebug_fmt("df: failed to get serial number for drive %s", drive);
                     }
                     
-                    // Use system size if available, otherwise use SF capacity
-                    int64_t display_total = total;
-                    int64_t display_used = 0;
-                    int64_t display_free = 0;
-                    int display_use_percent = 0;
-                    
-                    if (system_size > 0) {
+                    // Use capacity from usage if available, otherwise use SF capacity
+                    if (usage_result == 0 && usage.capacity > 0) {
                         // Use system size for CDROM
                         loginfo_fmt("df: using system size for CDROM: %lld MB (SF: %lld MB)", 
-                                   (long long)(system_size / (1024 * 1024)),
+                                   (long long)(usage.capacity / (1024 * 1024)),
                                    (long long)(total / (1024 * 1024)));
-                        display_total = system_size;
+                        display_total = usage.capacity;
                         
-                        // Try to get used size from ISO headers
-                        int64_t iso_used_size = -1;
-                        if (cdrom_found) {
-                            // Try device_path first, then cdrom_path
-                            const char* dev_path = cdrom_info.device_path;
-                            if (strlen(cdrom_info.cdrom_path) > 0) {
-                                dev_path = cdrom_info.cdrom_path;
-                            }
-                            iso_used_size = get_cdrom_used_size_from_iso(dev_path);
-                        }
-                        
-                        if (iso_used_size > 0) {
-                            // Use ISO header size for used
-                            display_used = iso_used_size;
+                        // Use used_size from usage (defaults to iso_size)
+                        if (usage.used_size > 0) {
+                            display_used = usage.used_size;
                             display_free = 0;  // CDROM free size is always 0
-                            display_use_percent = system_size > 0 ? (int)((display_used * 100) / system_size) : 0;
-                            loginfo_fmt("df: CDROM used size from ISO headers: %lld MB", 
+                            display_use_percent = usage.capacity > 0 ? (int)((display_used * 100) / usage.capacity) : 0;
+                            loginfo_fmt("df: CDROM used size: %lld MB", 
                                        (long long)(display_used / (1024 * 1024)));
                         } else if (err == 0) {
                             // Fallback: calculate used/free based on SF capacity ratio
                             if (total > 0) {
                                 int64_t sf_used = total - free;
                                 // Scale used proportionally to system size
-                                display_used = (system_size * sf_used) / total;
+                                display_used = (usage.capacity * sf_used) / total;
                                 display_free = 0;  // CDROM free size is always 0
-                                display_use_percent = system_size > 0 ? (int)((display_used * 100) / system_size) : 0;
+                                display_use_percent = usage.capacity > 0 ? (int)((display_used * 100) / usage.capacity) : 0;
                             } else {
                                 display_used = 0;
                                 display_free = 0;
@@ -318,30 +305,30 @@ int cmd_df(int argc, char** argv) {
                         // No system size, use SF capacity
                         display_total = total;
                         
-                        // Try to get used size from ISO headers
-                        int64_t iso_used_size = -1;
-                        if (cdrom_found) {
-                            const char* dev_path = cdrom_info.device_path;
-                            if (strlen(cdrom_info.cdrom_path) > 0) {
-                                dev_path = cdrom_info.cdrom_path;
+                        // Try to use ISO size from usage if available
+                        if (usage_result == 0 && usage.iso_size > 0) {
+                            // Validate ISO size is reasonable (not more than 2x total, and not negative)
+                            if (usage.iso_size <= total && usage.iso_size < (2LL * 1024 * 1024 * 1024 * 1024)) {
+                                // Use ISO header size for used (validate it's not larger than total)
+                                display_used = usage.iso_size;
+                                display_free = 0;  // CDROM free size is always 0
+                                display_use_percent = total > 0 ? (int)((display_used * 100) / total) : 0;
+                                loginfo_fmt("df: CDROM used size from ISO headers: %lld MB", 
+                                           (long long)(display_used / (1024 * 1024)));
+                            } else if (usage.iso_size > 0) {
+                                // ISO size is larger than total, something's wrong - use fallback
+                                logwarn_fmt("df: ISO header size (%lld MB) larger than total (%lld MB), using fallback", 
+                                           (long long)(usage.iso_size / (1024 * 1024)),
+                                           (long long)(total / (1024 * 1024)));
+                                // Fall through to use SF used
+                                display_used = total - free;
+                                display_free = 0;  // CDROM free size is always 0
+                                display_use_percent = total > 0 ? (int)((display_used * 100) / total) : 0;
+                            } else {
+                                display_used = total - free;
+                                display_free = 0;  // CDROM free size is always 0
+                                display_use_percent = total > 0 ? (int)((display_used * 100) / total) : 0;
                             }
-                            iso_used_size = get_cdrom_used_size_from_iso(dev_path);
-                        }
-                        
-                        // Validate ISO size is reasonable (not more than 2x total, and not negative)
-                        if (iso_used_size > 0 && iso_used_size <= total && iso_used_size < (2LL * 1024 * 1024 * 1024 * 1024)) {
-                            // Use ISO header size for used (validate it's not larger than total)
-                            display_used = iso_used_size;
-                            display_free = 0;  // CDROM free size is always 0
-                            display_use_percent = total > 0 ? (int)((display_used * 100) / total) : 0;
-                            loginfo_fmt("df: CDROM used size from ISO headers: %lld MB", 
-                                       (long long)(display_used / (1024 * 1024)));
-                        } else if (iso_used_size > 0) {
-                            // ISO size is larger than total, something's wrong - use fallback
-                            logwarn_fmt("df: ISO header size (%lld MB) larger than total (%lld MB), using fallback", 
-                                       (long long)(iso_used_size / (1024 * 1024)),
-                                       (long long)(total / (1024 * 1024)));
-                            // Fall through to use SF used
                         } else {
                             display_used = total - free;
                             display_free = 0;  // CDROM free size is always 0

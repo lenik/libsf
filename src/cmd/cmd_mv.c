@@ -8,6 +8,11 @@ int cmd_mv(int argc, char** argv) {
     int interactive = 0; // -i flag
     int verbose_count = 0;  // -v flag count
     
+    // Reset getopt_long state to ensure clean parsing
+    optind = 1;
+    opterr = 0;
+    optopt = 0;
+    
     static struct option long_options[] = {
         {"force", no_argument, 0, 'f'},
         {"interactive", no_argument, 0, 'i'},
@@ -38,6 +43,9 @@ int cmd_mv(int argc, char** argv) {
                 printf("  -v, --verbose       explain what is being done (can be repeated)\n");
                 printf("  -h, --help          display this help and exit\n");
                 return 0;
+            case '?':
+                // Unknown option - getopt_long already printed error message
+                return -1;
             default:
                 break;
         }

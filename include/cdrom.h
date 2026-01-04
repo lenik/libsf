@@ -31,5 +31,17 @@ int find_cdrom_in_sys_devices(const char* serial, cdrom_info* info);
 // Returns used size in bytes on success, -1 on failure
 int64_t get_cdrom_used_size_from_iso(const char* device_path);
 
+// CDROM usage information structure
+typedef struct {
+    int64_t capacity;    // System size (from /sys/block/sr*/size)
+    int64_t used_size;   // Used size (default := iso_size)
+    int64_t iso_size;    // ISO9660 volume size from headers
+} cdrom_usage;
+
+// Get CDROM usage information (capacity, used_size, iso_size)
+// Returns 0 on success, -1 on failure
+// If cdrom_info is provided, uses it; otherwise finds CDROM by serial
+int get_cdrom_usage(const cdrom_info* info, const char* serial, cdrom_usage* usage);
+
 #endif // CDROM_H
 

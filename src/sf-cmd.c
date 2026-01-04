@@ -496,6 +496,17 @@ int check_sigint(void) {
     return 0;
 }
 
+int run_cmd(const char *type, CommandDescriptor *cmd_desc, int argc, char** argv) {
+    optind = 0;
+    opterr = 0;
+    optopt = 0;
+    loglog_fmt("Executing command (%s): %s", type, cmd_desc->name);
+    for (int i = 0; i < argc; i++) {
+        loglog_fmt("argv[%d]=%s", i, argv[i]);
+    }
+    return cmd_desc->execute(argc, argv);
+}
+
 int main(int argc, char *argv[]) {
     // Install SIGINT handler to catch Ctrl-C
     struct sigaction sa;
@@ -757,21 +768,15 @@ int main(int argc, char *argv[]) {
             }
             cmd_argv[cmd_argc] = NULL;
             
-            // Reset getopt state before executing command
-            // This ensures each command starts with clean getopt state
-            optind = 1;
-            opterr = 0;
-            optopt = 0;
-            
             // Find and execute command
             const CommandDescriptor* cmd_desc = find_command(cmd_name);
             if (cmd_desc) {
                 if (strcmp(cmd_desc->name, "partition") == 0) {
                     save_current_path_to_drive();
-                    cmd_desc->execute(cmd_argc, cmd_argv);
+                    run_cmd("statement", cmd_desc, cmd_argc, cmd_argv);
                     update_current_path_from_drive();
                 } else {
-                    cmd_desc->execute(cmd_argc, cmd_argv);
+                    run_cmd("statement", cmd_desc, cmd_argc, cmd_argv);
                 }
             } else {
                 fprintf(stderr, "Unknown command: %s\n", cmd_name);
@@ -1175,7 +1180,7 @@ int main(int argc, char *argv[]) {
                         int set_argc = 0;
                         char** set_argv = NULL;
                         if (parse_cmd_args(set_cmd + 4, &set_argc, &set_argv) == 0) {
-                            cmd_result = set_desc->execute(set_argc, set_argv);
+                            cmd_result = run_cmd("set", set_desc, set_argc, set_argv);
                             args_free_parsed(set_argv, set_argc);
                         } else {
                             logerror_fmt("Failed to parse set arguments");
@@ -1193,26 +1198,15 @@ int main(int argc, char *argv[]) {
             }
             // Find command in registry
             else {
-                // Reset getopt state before executing command
-                // This ensures each command starts with clean getopt state
-                optind = 1;
-                opterr = 0;
-                optopt = 0;
-                
-#ifdef __GLIBC__
-// On glibc systems, we might need to reset optreset if available
-// But optreset is not standard, so we just ensure optind is correct
-#endif
-
                 const CommandDescriptor* cmd_desc = find_command(cmd_name);
                 if (cmd_desc) {
                     // Special handling for partition command (needs to save/restore CWD)
                     if (strcmp(cmd_desc->name, "partition") == 0) {
                         save_current_path_to_drive();
-                        cmd_result = cmd_desc->execute(cmd_argc, cmd_argv);
+                        cmd_result = run_cmd("registry", cmd_desc, cmd_argc, cmd_argv);
                         update_current_path_from_drive();
                     } else {
-                        cmd_result = cmd_desc->execute(cmd_argc, cmd_argv);
+                        cmd_result = run_cmd("registry", cmd_desc, cmd_argc, cmd_argv);
                     }
                 } else {
                     printf("Unknown command: %s. Type 'help' for available commands.\n", cmd_trim);
