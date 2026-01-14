@@ -57,6 +57,15 @@ endif
 fsshellc_lib_path = meson.current_source_dir() / lib_arch_dir
 fsshellc_dep = cc.find_library('fsshellc', dirs : fsshellc_lib_path)
 
+# Find fsshell library (provides SH functions like SHInit, SHGetDriveList, etc.)
+fsshell_dep = cc.find_library('fsshell', dirs : fsshellc_lib_path)
+
+# Common dependencies for executables that use fsshelllib.c
+common_exec_deps = [fsshellc_dep, dl_dep, pthread_dep]
+if fsshell_dep.found()
+  common_exec_deps += [fsshell_dep]
+endif
+
 # Include directories
 inc_dirs = include_directories('include')
 
@@ -80,6 +89,8 @@ common_sources = files(
   'src/sf-api.c',
   'src/sf-base.c',
   'src/sf-fsshellc.c',
+  'src/fsshell.c',
+  'src/fsshellx.c',
   'src/file_type.c',
   'src/util/wstring_list.c',
   'src/util/wstring.c',
@@ -136,18 +147,30 @@ cmd_sources = files(
   'src/cmd/cmd_man.c',
   'src/cmd/cmd_sn.c',
   'src/cmd/cmd_cdinfo.c',
+  'src/cmd/cmd_probe.c',
+  'src/cmd/cmd_fix.c',
+  'src/cmd/cmd_car.c',
+  'src/cmd/cmd_caw.c',
   'src/cdrom.c'
 )
 
 # Build sf-cmd (main interactive command)
+# sf-cmd needs libfsshell for SH functions (SHInit, SHGetDriveList, etc.)
+sf_cmd_deps = common_exec_deps + [magic_dep]
 sf_cmd = executable('sf-cmd',
   ['src/sf-cmd.c'] + util_sources + cmd_sources + common_sources,
   include_directories : [inc_dirs, config_inc],
   c_args : common_cargs,
   link_args : common_link_args,
-  dependencies : [fsshellc_dep, dl_dep, pthread_dep, magic_dep],
+  dependencies : sf_cmd_deps,
   install : true
 )
+
+# Common dependencies for executables that use fsshelllib.c
+common_exec_deps = [fsshellc_dep, dl_dep, pthread_dep]
+if fsshell_dep.found()
+  common_exec_deps += [fsshell_dep]
+endif
 
 # Build other command line tools
 sf_ls = executable('sf-ls',
@@ -155,7 +178,7 @@ sf_ls = executable('sf-ls',
   include_directories : [inc_dirs, config_inc],
   c_args : common_cargs,
   link_args : common_link_args,
-  dependencies : [fsshellc_dep, dl_dep, pthread_dep],
+  dependencies : common_exec_deps,
   install : true
 )
 
@@ -164,7 +187,7 @@ sf_tree = executable('sf-tree',
   include_directories : [inc_dirs, config_inc],
   c_args : common_cargs,
   link_args : common_link_args,
-  dependencies : [fsshellc_dep, dl_dep, pthread_dep],
+  dependencies : common_exec_deps,
   install : true
 )
 
@@ -173,7 +196,7 @@ sf_push = executable('sf-push',
   include_directories : [inc_dirs, config_inc],
   c_args : common_cargs,
   link_args : common_link_args,
-  dependencies : [fsshellc_dep, dl_dep, pthread_dep],
+  dependencies : common_exec_deps,
   install : true
 )
 
@@ -182,7 +205,7 @@ sf_pull = executable('sf-pull',
   include_directories : [inc_dirs, config_inc],
   c_args : common_cargs,
   link_args : common_link_args,
-  dependencies : [fsshellc_dep, dl_dep, pthread_dep],
+  dependencies : common_exec_deps,
   install : true
 )
 
@@ -191,7 +214,7 @@ sf_format = executable('sf-format',
   include_directories : [inc_dirs, config_inc],
   c_args : common_cargs,
   link_args : common_link_args,
-  dependencies : [fsshellc_dep, dl_dep, pthread_dep],
+  dependencies : common_exec_deps,
   install : true
 )
 
@@ -200,7 +223,7 @@ sf_burn = executable('sf-burn',
   include_directories : [inc_dirs, config_inc],
   c_args : common_cargs,
   link_args : common_link_args,
-  dependencies : [fsshellc_dep, dl_dep, pthread_dep],
+  dependencies : common_exec_deps,
   install : true
 )
 
@@ -209,7 +232,7 @@ sf_rsync = executable('sf-rsync',
   include_directories : [inc_dirs, config_inc],
   c_args : common_cargs,
   link_args : common_link_args,
-  dependencies : [fsshellc_dep, dl_dep, pthread_dep],
+  dependencies : common_exec_deps,
   install : true
 )
 
@@ -218,7 +241,7 @@ sf_du = executable('sf-du',
   include_directories : [inc_dirs, config_inc],
   c_args : common_cargs,
   link_args : common_link_args,
-  dependencies : [fsshellc_dep, dl_dep, pthread_dep],
+  dependencies : common_exec_deps,
   install : true
 )
 

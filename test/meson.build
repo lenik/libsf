@@ -5,7 +5,7 @@ test_sf_base = executable('test_sf_base',
   include_directories : [inc_dirs, config_inc],
   c_args : common_cargs,
   link_args : common_link_args,
-  dependencies : [fsshellc_dep, dl_dep, pthread_dep],
+  dependencies : common_exec_deps,
   install : false
 )
 
@@ -14,7 +14,7 @@ test_filelist = executable('test_filelist',
   include_directories : [inc_dirs, config_inc],
   c_args : common_cargs,
   link_args : common_link_args,
-  dependencies : [fsshellc_dep, dl_dep, pthread_dep],
+  dependencies : common_exec_deps,
   install : false
 )
 
@@ -23,7 +23,7 @@ test_args = executable('test_args',
   include_directories : [inc_dirs, config_inc],
   c_args : common_cargs,
   link_args : common_link_args,
-  dependencies : [fsshellc_dep, dl_dep, pthread_dep],
+  dependencies : common_exec_deps,
   install : false
 )
 

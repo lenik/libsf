@@ -48,7 +48,7 @@ if gtk3_dep.found()
       '-Wno-format'
     ],
     link_args : common_link_args,
-    dependencies : [fsshellc_dep, dl_dep, pthread_dep, gtk3_dep],
+    dependencies : common_exec_deps + [gtk3_dep],
     install : true
   )
 else

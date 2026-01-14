@@ -6,6 +6,7 @@
 #include <stdarg.h>
 #include <signal.h>
 #include <getopt.h>
+#include <sys/stat.h>
 
 #include "sf-base.h"
 #include "logging.h"
@@ -23,6 +24,7 @@ DriveCwd drive_cwds[MAX_DRIVES];
 int num_drives = 0;
 char current_drive[256] = "";
 char current_path[MAX_PATH] = "/";
+char project_dir[MAX_PATH] = {0};
 
 
 // Helper function to normalize path (remove trailing slash except for root)
@@ -113,6 +115,110 @@ void save_current_path_to_drive(void) {
         cwd->cwd[sizeof(cwd->cwd) - 1] = '\0';
         cwd->partition = partition_number;
     }
+}
+
+// ============================================================================
+// Project directory functions
+// ============================================================================
+
+// Function to check if a file exists
+static int file_exists(const char* path) {
+    struct stat st;
+    return (stat(path, &st) == 0 && S_ISREG(st.st_mode));
+}
+
+// Check if a directory is the project root
+static int is_project_dir(const char *dir) {
+    char marker_path[MAX_PATH];
+    snprintf(marker_path, sizeof(marker_path), "%s/app/meson.build", dir);
+    loglog_fmt("sf-cmd: checking if '%s' is project root (looking for '%s')", dir, marker_path);
+    int status = file_exists(marker_path);
+    if (status) {
+        loglog_fmt("sf-cmd: found project root at '%s'", dir);
+    } else {
+        loglog_fmt("sf-cmd: '%s' is not project root (marker file not found)", dir);
+    }
+    logdebug_fmt("is_project_dir: check %s -> %d", dir, status);
+    return status;
+}
+
+// Search ancestor directories for project root
+static char* search_ancestors_for_project(const char *start_dir) {
+    static char search_path[MAX_PATH];
+    strncpy(search_path, start_dir, sizeof(search_path) - 1);
+    search_path[sizeof(search_path) - 1] = '\0';
+    
+    loglog_fmt("sf-cmd: searching for project root starting from '%s'", start_dir);
+ 
+    for (int depth = 0; depth < 10; depth++) {
+        loglog_fmt("sf-cmd: checking directory at depth %d: '%s'", depth, search_path);
+        if (is_project_dir(search_path)) {
+            loglog_fmt("sf-cmd: project root found at depth %d: '%s'", depth, search_path);
+            return search_path;
+        }
+        
+        char* last_slash = strrchr(search_path, '/');
+        if (last_slash == NULL || last_slash == search_path) {
+            loglog_fmt("sf-cmd: reached root directory, stopping search");
+            break;
+        }
+        *last_slash = '\0';
+    }
+    loglog_fmt("sf-cmd: project root not found in ancestors of '%s'", start_dir);
+    return NULL;
+}
+
+// Initialize project directory (called once)
+void init_project_dir(const char* exe) {
+    static int initialized = 0;
+    
+    if (initialized) {
+        if (project_dir[0] != '\0') {
+            loglog_fmt("sf-cmd: using cached project root: '%s'", project_dir);
+        } else {
+            loglog_fmt("sf-cmd: cached result: project root not found");
+        }
+        return;
+    }
+    
+    initialized = 1;
+    loglog_fmt("sf-cmd: finding project root (executable: '%s')", exe);
+    
+    char exe_dir[MAX_PATH];
+    if (realpath(exe, exe_dir) == NULL) {
+        loglog_fmt("sf-cmd: failed to resolve executable path: '%s'", exe);
+        return;
+    }
+    loglog_fmt("sf-cmd: resolved executable path to: '%s'", exe_dir);
+    
+    loglog_fmt("sf-cmd: searching from executable directory");
+    char *dir = search_ancestors_for_project(exe_dir);
+    if (dir) {
+        strncpy(project_dir, dir, sizeof(project_dir) - 1);
+        project_dir[sizeof(project_dir) - 1] = '\0';
+        loglog_fmt("sf-cmd: project root found from executable path: '%s'", project_dir);
+        return;
+    }
+
+    char current_path_local[MAX_PATH];
+    if (getcwd(current_path_local, sizeof(current_path_local)) == NULL) {
+        loglog_fmt("sf-cmd: failed to get current working directory");
+        logdebug_fmt("init_project_dir: project root not found: exedir %s, cwd (failed)", exe_dir);
+        return;
+    }
+    loglog_fmt("sf-cmd: current working directory: '%s'", current_path_local);
+    
+    loglog_fmt("sf-cmd: searching from current working directory");
+    dir = search_ancestors_for_project(current_path_local);
+    if (dir) {
+        strncpy(project_dir, dir, sizeof(project_dir) - 1);
+        project_dir[sizeof(project_dir) - 1] = '\0';
+        loglog_fmt("sf-cmd: project root found from current directory: '%s'", project_dir);
+        return;
+    }
+
+    loglog_fmt("sf-cmd: project root not found after searching from executable and current directory");
+    logdebug_fmt("init_project_dir: project root not found: exedir %s, cwd %s", exe_dir, current_path_local);
 }
 
 // Function to write output to file (for redirection)
@@ -411,6 +517,10 @@ extern const CommandDescriptor cmd_stat_desc;
 extern const CommandDescriptor cmd_man_desc;
 extern const CommandDescriptor cmd_sn_desc;
 extern const CommandDescriptor cmd_cdinfo_desc;
+extern const CommandDescriptor cmd_probe_desc;
+extern const CommandDescriptor cmd_fix_desc;
+extern const CommandDescriptor cmd_car_desc;
+extern const CommandDescriptor cmd_caw_desc;
 
 // Alias functions (from cmd_alias.c)
 extern const char* alias_get(const char* name);
@@ -457,6 +567,10 @@ void install_all_commands(void) {
     register_command(&cmd_man_desc);
     register_command(&cmd_sn_desc);
     register_command(&cmd_cdinfo_desc);
+    register_command(&cmd_probe_desc);
+    register_command(&cmd_fix_desc);
+    register_command(&cmd_car_desc);
+    register_command(&cmd_caw_desc);
 }
 
 // ============================================================================
@@ -495,6 +609,32 @@ int check_sigint(void) {
         return 1;
     }
     return 0;
+}
+
+// Indented printf functions
+static int indent_level = 0;
+
+void iprintf_ln(const char* format, ...) {
+    va_list args;
+    va_start(args, format);
+    for (int i = 0; i < indent_level; i++) {
+        printf("    ");
+    }
+    vprintf(format, args);
+    va_end(args);
+    printf("\n");
+}
+
+void ibegin(void) {
+    if (indent_level >= 0) {
+        indent_level++;
+    }
+}
+
+void iend(void) {
+    if (indent_level > 0) {
+        indent_level--;
+    }
 }
 
 int run_cmd(const char *type, const CommandDescriptor *cmd_desc, int argc, char** argv) {
@@ -738,6 +878,9 @@ static int execute_non_interactive(int argc, char *argv[], int cmd_arg_start) {
 }
 
 int main(int argc, char *argv[]) {
+    // Initialize project directory using absolute path of executable
+    init_project_dir(argv[0]);
+    
     // Initialize sf-cmd
     initialize_sf_cmd();
     

@@ -9,7 +9,7 @@ endif
 
 fuse3_dep = dependency('fuse3', required : false)
 if not fuse3_dep.found()
-  fuse3_dep = dependency('fuse', required : false)
+  fuse3_dep = dependency('fuse3', required : false)
 endif
 
 if fuse_dep.found()
@@ -23,7 +23,7 @@ if fuse_dep.found()
     include_directories : [inc_dirs, config_inc],
     c_args : common_cargs,
     link_args : common_link_args,
-    dependencies : [fsshellc_dep, dl_dep, pthread_dep, fuse_dep],
+    dependencies : common_exec_deps + [fuse_dep],
     install : true
   )
 else
@@ -41,7 +41,7 @@ if fuse3_dep.found()
     include_directories : [inc_dirs, config_inc],
     c_args : common_cargs,
     link_args : common_link_args,
-    dependencies : [fsshellc_dep, dl_dep, pthread_dep, fuse3_dep],
+    dependencies : common_exec_deps + [fuse3_dep],
     install : true
   )
 else

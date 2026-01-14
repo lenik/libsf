@@ -16,9 +16,13 @@ if gtk3_dep.found()
     'RandomPlayer.vala'
   )
   
+  # Wrapper functions for Vala bindings (logging macros can't be bound directly)
+  gui_wrapper_sources = files('sf-gui-wrappers.c')
+  
   # Build GUI executable directly with Vala
   sf_gui = executable('sf-gui',
     gui_vala_sources,
+    gui_wrapper_sources,
     common_sources,
     util_sources,
     include_directories : [inc_dirs, config_inc],
@@ -40,7 +44,7 @@ if gtk3_dep.found()
       '-Wno-format-truncation'
     ],
     link_args : common_link_args,
-    dependencies : [fsshellc_dep, dl_dep, pthread_dep, gtk3_dep],
+    dependencies : common_exec_deps + [gtk3_dep],
     install : true
   )
 else

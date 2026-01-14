@@ -21,6 +21,7 @@
 #include <stdlib.h>
 #include <unistd.h>
 #include <sys/stat.h>
+#include <dirent.h>
 
 #ifdef HAVE_CONFIG_H
 #include "config.h"
@@ -28,7 +29,7 @@
 
 // Default paths if config.h is not available
 #ifndef PREFIX
-#define PREFIX "/usr/local"
+#define PREFIX "/usr"
 #endif
 #ifndef SF_MANDIR
 #define SF_MANDIR PREFIX "/share/man/sf-cmd"
@@ -40,68 +41,6 @@ static int file_exists(const char* path) {
     return (stat(path, &st) == 0 && S_ISREG(st.st_mode));
 }
 
-// Function to get project directory
-static char* get_project_dir(void) {
-    static char project_dir[MAX_PATH] = {0};
-    static int initialized = 0;
-    
-    if (initialized) {
-        return project_dir[0] != '\0' ? project_dir : NULL;
-    }
-    
-    initialized = 1;
-    
-    // Try to find project root by looking for common markers
-    // Check current directory and parent directories
-    char current_path[MAX_PATH];
-    if (getcwd(current_path, sizeof(current_path)) == NULL) {
-        return NULL;
-    }
-    
-    char search_path[MAX_PATH];
-    strncpy(search_path, current_path, sizeof(search_path) - 1);
-    search_path[sizeof(search_path) - 1] = '\0';
-    
-    // Walk up the directory tree looking for project markers
-    for (int depth = 0; depth < 10; depth++) {
-        char marker_path[MAX_PATH];
-        
-        // Check for meson.build (project root marker)
-        snprintf(marker_path, sizeof(marker_path), "%s/meson.build", search_path);
-        if (file_exists(marker_path)) {
-            strncpy(project_dir, search_path, sizeof(project_dir) - 1);
-            project_dir[sizeof(project_dir) - 1] = '\0';
-            logdebug_fmt("get_project_dir: found project root at: %s (meson.build)", project_dir);
-            return project_dir;
-        }
-        
-        // Check for Makefile in root
-        snprintf(marker_path, sizeof(marker_path), "%s/Makefile", search_path);
-        if (file_exists(marker_path)) {
-            // Also check if src/cmd directory exists
-            char src_cmd_path[MAX_PATH];
-            snprintf(src_cmd_path, sizeof(src_cmd_path), "%s/src/cmd", search_path);
-            struct stat st;
-            if (stat(src_cmd_path, &st) == 0 && S_ISDIR(st.st_mode)) {
-                strncpy(project_dir, search_path, sizeof(project_dir) - 1);
-                project_dir[sizeof(project_dir) - 1] = '\0';
-                logdebug_fmt("get_project_dir: found project root at: %s (Makefile + src/cmd)", project_dir);
-                return project_dir;
-            }
-        }
-        
-        // Go up one level
-        char* last_slash = strrchr(search_path, '/');
-        if (last_slash == NULL || last_slash == search_path) {
-            break;  // Reached root or can't go up
-        }
-        *last_slash = '\0';
-    }
-    
-    logdebug_fmt("get_project_dir: project root not found, using current directory: %s", current_path);
-    return NULL;
-}
-
 // Function to find man page in search order
 static char* find_man_page(const char* cmd_name) {
     static char path_buffer[MAX_PATH];
@@ -111,9 +50,9 @@ static char* find_man_page(const char* cmd_name) {
     // 2. <prefix>/share/man/sf-cmd/<cmd>.[1-9]
     
     char project_src_cmd[MAX_PATH] = {0};
-    const char* project_dir = get_project_dir();
-    if (project_dir) {
-        snprintf(project_src_cmd, sizeof(project_src_cmd), "%s/src/cmd", project_dir);
+    const char* proj_dir = project_dir;
+    if (proj_dir) {
+        snprintf(project_src_cmd, sizeof(project_src_cmd), "%s/src/cmd", proj_dir);
     }
     
     const char* search_dirs[] = {
@@ -189,13 +128,13 @@ static int display_man_page(const char* man_path) {
 }
 
 // Function to list available man pages
-static void list_man_pages(void) {
+static void list_man_pages() {
     printf("Available man pages:\n\n");
     
     char project_src_cmd[MAX_PATH] = {0};
-    const char* project_dir = get_project_dir();
-    if (project_dir) {
-        snprintf(project_src_cmd, sizeof(project_src_cmd), "%s/src/cmd", project_dir);
+    const char* proj_dir = project_dir;
+    if (proj_dir) {
+        snprintf(project_src_cmd, sizeof(project_src_cmd), "%s/src/cmd", proj_dir);
     }
     
     const char* search_dirs[] = {
@@ -210,23 +149,88 @@ static void list_man_pages(void) {
         }
         printf("In %s:\n", search_dirs[i]);
         
-        char command[MAX_PATH];
-        snprintf(command, sizeof(command), 
-                "ls '%s'/*.* 2>/dev/null | sed 's|.*/||' | sed 's|\\.[0-9]\\(\\.gz\\)\\?$||' | sort -u", 
-                search_dirs[i]);
+        // Use readdir to find man pages matching *.[0-9] or *.[0-9].gz
+        DIR* dir = opendir(search_dirs[i]);
+        if (dir == NULL) {
+            continue;  // Skip if directory cannot be opened
+        }
         
-        FILE* fp = popen(command, "r");
-        if (fp != NULL) {
-            char line[256];
-            while (fgets(line, sizeof(line), fp) != NULL) {
-                // Remove newline
-                line[strcspn(line, "\n")] = 0;
-                if (strlen(line) > 0) {
-                    printf("  %s\n", line);
+        // Store unique command names (without extension)
+        char* commands[256];
+        int command_count = 0;
+        
+        struct dirent* entry;
+        while ((entry = readdir(dir)) != NULL && command_count < 256) {
+            const char* name = entry->d_name;
+            
+            // Skip . and ..
+            if (name[0] == '.' && (name[1] == '\0' || (name[1] == '.' && name[2] == '\0'))) {
+                continue;
+            }
+            
+            // Check if it's a regular file
+            if (entry->d_type != DT_REG && entry->d_type != DT_UNKNOWN) {
+                continue;
+            }
+            
+            // Check if filename matches pattern *.[0-9] or *.[0-9].gz
+            size_t name_len = strlen(name);
+            if (name_len < 3) {  // At least "x.1" or "x.1.gz"
+                continue;
+            }
+            
+            // Check for .gz extension first
+            if (name_len >= 6 && strcmp(name + name_len - 3, ".gz") == 0) {
+                name_len -= 3;  // Remove .gz for further processing
+            }
+            
+            // Check if it ends with .[0-9]
+            if (name_len >= 2 && name[name_len - 2] == '.' && 
+                name[name_len - 1] >= '1' && name[name_len - 1] <= '9') {
+                
+                // Extract base name (without .[0-9] or .[0-9].gz)
+                char base_name[256];
+                strncpy(base_name, name, name_len - 2);
+                base_name[name_len - 2] = '\0';
+                
+                // Check if we already have this command name
+                int found = 0;
+                for (int j = 0; j < command_count; j++) {
+                    if (strcmp(commands[j], base_name) == 0) {
+                        found = 1;
+                        break;
+                    }
+                }
+                
+                // Add if not found
+                if (!found && strlen(base_name) > 0) {
+                    commands[command_count] = malloc(strlen(base_name) + 1);
+                    if (commands[command_count]) {
+                        strcpy(commands[command_count], base_name);
+                        command_count++;
+                    }
                 }
             }
-            pclose(fp);
         }
+        closedir(dir);
+        
+        // Sort command names
+        for (int j = 0; j < command_count - 1; j++) {
+            for (int k = j + 1; k < command_count; k++) {
+                if (strcmp(commands[j], commands[k]) > 0) {
+                    char* temp = commands[j];
+                    commands[j] = commands[k];
+                    commands[k] = temp;
+                }
+            }
+        }
+        
+        // Print sorted command names
+        for (int j = 0; j < command_count; j++) {
+            printf("  %s\n", commands[j]);
+            free(commands[j]);
+        }
+        
         printf("\n");
     }
 }
@@ -272,7 +276,7 @@ int cmd_man(int argc, char** argv) {
         printf("  2. %s/<command>.[1-9]\n", SF_MANDIR);
         return 0;
     }
-    
+
     if (list_pages) {
         list_man_pages();
         return 0;
@@ -283,7 +287,7 @@ int cmd_man(int argc, char** argv) {
         printf("Try 'man --help' for more information.\n");
         return -1;
     }
-    
+
     const char* cmd_name = argv[parser.optind];
     char* man_path = find_man_page(cmd_name);
     

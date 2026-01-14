@@ -33,6 +33,7 @@ extern DriveCwd drive_cwds[MAX_DRIVES];
 extern int num_drives;
 extern char current_drive[256];
 extern char current_path[MAX_PATH];
+extern char project_dir[MAX_PATH];
 
 // Helper functions
 void build_full_path(char* full_path, size_t size, const char* path);
@@ -63,6 +64,11 @@ void enumerate_commands(void (*callback)(const CommandDescriptor* cmd, void* use
 
 // Signal handling
 int check_sigint(void);  // Check if SIGINT (Ctrl-C) was received
+
+// Indented printf functions
+void iprintf_ln(const char* format, ...);
+void ibegin(void);
+void iend(void);
 
 // Utility functions
 int write_output_to_file(const char* filename, const char* output, int append);
