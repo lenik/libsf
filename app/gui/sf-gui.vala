@@ -107,8 +107,8 @@ extern static bool checkError(int error_code, string operation);
 [CCode (cname = "SFDiskSetDriverMode", cheader_filename = "sf-api.h")]
 extern static int SFDiskSetDriverMode(int nDriverMode);
 
-[CCode (cname = "DRIVER_USB_SCSI", cheader_filename = "sf-api.h")]
-extern const int DRIVER_USB_SCSI;
+// DRIVER_USB_SCSI is a C macro, so we define it as a Vala constant
+const int DRIVER_USB_SCSI = 1;
 
 [CCode (cname = "SFDiskGetCount", cheader_filename = "sf-api.h")]
 extern static int SFDiskGetCount();
