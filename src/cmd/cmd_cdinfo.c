@@ -71,9 +71,10 @@ static void print_cdrom_info(const cdrom_info* info, const cdrom_usage* usage) {
 }
 
 int cmd_cdinfo(int argc, char** argv) {
+    drive_config *config = require_config();
 #ifdef __linux__
     // Save current drive state
-    const char* current_drive = sfx_getCurrentDrive();
+    const char* current_drive = config->drive;
     char saved_drive[256] = {0};
     int was_drive_open = 0;
     
@@ -98,15 +99,13 @@ int cmd_cdinfo(int argc, char** argv) {
         drive_buf[1] = ':';
         drive_buf[2] = '\0';
         drive = drive_buf;
-    } else if (use_specific_drive && strlen(drive_name) > 0) {
-        drive = drive_name;
     } else {
         // Try to get current drive
-        drive = sfx_getCurrentDrive();
+        drive = config ? config->drive : NULL;
         if (!drive || strlen(drive) == 0) {
             // Try to load default drive
-            if (sfx_loadDefaultDrive()) {
-                drive = sfx_getCurrentDrive();
+            if (config && drive_config_loadDefaultDrive(config)) {
+                drive = config->drive;
             }
         }
     }
@@ -115,9 +114,9 @@ int cmd_cdinfo(int argc, char** argv) {
         logerror_fmt("cdinfo: no drive available");
         // Restore original drive state
         SFDiskClose();
-        if (was_drive_open && saved_drive[0] != '\0') {
-            sfx_setDrive(saved_drive);
-            const char* restore_pwd = sfx_getCurrentPassword();
+        if (was_drive_open && saved_drive[0] != '\0' && config) {
+            drive_config_drive(config, saved_drive);
+            const char* restore_pwd = config ? config->password : NULL;
             if (!restore_pwd || strlen(restore_pwd) == 0) {
                 restore_pwd = "123456";
             }
@@ -171,8 +170,8 @@ int cmd_cdinfo(int argc, char** argv) {
     // Restore original drive state
     SFDiskClose();
     if (was_drive_open && saved_drive[0] != '\0') {
-        sfx_setDrive(saved_drive);
-        const char* restore_pwd = sfx_getCurrentPassword();
+        drive_config_drive(config, saved_drive);
+        const char* restore_pwd = config->password;
         if (!restore_pwd || strlen(restore_pwd) == 0) {
             restore_pwd = "123456";
         }

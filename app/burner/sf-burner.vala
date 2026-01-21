@@ -37,38 +37,54 @@ extern static void sf_burner_clear_progress_ui();
 [CCode (cname = "getErrorName", cheader_filename = "sf-api.h")]
 extern static unowned string getErrorName(int code);
 
-[CCode (cname = "sfx_setDrive", cheader_filename = "sf-base.h")]
-extern static void setDrive(string drive);
+[CCode (cname = "sfx_init", cheader_filename = "sf-base.h")]
+extern static void* sfx_init();
 
-[CCode (cname = "sfx_setPassword", cheader_filename = "sf-base.h")]
-extern static void setPassword(string password);
+[CCode (cname = "sfx_use", cheader_filename = "sf-base.h")]
+extern static bool sfx_use(void* config);
 
-[CCode (cname = "sfx_loadDefaultDrive", cheader_filename = "sf-base.h")]
-extern static bool loadDefaultDrive();
+[CCode (cname = "drive_config_get_drive", cheader_filename = "sf-base.h")]
+extern static unowned string drive_config_get_drive(void* config);
 
-[CCode (cname = "sfx_loadDefaultPassword", cheader_filename = "sf-base.h")]
-extern static bool loadDefaultPassword();
+[CCode (cname = "drive_config_get_password", cheader_filename = "sf-base.h")]
+extern static unowned string drive_config_get_password(void* config);
 
-[CCode (cname = "sfx_getCurrentDrive", cheader_filename = "sf-base.h")]
-extern static unowned string getCurrentDrive();
 
-[CCode (cname = "sfx_getCurrentPassword", cheader_filename = "sf-base.h")]
-extern static unowned string getCurrentPassword();
+[CCode (cname = "drive_config_drive", cheader_filename = "sf-base.h")]
+extern static void setDrive(void* config, string drive);
+
+[CCode (cname = "drive_config_password", cheader_filename = "sf-base.h")]
+extern static void setPassword(void* config, string password);
+
+[CCode (cname = "drive_config_loadDefaultDrive", cheader_filename = "sf-base.h")]
+extern static bool loadDefaultDrive(void* config);
+
+[CCode (cname = "drive_config_loadDefaultPassword", cheader_filename = "sf-base.h")]
+extern static bool loadDefaultPassword(void* config);
 
 [CCode (cname = "SFDiskGetLUNInfoList", cheader_filename = "sf-api.h")]
 extern static int SFDiskGetLUNInfoList(string szDrive, [CCode (type = "struct TFSLUNInfoList*")] void* aLUNInfoList);
 
-[CCode (cname = "sfx_setPartition", cheader_filename = "sf-base.h")]
-extern static void setPartition(int partition);
+[CCode (cname = "drive_config_partition", cheader_filename = "sf-base.h")]
+extern static void setPartition(void* config, int partition);
+
+// Helper functions to access config struct fields
+private static string getConfigDrive(void* config) {
+    return drive_config_get_drive(config);
+}
+
+private static string getConfigPassword(void* config) {
+    return drive_config_get_password(config);
+}
 
 [CCode (cname = "sfx_readDir_legacy", cheader_filename = "sf-base.h")]
-extern static unowned string? readDir(string path, out int count, out int error);
+extern static unowned string? readDir(void* config, string path, out int count, out int error);
 
 [CCode (cname = "SFDelete", cheader_filename = "sf-api.h")]
 extern static int SFDelete(string fileName);
 
 [CCode (cname = "sfx_create", cheader_filename = "sf-base.h")]
-extern static int createFile(string fileName);
+extern static int createFile(void* config, string fileName);
 
 [CCode (cname = "SFWrite", cheader_filename = "sf-api.h")]
 extern static uint32 SFWrite(int fd, [CCode (array_length = false)] uint8[] buffer, uint32 length);
@@ -77,12 +93,14 @@ extern static uint32 SFWrite(int fd, [CCode (array_length = false)] uint8[] buff
 extern static int SFClose(int fd);
 
 [CCode (cname = "sfx_newDir", cheader_filename = "sf-base.h")]
-extern static int newDir(string dirPath);
+extern static int newDir(void* config, string dirPath);
 
+static void* config = null;
 
 public class SFBurnerWindow : Window {
     private Box main_box;
-    private Button select_button;
+    private Button select_file_button;
+    private Button select_folder_button;
     private Button create_iso_button;
     private Button burn_button;
     private Label file_label;
@@ -116,10 +134,18 @@ public class SFBurnerWindow : Window {
         var file_box = new Box(Orientation.VERTICAL, 10);
         file_box.margin = 10;
         file_frame.add(file_box);
-        
-        select_button = new Button.with_label("Select File or Directory...");
-        select_button.clicked.connect(on_select_clicked);
-        file_box.pack_start(select_button, false, false, 0);
+
+        // Buttons for selecting files and folders
+        var button_box = new Box(Orientation.HORIZONTAL, 10);
+        file_box.pack_start(button_box, false, false, 0);
+
+        select_file_button = new Button.with_label("Select File...");
+        select_file_button.clicked.connect(on_select_file_clicked);
+        button_box.pack_start(select_file_button, true, true, 0);
+
+        select_folder_button = new Button.with_label("Select Folder...");
+        select_folder_button.clicked.connect(on_select_folder_clicked);
+        button_box.pack_start(select_folder_button, true, true, 0);
         
         file_label = new Label("No file selected");
         file_label.selectable = true;
@@ -233,8 +259,8 @@ public class SFBurnerWindow : Window {
     }
     
     private void load_default_password() {
-        if (loadDefaultPassword()) {
-            password_entry.text = getCurrentPassword();
+        if (config != null && loadDefaultPassword(config)) {
+            password_entry.text = getConfigPassword(config);
         }
     }
     
@@ -258,24 +284,26 @@ public class SFBurnerWindow : Window {
         int result = SFDiskGetDrives(drives_buf, 256);
         
         if (result > 0) {
-            // Convert to Vala string and split by colon (drives are separated by ":")
+            // Convert to Vala string - each character is a drive letter
             drives_buf.length = result; // Set actual length
             string drives_str = (string)drives_buf;
-            string[] drives = drives_str.split(":");
-            
+
             GLib.stdout.printf("Found %d drive(s):\n", count);
-            foreach (string drive in drives) {
+            int valid_drive_count = 0;
+            for (int i = 0; i < drives_str.length; i++) {
+                string drive = drives_str[i].to_string();
                 string trimmed_drive = drive.strip();
                 if (trimmed_drive.length > 0) {
                     drive_combo.append_text(trimmed_drive);
                     GLib.stdout.printf("  Drive: %s\n", trimmed_drive);
-                    
+                    valid_drive_count++;
+
                     // Print partitions for this drive
                     print_partitions_for_drive(trimmed_drive);
                 }
             }
-            
-            if (drive_combo.get_active() < 0 && drives.length > 0) {
+
+            if (drive_combo.get_active() < 0 && valid_drive_count > 0) {
                 drive_combo.set_active(0);
             }
             
@@ -372,26 +400,39 @@ public class SFBurnerWindow : Window {
         }
     }
     
-    private void on_select_clicked() {
-        var dialog = new FileChooserDialog("Select File or Directory", this, 
+    private void on_select_file_clicked() {
+        var dialog = new FileChooserDialog("Select ISO File", this,
             FileChooserAction.OPEN, "_Cancel", ResponseType.CANCEL, "_Open", ResponseType.ACCEPT);
-        
+
         var filter_iso = new FileFilter();
         filter_iso.set_name("ISO Files");
         filter_iso.add_pattern("*.iso");
         dialog.add_filter(filter_iso);
-        
+
         var filter_all = new FileFilter();
         filter_all.set_name("All Files");
         filter_all.add_pattern("*");
         dialog.add_filter(filter_all);
-        
+
         if (dialog.run() == ResponseType.ACCEPT) {
             selected_path = dialog.get_filename();
             update_file_label();
             check_and_prepare_iso();
         }
-        
+
+        dialog.destroy();
+    }
+
+    private void on_select_folder_clicked() {
+        var dialog = new FileChooserDialog("Select Folder", this,
+            FileChooserAction.SELECT_FOLDER, "_Cancel", ResponseType.CANCEL, "_Select", ResponseType.ACCEPT);
+
+        if (dialog.run() == ResponseType.ACCEPT) {
+            selected_path = dialog.get_filename();
+            update_file_label();
+            check_and_prepare_iso();
+        }
+
         dialog.destroy();
     }
     
@@ -479,11 +520,37 @@ public class SFBurnerWindow : Window {
                 // Show convert button for directories
                 create_iso_button.show();
             } else {
-                // It's a file, assume it's an ISO
-                iso_path = selected_path;
-                status_label.label = "ISO file ready: " + iso_path;
-                // Hide convert button for ISO files
-                create_iso_button.hide();
+                // It's a file, check if it's an ISO or create ISO from single file
+                if (selected_path.has_suffix(".iso")) {
+                    // It's already an ISO file
+                    iso_path = selected_path;
+                    status_label.label = "ISO file ready: " + iso_path;
+                    // Hide convert button for ISO files
+                    create_iso_button.hide();
+                } else {
+                    // It's a regular file, need to create ISO containing this single file
+                    status_label.label = "Checking file...";
+                    iso_path = get_iso_path_for_file(selected_path);
+
+                    if (FileUtils.test(iso_path, FileTest.EXISTS)) {
+                        // ISO exists, check if it's up to date
+                        status_label.label = "Checking ISO timestamp...";
+                        if (is_iso_up_to_date_for_file(selected_path, iso_path)) {
+                            status_label.label = "ISO is up to date: " + iso_path;
+                            // Auto-select the ISO
+                            selected_path = iso_path;
+                            update_file_label();
+                        } else {
+                            status_label.label = "ISO is outdated, will regenerate...";
+                            iso_path = null; // Force regeneration
+                        }
+                    } else {
+                        status_label.label = "ISO will be created: " + iso_path;
+                        iso_path = null; // No ISO yet
+                    }
+                    // Show convert button for single files
+                    create_iso_button.show();
+                }
             }
         } catch (Error e) {
             status_label.label = "Error: " + e.message;
@@ -502,6 +569,11 @@ public class SFBurnerWindow : Window {
         }
         return path + ".iso";
     }
+
+    private string get_iso_path_for_file(string file_path) {
+        // Add .iso extension to the file path
+        return file_path + ".iso";
+    }
     
     private bool is_iso_up_to_date(string dir_path, string iso_path) {
         try {
@@ -510,9 +582,28 @@ public class SFBurnerWindow : Window {
             // Use get_modification_time() which is available in older GLib versions
             var iso_time = iso_info.get_modification_time();
             var iso_mtime = iso_time.tv_sec;
-            
+
             // Check all files in directory
             return check_directory_newer_than(dir_path, iso_mtime);
+        } catch (Error e) {
+            return false; // If we can't check, assume outdated
+        }
+    }
+
+    private bool is_iso_up_to_date_for_file(string file_path, string iso_path) {
+        try {
+            var iso_file = File.new_for_path(iso_path);
+            var iso_info = iso_file.query_info("time::modified", FileQueryInfoFlags.NONE);
+            var iso_time = iso_info.get_modification_time();
+            var iso_mtime = iso_time.tv_sec;
+
+            // Check if the source file is newer than the ISO
+            var source_file = File.new_for_path(file_path);
+            var source_info = source_file.query_info("time::modified", FileQueryInfoFlags.NONE);
+            var source_time = source_info.get_modification_time();
+            var source_mtime = source_time.tv_sec;
+
+            return source_mtime <= iso_mtime;
         } catch (Error e) {
             return false; // If we can't check, assume outdated
         }
@@ -555,20 +646,35 @@ public class SFBurnerWindow : Window {
     private void create_iso_from_directory(string dir_path, string iso_path, bool follow_symlinks = false, bool include_all = false) throws IOError {
         status_label.label = "Creating ISO from directory...";
         progress_bar.pulse();
-        
+
         // make_iso will handle recursive enumeration internally
         string[] file_paths = {dir_path};
         make_iso(iso_path, file_paths, follow_symlinks, include_all, true);
-        
+
+        status_label.label = "ISO created successfully: " + iso_path;
+        progress_bar.fraction = 0.0;
+    }
+
+    private void create_iso_from_file(string file_path, string iso_path, bool follow_symlinks = false, bool include_all = false) throws IOError {
+        status_label.label = "Creating ISO from file...";
+        progress_bar.pulse();
+
+        // Create ISO containing just this single file
+        string[] file_paths = {file_path};
+        make_iso(iso_path, file_paths, follow_symlinks, include_all, true);
+
         status_label.label = "ISO created successfully: " + iso_path;
         progress_bar.fraction = 0.0;
     }
     
     // Helper function to delete all files in a partition recursively
     private void delete_all_files_in_partition(string path) throws IOError {
+        if (config == null) {
+            throw new IOError.FAILED("Failed to get drive configuration");
+        }
         int count = 0;
         int error = 0;
-        string? file_list = readDir(path, out count, out error);
+        string? file_list = readDir(config, path, out count, out error);
         
         if (file_list == null || error != 0) {
             if (error != 0) {
@@ -618,7 +724,10 @@ public class SFBurnerWindow : Window {
         }
         
         // Create file on SF partition
-        int fd = createFile(sf_path);
+        if (config == null) {
+            throw new IOError.FAILED("Failed to get drive configuration");
+        }
+        int fd = createFile(config, sf_path);
         if (fd < 0) {
             throw new IOError.FAILED("Failed to create file %s: %s (%d)".printf(
                 sf_path, getErrorName(fd), fd));
@@ -654,7 +763,10 @@ public class SFBurnerWindow : Window {
         }
         
         // Create directory on SF partition
-        int result = newDir(sf_dir);
+        if (config == null) {
+            throw new IOError.FAILED("Failed to get drive configuration");
+        }
+        int result = newDir(config, sf_dir);
         if (result != 0 && result != -1) { // -1 might mean directory already exists
             throw new IOError.FAILED("Failed to create directory %s: %s (%d)".printf(
                 sf_dir, getErrorName(result), result));
@@ -703,20 +815,22 @@ public class SFBurnerWindow : Window {
             }
             
             // Set drive and password
-            setDrive(drive);
+            if (config == null) {
+                throw new IOError.FAILED("Failed to get drive configuration");
+            }
+            setDrive(config, drive);
             string? password = password_entry.text.length > 0 ? password_entry.text : null;
             if (password != null) {
-                setPassword(password);
+                setPassword(config, password);
             } else {
-                loadDefaultPassword();
-                password = getCurrentPassword();
+                loadDefaultPassword(config);
+                password = getConfigPassword(config);
             }
             
             // Open drive
             status_label.label = "Opening drive...";
-            int result = SFDiskOpen(drive, password);
-            if (result != 0) {
-                throw new IOError.FAILED("Failed to open drive: %s (%d)".printf(getErrorName(result), result));
+            if (! sfx_use(config)) {
+                throw new IOError.FAILED("Failed to open drive: %s".printf(drive));
             }
             
             // Check partition type
@@ -733,10 +847,18 @@ public class SFBurnerWindow : Window {
                             string target_iso = get_iso_path_for_directory(selected_path);
                             create_iso_from_directory(selected_path, target_iso, false);
                             iso_path = target_iso;
-                        } else if (file_info.get_file_type() == FileType.REGULAR && selected_path.has_suffix(".iso")) {
-                            iso_path = selected_path;
+                        } else if (file_info.get_file_type() == FileType.REGULAR) {
+                            if (selected_path.has_suffix(".iso")) {
+                                // It's already an ISO file
+                                iso_path = selected_path;
+                            } else {
+                                // Create ISO from single file
+                                string target_iso = get_iso_path_for_file(selected_path);
+                                create_iso_from_file(selected_path, target_iso, false);
+                                iso_path = target_iso;
+                            }
                         } else {
-                            throw new IOError.FAILED("ISO file does not exist and source is not a directory or ISO file");
+                            throw new IOError.FAILED("Selected item is not a file or directory");
                         }
                     } else {
                         throw new IOError.FAILED("No ISO file to burn");
@@ -761,10 +883,40 @@ public class SFBurnerWindow : Window {
                 }
                 // Cast function pointer to void*
                 void* callback_ptr = (void*)burn_progress_callback;
-                result = SFDiskUpdateCDROM(drive, abs_iso_path, callback_ptr, 0);
-                
+
+                // Run burning in a separate thread to allow UI updates
+                int result = 0;
+                Error? burn_error = null;
+                bool thread_completed = false;
+
+                var burn_thread = new Thread<int>("burn-thread", () => {
+                    try {
+                        result = SFDiskUpdateCDROM(drive, abs_iso_path, callback_ptr, 0);
+                        thread_completed = true;
+                        return result;
+                    } catch (Error e) {
+                        burn_error = e;
+                        thread_completed = true;
+                        return -1;
+                    }
+                });
+
+                // Wait for burning to complete while allowing UI updates
+                while (!thread_completed) {
+                    // Process pending GTK events to allow progress updates
+                    while (Gtk.events_pending()) {
+                        Gtk.main_iteration();
+                    }
+                    // Small delay to prevent busy waiting
+                    Thread.usleep(10000); // 10ms
+                }
+
+                // Get the result
+                result = burn_thread.join();
+                if (burn_error != null) {
+                    throw burn_error;
+                }
                 if (result != 0) {
-                    SFDiskClose();
                     throw new IOError.FAILED("Failed to burn ISO: %s (%d)".printf(getErrorName(result), result));
                 }
                 
@@ -784,7 +936,7 @@ public class SFBurnerWindow : Window {
                 }
                 
                 // Set partition
-                setPartition(selected_partition_index);
+                setPartition(config, selected_partition_index);
                 
                 // Delete all files in partition
                 status_label.label = "Deleting existing files in partition...";
@@ -844,20 +996,30 @@ public class SFBurnerWindow : Window {
     }
     
     private void update_burn_button_state() {
-        bool can_burn = !is_burning && 
+        bool can_burn = !is_burning &&
                         selected_drive != null &&
-                        selected_partition_index >= 0 &&
-                        ((selected_partition_type == 1 && iso_path != null && FileUtils.test(iso_path, FileTest.EXISTS)) ||
-                         (selected_partition_type != 1 && selected_path != null));
+                        selected_partition_index >= 0;
+
+        if (selected_partition_type == 1) {
+            // CDROM partition: need either existing ISO or source file/directory to auto-convert
+            can_burn = can_burn && (iso_path != null && FileUtils.test(iso_path, FileTest.EXISTS) ||
+                                   selected_path != null);
+        } else {
+            // Regular partition: just need a source path
+            can_burn = can_burn && selected_path != null;
+        }
+
         burn_button.sensitive = can_burn;
         
-        // Enable Convert to ISO button if directory is selected
+        // Enable Convert to ISO button if directory or regular file is selected (but not ISO files)
         bool can_create_iso = !is_burning && selected_path != null && iso_path == null;
         if (can_create_iso) {
             var file = File.new_for_path(selected_path);
             try {
                 var file_info = file.query_info("standard::type", FileQueryInfoFlags.NONE);
-                can_create_iso = file_info.get_file_type() == FileType.DIRECTORY;
+                FileType file_type = file_info.get_file_type();
+                can_create_iso = file_type == FileType.DIRECTORY ||
+                                (file_type == FileType.REGULAR && !selected_path.has_suffix(".iso"));
             } catch (Error e) {
                 can_create_iso = false;
             }
@@ -1046,24 +1208,28 @@ public class SFBurnerWindow : Window {
         var file = File.new_for_path(selected_path);
         try {
             var file_info = file.query_info("standard::type", FileQueryInfoFlags.NONE);
-            
-            if (file_info.get_file_type() != FileType.DIRECTORY) {
-                var dialog = new MessageDialog(this, DialogFlags.MODAL, MessageType.ERROR, 
-                    ButtonsType.OK, "Selected path is not a directory");
+
+            string target_iso;
+            if (file_info.get_file_type() == FileType.DIRECTORY) {
+                target_iso = get_iso_path_for_directory(selected_path);
+                status_label.label = "Creating ISO from directory...";
+                create_iso_from_directory(selected_path, target_iso, false);
+            } else if (file_info.get_file_type() == FileType.REGULAR) {
+                target_iso = get_iso_path_for_file(selected_path);
+                status_label.label = "Creating ISO from file...";
+                create_iso_from_file(selected_path, target_iso, false);
+            } else {
+                var dialog = new MessageDialog(this, DialogFlags.MODAL, MessageType.ERROR,
+                    ButtonsType.OK, "Selected path is not a file or directory");
                 dialog.run();
                 dialog.destroy();
                 return;
             }
-            
-            string target_iso = get_iso_path_for_directory(selected_path);
-            
+
             is_burning = true;
             create_iso_button.sensitive = false;
             burn_button.sensitive = false;
             progress_bar.fraction = 0.0;
-            status_label.label = "Creating ISO from directory...";
-            
-            create_iso_from_directory(selected_path, target_iso, false);
             
             iso_path = target_iso;
             // Auto-select the created ISO
@@ -1214,11 +1380,11 @@ static int burn_console_mode(string iso_path, string? drive_arg, string? passwor
         }
     } else {
         // Get first available drive
-        if (!loadDefaultDrive()) {
+        if (!loadDefaultDrive(config)) {
             GLib.printerr("Error: Failed to find available drive\n");
             return 1;
         }
-        drive = getCurrentDrive();
+        drive = getConfigDrive(config);
         if (!g_quiet) {
             GLib.stdout.printf("Using first available drive: %s\n", drive);
         }
@@ -1241,10 +1407,10 @@ static int burn_console_mode(string iso_path, string? drive_arg, string? passwor
     string? password = null;
     if (password_arg != null && password_arg.length > 0) {
         password = password_arg;
-        setPassword(password);
+        setPassword(config, password);
     } else {
-        if (loadDefaultPassword()) {
-            password = getCurrentPassword();
+        if (loadDefaultPassword(config)) {
+            password = getConfigPassword(config);
         }
     }
     
@@ -1330,11 +1496,11 @@ static int list_partitions(string? drive_arg) {
         drive = drive_arg;
     } else {
         // Get first available drive
-        if (!loadDefaultDrive()) {
+        if (!loadDefaultDrive(config)) {
             GLib.printerr("Error: Failed to find available drive\n");
             return 1;
         }
-        drive = getCurrentDrive();
+        drive = getConfigDrive(config);
     }
     
     GLib.stdout.printf("Drive: %s\n", drive);
@@ -1785,6 +1951,13 @@ static string? create_iso_from_files(string[] file_paths, string output_iso, boo
 }
 
 public static int main(string[] args) {
+    // Initialize SF configuration
+    config = sfx_init();
+    if (config == null) {
+        GLib.stderr.printf("Failed to initialize SF configuration\n");
+        return 1;
+    }
+
     // Parse command line arguments
     string? iso_arg = null;
     string? drive_arg = null;

@@ -9,6 +9,8 @@ int cmd_cat(int argc, char** argv) {
         return -1;
     }
     
+    drive_config *config = require_config();
+    
     int error_count = 0;
     
     // Process each file (argv[0] is command name, start from argv[1])
@@ -20,8 +22,8 @@ int cmd_cat(int argc, char** argv) {
         char full_path[MAX_PATH];
         build_full_path(full_path, sizeof(full_path), argv[i]);
         
-        int fd = sfx_openReadOnly(full_path);
-        if (!sfx_is_valid_fd(fd)) {
+        int fd = sfx_openReadOnly(config, full_path);
+        if (!is_valid_fd( fd)) {
             logerror_fmt("cat: %s: %s (error code: %d)", 
                 argv[i], getErrorName(fd), fd);
             error_count++;
@@ -36,15 +38,15 @@ int cmd_cat(int argc, char** argv) {
         uint8_t buffer[BUFFER_SIZE];
         uint32_t bytes_read;
         
-        while ((bytes_read = sfx_read(fd, buffer, sizeof(buffer))) > 0) {
+        while ((bytes_read = sfx_read(config, fd, buffer, sizeof(buffer))) > 0) {
             if (check_sigint()) {
-                sfx_close(fd);
+                sfx_close(config, fd);
                 return -1;  // Interrupted
             }
             fwrite(buffer, 1, bytes_read, stdout);
         }
         
-        sfx_close(fd);
+        sfx_close(config, fd);
         
         // Add separator between files if multiple
         if (i < argc - 1 && argc > 2) {

@@ -347,7 +347,9 @@ int cmd_caw(int argc, char** argv) {
     uint8_t fill_char = 0;
     int fill_char_set = 0;
     const char* loop_data = NULL;
-    
+
+    drive_config *config = require_config();
+
     static struct option long_options[] = {
         {"verbose", no_argument, 0, 'v'},
         {"quiet", no_argument, 0, 'q'},
@@ -645,14 +647,14 @@ int cmd_caw(int argc, char** argv) {
         }
     }
     
-    sfx_stop();
+    sfx_stop(config);
     
     /* Initialize SH (shx_* functions will auto-initialize, but we do it explicitly here) */
     TFSHandle handle = shx_init();
     if (handle == 0) {
         logerror("caw: Failed to initialize FSShell library.");
         free(data);
-        sfx_start();
+        sfx_start(config);
         return -1;
     }
     
@@ -664,7 +666,7 @@ int cmd_caw(int argc, char** argv) {
             fprintf(stderr, "caw: Failed to get drive list\n");
             free(data);
             shx_uninit();
-            sfx_start();
+            sfx_start(config);
             return -1;
         }
         
@@ -679,7 +681,7 @@ int cmd_caw(int argc, char** argv) {
             fprintf(stderr, "caw: No drives available\n");
             free(data);
             shx_uninit();
-            sfx_start();
+            sfx_start(config);
             return -1;
         }
         loglog_fmt("caw: Using first available drive: %c", target_drive);
@@ -692,7 +694,7 @@ int cmd_caw(int argc, char** argv) {
         loglasterror();
         free(data);
         shx_uninit();
-        sfx_start();
+        sfx_start(config);
         return -1;
     }
     
@@ -704,7 +706,7 @@ int cmd_caw(int argc, char** argv) {
         if (data) free(data);
         shx_unload_drive();
         shx_uninit();
-        sfx_start();
+        sfx_start(config);
         return -1;
     }
     
@@ -720,7 +722,7 @@ int cmd_caw(int argc, char** argv) {
             if (data) free(data);
             shx_unload_drive();
             shx_uninit();
-            sfx_start();
+            sfx_start(config);
             return -1;
         }
     }
@@ -739,7 +741,7 @@ int cmd_caw(int argc, char** argv) {
                 if (data) free(data);
                 shx_unload_drive();
                 shx_uninit();
-                sfx_start();
+                sfx_start(config);
                 return -1;
             }
             size = end_offset - offset;
@@ -751,7 +753,7 @@ int cmd_caw(int argc, char** argv) {
                 if (data) free(data);
                 shx_unload_drive();
                 shx_uninit();
-                sfx_start();
+                sfx_start(config);
                 return -1;
             }
         }
@@ -764,7 +766,7 @@ int cmd_caw(int argc, char** argv) {
             fprintf(stderr, "caw: Size or \"end\" required for fill operations\n");
             shx_unload_drive();
             shx_uninit();
-            sfx_start();
+            sfx_start(config);
             return -1;
         }
         
@@ -773,7 +775,7 @@ int cmd_caw(int argc, char** argv) {
             fprintf(stderr, "caw: Invalid size for fill operations\n");
             shx_unload_drive();
             shx_uninit();
-            sfx_start();
+            sfx_start(config);
             return -1;
         }
         
@@ -783,7 +785,7 @@ int cmd_caw(int argc, char** argv) {
             logerror_fmt("caw: Failed to allocate fill buffer");
             shx_unload_drive();
             shx_uninit();
-            sfx_start();
+            sfx_start(config);
             return -1;
         }
         if (fill_zero) {
@@ -798,7 +800,7 @@ int cmd_caw(int argc, char** argv) {
             free(data);
             shx_unload_drive();
             shx_uninit();
-            sfx_start();
+            sfx_start(config);
             return -1;
         }
         
@@ -808,7 +810,7 @@ int cmd_caw(int argc, char** argv) {
             free(data);
             shx_unload_drive();
             shx_uninit();
-            sfx_start();
+            sfx_start(config);
             return -1;
         }
         
@@ -820,7 +822,7 @@ int cmd_caw(int argc, char** argv) {
                 free(data);
                 shx_unload_drive();
                 shx_uninit();
-                sfx_start();
+                sfx_start(config);
                 return -1;
             }
             
@@ -843,7 +845,7 @@ int cmd_caw(int argc, char** argv) {
                     logerror_fmt("caw: Failed to reallocate buffer");
                     shx_unload_drive();
                     shx_uninit();
-                    sfx_start();
+                    sfx_start(config);
                     return -1;
                 }
                 memset(data + data_len, 0, size - data_len);
@@ -854,7 +856,7 @@ int cmd_caw(int argc, char** argv) {
         fprintf(stderr, "caw: No data specified\n");
         shx_unload_drive();
         shx_uninit();
-        sfx_start();
+        sfx_start(config);
         return -1;
     }
     
@@ -863,7 +865,7 @@ int cmd_caw(int argc, char** argv) {
     free(data);
     shx_unload_drive();
     shx_uninit();
-    sfx_start();
+    sfx_start(config);
     
     return result;
 }

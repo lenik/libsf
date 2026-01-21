@@ -9,21 +9,21 @@
 #include <getopt.h>
 
 #include "sf-base.h"
+#include "sf-api.h"
 #include "logging.h"
-#include "string_list.h"
 
 #define BUFFER_SIZE 4096
 #define MAX_DRIVES 32
-#define MAX_PATH 1024
 
 // Use separators from base (globals defined in sf-base)
 
 // Options
 static int recursive = 0;                 // -R option for recursive copy
 
-// Function prototypes
+// Global config variable
+static drive_config *config = NULL;
 
-// Use sfx_start/sfx_stop from base for connection and defaults
+// Function prototypes
 
 // Function to check device availability
 int check_device_availability() {
@@ -69,7 +69,7 @@ int copy_file_from_sf(const char* src_path, const char* dest_path) {
     printf("Copying %s to %s...\n", src_path, dest_path);
     
     // Open source file on SF storage
-    src_fd = sfx_openReadOnly(src_path);
+    src_fd = sfx_openReadOnly(config, src_path);
     if (src_fd < 0) {
         printf("Error: Cannot open source file %s on SF storage (error code: %d, %s)\n", src_path, src_fd, getErrorName(src_fd));
         return -1;
@@ -135,12 +135,12 @@ int copy_directory_recursive(const char* src_dir, const char* dest_dir) {
     logmesg_fmt("Using partition: %d\n", partition);
     
     // Set separators for the file list format
-    SFSetFileListSeparators(DIR_HEAD, FILE_HEAD, HEAD_SEPARATOR, ITEM_SEPARATOR);
+    SFSetFileListSeparators(config->dir_head, config->file_head, config->head_separator, config->item_separator);
     
     // Get the file list
     logmesg_fmt("Getting file list for directory: %s\n", path_start);
     int error = 0;
-    fileent_list* list = sfx_readDir(src_dir, &error);
+    fileent_list* list = sfx_readDir(config, src_dir, &error);
     if (list == NULL) {
         printf("Error accessing directory: %s (error code: %d, %s)\n", 
             src_dir, error, getErrorName(error));
@@ -214,7 +214,7 @@ int export_files(char* source_files[], int source_count, const char* local_dir) 
         partitioned_src_path[sizeof(partitioned_src_path) - 1] = '\0';
         
         // Get file attributes
-        attr = sfx_getAttrEx(partitioned_src_path);
+        attr = sfx_getAttrEx(config, partitioned_src_path);
         
         // Check if file exists
         if (attr == (unsigned int)-1) {
@@ -278,8 +278,12 @@ int main(int argc, char* argv[]) {
     int source_start = -1;
     int source_count = 0;
     
-    // Read default password from $HOME/.sfpass if it exists
-    if (sfx_loadDefaultPassword()) {}
+    // Initialize config first (before parsing options)
+    config = sfx_init();
+    if (!config) {
+        fprintf(stderr, "Failed to initialize drive configuration\n");
+        return 1;
+    }
     
     // Parse command line options
     while ((opt = getopt(argc, argv, "RP:p:b:hvq")) != -1) {
@@ -288,18 +292,13 @@ int main(int argc, char* argv[]) {
                 recursive = 1;
                 break;
             case 'P':
-                use_password = 1;
-                strncpy(password, optarg, sizeof(password) - 1);
-                password[sizeof(password) - 1] = '\0';
+                drive_config_password(config, optarg);
                 break;
             case 'p':
-                partition_number = atoi(optarg);
-                use_specific_partition = 1;
+                drive_config_partition(config, atoi(optarg));
                 break;
             case 'b':
-                use_specific_drive = 1;
-                strncpy(drive_name, optarg, sizeof(drive_name) - 1);
-                drive_name[sizeof(drive_name) - 1] = '\0';
+                drive_config_drive(config, optarg);
                 break;
             case 'v':
                 log_more();
@@ -309,9 +308,11 @@ int main(int argc, char* argv[]) {
                 break;
             case 'h':
                 print_usage(argv[0]);
+                free(config);
                 return 0;
             default:
                 print_usage(argv[0]);
+                free(config);
                 return 1;
         }
     }
@@ -322,6 +323,7 @@ int main(int argc, char* argv[]) {
     if (argc - optind < 2) {
         printf("Error: Insufficient arguments\n");
         print_usage(argv[0]);
+        free(config);
         return 1;
     }
     
@@ -336,14 +338,16 @@ int main(int argc, char* argv[]) {
     if (source_count <= 0) {
         printf("Error: No source files specified\n");
         print_usage(argv[0]);
+        free(config);
         return 1;
     }
     
     logmesg_fmt("Number of source files: %d\n", source_count);
     
     // Open the drive with defaults
-    if (!sfx_start()) {
+    if (!sfx_start(config)) {
         logmesg("Failed to open drive");
+        free(config);
         return 1;
     }
     
@@ -352,7 +356,8 @@ int main(int argc, char* argv[]) {
     int result = export_files(source_files, source_count, local_dir);
     
     // Close the drive
-    sfx_stop();
+    sfx_stop(config);
+    free(config);
     logmesg("Closed drive connection");
     
     return result == 0 ? 0 : 1;

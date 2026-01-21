@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <stdbool.h>
 #include "sf-base.h"
+#include "sf-api.h"
 #include "logging.h"
 #include "string_list.h"
 
@@ -42,85 +43,101 @@ static int tests_total = 0;
 // Test functions
 static void test_default_loading(void) {
     TEST_SECTION("1. Testing Default Loading");
-    
-    bool loaded = sfx_loadDefaults();
+
+    drive_config *config = drive_config_new(NULL, NULL, NULL, 0);
+    TEST_ASSERT_NOT_NULL(config, "Config creation");
+
+    bool loaded = drive_config_loadDefaults(config);
     TEST_ASSERT(loaded, "Default loading");
-    
+
     if (loaded) {
-        const char* drive = sfx_getCurrentDrive();
-        int partition = sfx_getCurrentPartition();
-        const char* password = sfx_getCurrentPassword();
-        
+        const char* drive = drive_config_get_drive(config);
+        int partition = drive_config_get_partition(config);
+        const char* password = drive_config_get_password(config);
+
         printf("   Drive: %s\n", drive ? drive : "(null)");
         printf("   Partition: %d\n", partition);
         printf("   Password length: %ld\n", password ? strlen(password) : 0);
     }
+
+    drive_config_destroy(config);
 }
 
 static void test_configuration_functions(void) {
     TEST_SECTION("2. Testing Configuration Functions");
-    
+
+    drive_config *config = drive_config_new(NULL, NULL, NULL, 0);
+    TEST_ASSERT_NOT_NULL(config, "Config creation");
+
     // Save original values
-    const char* original_drive = sfx_getCurrentDrive();
-    int original_partition = sfx_getCurrentPartition();
-    const char* original_password = sfx_getCurrentPassword();
+    const char* original_drive = drive_config_get_drive(config);
+    int original_partition = drive_config_get_partition(config);
+    const char* original_password = drive_config_get_password(config);
     char saved_drive[256] = {0};
     char saved_password[256] = {0};
-    
+
     if (original_drive) {
         strncpy(saved_drive, original_drive, sizeof(saved_drive) - 1);
     }
     if (original_password) {
         strncpy(saved_password, original_password, sizeof(saved_password) - 1);
     }
-    
+
     // Test drive setting
-    sfx_setDrive("TEST");
-    TEST_ASSERT_STR_EQ(sfx_getCurrentDrive(), "TEST", "Drive setting");
-    
+    drive_config_drive(config, "TEST");
+    TEST_ASSERT_STR_EQ(drive_config_get_drive(config), "TEST", "Drive setting");
+
     // Test partition setting
-    sfx_setPartition(1);
-    TEST_ASSERT_EQ(sfx_getCurrentPartition(), 1, "Partition setting");
-    
+    drive_config_partition(config, 1);
+    TEST_ASSERT_EQ(drive_config_get_partition(config), 1, "Partition setting");
+
     // Test password setting
-    sfx_setPassword("testpassword");
-    TEST_ASSERT_STR_EQ(sfx_getCurrentPassword(), "testpassword", "Password setting");
-    
+    drive_config_password(config, "testpassword");
+    TEST_ASSERT_STR_EQ(drive_config_get_password(config), "testpassword", "Password setting");
+
     // Test reset to different values
-    sfx_setDrive("TEST2");
-    sfx_setPartition(2);
-    sfx_setPassword("newpassword");
-    TEST_ASSERT_STR_EQ(sfx_getCurrentDrive(), "TEST2", "Drive update");
-    TEST_ASSERT_EQ(sfx_getCurrentPartition(), 2, "Partition update");
-    TEST_ASSERT_STR_EQ(sfx_getCurrentPassword(), "newpassword", "Password update");
-    
-    sfx_setDrive(saved_drive);
-    sfx_setPartition(original_partition);
-    sfx_setPassword(saved_password);
+    drive_config_drive(config, "TEST2");
+    drive_config_partition(config, 2);
+    drive_config_password(config, "newpassword");
+    TEST_ASSERT_STR_EQ(drive_config_get_drive(config), "TEST2", "Drive update");
+    TEST_ASSERT_EQ(drive_config_get_partition(config), 2, "Partition update");
+    TEST_ASSERT_STR_EQ(drive_config_get_password(config), "newpassword", "Password update");
+
+    // Restore original values
+    drive_config_drive(config, saved_drive);
+    drive_config_partition(config, original_partition);
+    drive_config_password(config, saved_password);
+
+    drive_config_destroy(config);
 }
 
 static void test_path_manipulation(void) {
     TEST_SECTION("3. Testing Path Manipulation");
-    
+
+    drive_config *config = drive_config_new(NULL, NULL, NULL, 0);
+    TEST_ASSERT_NOT_NULL(config, "Config creation");
+
     char path_buf[256];
-    
-    // Test toRealPath
-    toRealPath(path_buf, sizeof(path_buf), "/test/file.txt");
-    printf("   toRealPath('/test/file.txt'): %s\n", path_buf);
-    TEST_ASSERT(strlen(path_buf) > 0, "toRealPath returns non-empty path");
-    TEST_ASSERT(strstr(path_buf, "/test/file.txt") != NULL, "toRealPath contains original path");
-    
+
+    // Test sfx_toRealPath
+    sfx_toRealPath(config, path_buf, sizeof(path_buf), "/test/file.txt");
+    printf("   sfx_toRealPath('/test/file.txt'): %s\n", path_buf);
+    TEST_ASSERT(strlen(path_buf) > 0, "sfx_toRealPath returns non-empty path");
+    TEST_ASSERT(strstr(path_buf, "/test/file.txt") != NULL, "sfx_toRealPath contains original path");
+
     // Test toQPath
     toQPath(path_buf, sizeof(path_buf), "DRIVE", 2, "/test/file.txt");
     printf("   toQPath('DRIVE', 2, '/test/file.txt'): %s\n", path_buf);
     TEST_ASSERT(strlen(path_buf) > 0, "toQPath returns non-empty path");
     TEST_ASSERT(strstr(path_buf, "DRIVE") != NULL, "toQPath contains drive name");
     TEST_ASSERT(strstr(path_buf, "/test/file.txt") != NULL, "toQPath contains original path");
-    
+
     // Test edge cases
-    toRealPath(path_buf, sizeof(path_buf), "");
-    printf("   toRealPath(''): %s\n", path_buf);
-    TEST_ASSERT(strlen(path_buf) > 0, "toRealPath handles empty string");
+    sfx_toRealPath(config, path_buf, sizeof(path_buf), "");
+    printf("   sfx_toRealPath(''): %s\n", path_buf);
+    TEST_ASSERT(strlen(path_buf) > 0, "sfx_toRealPath handles empty string");
+
+    drive_config_destroy(config);
 }
 
 static void test_partition_functions(void) {
@@ -152,11 +169,14 @@ static void test_partition_functions(void) {
 
 static void test_file_operations(void) {
     TEST_SECTION("5. Testing File Operations");
-    
+
+    drive_config *config = drive_config_new(NULL, NULL, NULL, 0);
+    TEST_ASSERT_NOT_NULL(config, "Config creation");
+
     // Test getFileList
     int error_code = 0;
-    fileent_list* list = sfx_readDir("/", &error_code);
-    
+    fileent_list* list = sfx_readDir(config, "/", &error_code);
+
     if (list) {
         printf("   getFileList('/'): %zu files\n", list->count);
         TEST_ASSERT(list->count >= 0, "getFileList returns valid count");
@@ -166,39 +186,45 @@ static void test_file_operations(void) {
         // This is expected if no device is connected
         TEST_ASSERT(true, "getFileList handles error case");
     }
-    
+
     // Test delete on non-existent file (should return error)
-    int result = sfx_delete("/nonexistent.txt");
+    int result = sfx_delete(config, "/nonexistent.txt");
     printf("   delete('/nonexistent.txt'): %d\n", result);
     TEST_ASSERT(result != 0, "delete returns error for non-existent file");
-    
+
     // Test getAttrEx on non-existent file
-    uint32_t attr = sfx_getAttrEx("/nonexistent.txt");
+    uint32_t attr = sfx_getAttrEx(config, "/nonexistent.txt");
     printf("   getAttrEx('/nonexistent.txt'): %u\n", attr);
     TEST_ASSERT(attr == FILE_ATTR_INVALID, "getAttrEx returns INVALID for non-existent file");
-    
+
     // Test getSize on non-existent file
-    int64_t fsize = sfx_getSize("/nonexistent.txt");
+    int64_t fsize = sfx_getSize(config, "/nonexistent.txt");
     printf("   getSize('/nonexistent.txt'): %ld\n", (long)fsize);
     TEST_ASSERT(fsize == 0, "getSize returns 0 for non-existent file");
+
+    drive_config_destroy(config);
 }
 
 static void test_temp_file_operations(void) {
     TEST_SECTION("6. Testing Temporary File/Directory Operations");
-    
+
+    drive_config *config = drive_config_new(NULL, NULL, NULL, 0);
+    TEST_ASSERT_NOT_NULL(config, "Config creation");
+
     // Test createTempFile with defaults
-    char* temp_file = sfx_createTempFile(NULL, NULL);
+    char* temp_file = sfx_createTempFile(config, NULL, NULL);
     TEST_ASSERT_NOT_NULL(temp_file, "createTempFile with defaults");
     if (temp_file) {
         printf("   Created temp file: %s\n", temp_file);
         TEST_ASSERT(strstr(temp_file, "/tmp/tmp-") != NULL, "Temp file has correct prefix");
         free(temp_file);
     } else {
+        drive_config_destroy(config);
         return;
     }
-    
+
     // Test createTempFile with custom prefix/suffix
-    char* temp_file2 = sfx_createTempFile("/tmp/test-", ".tmp");
+    char* temp_file2 = sfx_createTempFile(config, "/tmp/test-", ".tmp");
     TEST_ASSERT_NOT_NULL(temp_file2, "createTempFile with custom prefix/suffix");
     if (temp_file2) {
         printf("   Created temp file: %s\n", temp_file2);
@@ -206,30 +232,32 @@ static void test_temp_file_operations(void) {
         TEST_ASSERT(strstr(temp_file2, ".tmp") != NULL, "Temp file has custom suffix");
         free(temp_file2);
     }
-    
+
     // Test createTempDir with defaults
-    char* temp_dir = sfx_createTempDir(NULL, NULL);
+    char* temp_dir = sfx_createTempDir(config, NULL, NULL);
     TEST_ASSERT_NOT_NULL(temp_dir, "createTempDir with defaults");
     if (temp_dir) {
         printf("   Created temp directory: %s\n", temp_dir);
         TEST_ASSERT(strstr(temp_dir, "/tmp/tmp-") != NULL, "Temp dir has correct prefix");
-        
+
         // Verify it's a directory
-        uint32_t attr = sfx_getAttrEx(temp_dir);
+        uint32_t attr = sfx_getAttrEx(config, temp_dir);
         TEST_ASSERT(attr != FILE_ATTR_INVALID, "Temp directory exists");
         TEST_ASSERT((attr & FILE_ATTR_DIR) == FILE_ATTR_DIR, "Temp directory is a directory");
-        
+
         free(temp_dir);
     }
-    
+
     // Test createTempDir with custom prefix/suffix
-    char* temp_dir2 = sfx_createTempDir("/tmp/mydir-", "");
+    char* temp_dir2 = sfx_createTempDir(config, "/tmp/mydir-", "");
     TEST_ASSERT_NOT_NULL(temp_dir2, "createTempDir with custom prefix");
     if (temp_dir2) {
         printf("   Created temp directory: %s\n", temp_dir2);
         TEST_ASSERT(strstr(temp_dir2, "/tmp/mydir-") != NULL, "Temp dir has custom prefix");
         free(temp_dir2);
     }
+
+    drive_config_destroy(config);
 }
 
 static void print_summary(void) {

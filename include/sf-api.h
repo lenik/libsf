@@ -113,7 +113,7 @@
 // Basic structs previously supplied via fsshellc_lib.h (duplicated here to
 // avoid exposing that header directly to the rest of the codebase).
 #ifndef FS_SHELLC_LIB_H
-#define MAX_PATH 1024
+#define MAX_PATH 512
 
 #define FILE_POINTER_INVALID ((uint32_t)-1)
 //#define FILE_ATTR_INVALID 0xFFFFFFFF

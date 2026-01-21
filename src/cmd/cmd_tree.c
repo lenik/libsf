@@ -5,12 +5,14 @@
 #include <stdlib.h>
 
 static void print_tree_recursive(const char* path, const char* prefix, int is_last, int show_all, int dirs_only, int max_depth, int current_depth) {
+    drive_config *config = require_config();
+    
     if (max_depth >= 0 && current_depth >= max_depth) {
         return;
     }
     // Get file list
     int error = 0;
-    fileent_list* list = sfx_readDir(path, &error);
+    fileent_list* list = sfx_readDir(config, path, &error);
     if (!list || error != 0) {
         return;
     }
@@ -168,13 +170,16 @@ int cmd_tree(int argc, char** argv) {
         return 0;
     }
     
+    drive_config *config = require_config();
+
+    const char* current_path = get_workdir();
     const char* path = (parser.optind < argc && argv[parser.optind]) ? argv[parser.optind] : current_path;
     
     char full_path[MAX_PATH];
     build_full_path(full_path, sizeof(full_path), path);
     
     // Check if it's a directory
-    uint32_t attr = sfx_getAttrEx(full_path);
+    uint32_t attr = sfx_getAttrEx(config, full_path);
     if (attr == FILE_ATTR_INVALID) {
         logerror_fmt("Directory does not exist: %s", path);
         return -1;

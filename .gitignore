@@ -1,6 +1,7 @@
 *.o
 *.iso
 
+/.cache
 /lib
 /testdrive
 /mount

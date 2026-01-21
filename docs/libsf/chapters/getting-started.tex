@@ -64,12 +64,12 @@ int main() {
 
 \begin{lstlisting}[language=C, caption=加载默认配置]
 // 加载所有默认配置
-sfx_loadDefaults();
+drive_config_loadDefaults();
 
 // 或分别加载
-sfx_loadDefaultPassword();  // 从 ~/.sfpass 加载
-sfx_loadDefaultDrive();     // 从环境变量加载
-sfx_loadDefaultPartition(); // 从环境变量加载
+drive_config_loadDefaultPassword();  // 从 ~/.sfpass 加载
+drive_config_loadDefaultDrive();     // 从环境变量加载
+drive_config_loadDefaultPartition(); // 从环境变量加载
 \end{lstlisting}
 
 \section{错误处理}

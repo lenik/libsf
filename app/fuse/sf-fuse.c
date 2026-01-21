@@ -13,33 +13,33 @@
 #include "sf-fuse.h"
 
 // External state from sf-fuse-impl.c
-extern struct sf_fuse_state fs_state;
+extern drive_config *fs_config;
 
 // Try to read password from $HOME/.sfpass
-void read_default_password() {
+void read_default_password(char *password, int *use_password) {
     char* home_dir = getenv("HOME");
     if (!home_dir) {
         return;
     }
-    
+
     char sfpass_path[256];
     snprintf(sfpass_path, sizeof(sfpass_path), "%s/.sfpass", home_dir);
-    
+
     FILE* f = fopen(sfpass_path, "r");
     if (!f) {
         return;
     }
-    
-    // We need to set the password in fs_state
-    if (fgets(fs_state.password, sizeof(fs_state.password), f)) {
+
+    // Read password into provided buffer
+    if (fgets(password, 256, f)) {
         // Remove trailing newline if present
-        char* newline = strchr(fs_state.password, '\n');
+        char* newline = strchr(password, '\n');
         if (newline) {
             *newline = '\0';
         }
-        fs_state.use_password = 1;
+        *use_password = 1;
     }
-    
+
     fclose(f);
 }
 
@@ -140,19 +140,11 @@ int main(int argc, char *argv[]) {
     
     // If no password specified, try to read from $HOME/.sfpass
     if (!use_password) {
-        read_default_password();
-        if (fs_state.use_password) {
+        read_default_password(password, &use_password);
+        if (use_password) {
             logmesg("Using default password from $HOME/.sfpass");
         }
-    } else {
-        // Set password in fs_state
-        strncpy(fs_state.password, password, sizeof(fs_state.password) - 1);
-        fs_state.password[sizeof(fs_state.password) - 1] = '\0';
-        fs_state.use_password = 1;
     }
-    
-    // Set partition number in fs_state
-    fs_state.partition_number = partition_number;
     
     int error = SFDiskSetDriverMode(DRIVER_USB_SCSI);
     if (error != 0) {
@@ -169,9 +161,33 @@ int main(int argc, char *argv[]) {
         return 1;
     }
     
-    // Initialize filesystem state
-    strncpy(fs_state.drive, drive, sizeof(fs_state.drive) - 1);
-    fs_state.drive[sizeof(fs_state.drive) - 1] = '\0';
+    // Create drive configuration
+    fs_config = drive_config_new("", use_password ? password : "", drive, partition_number);
+    if (fs_config == NULL) {
+        fprintf(stderr, "Failed to create drive configuration\n");
+        return 1;
+    }
+
+    // Open the drive
+    if (use_password) {
+        logmesg_fmt("Opening drive %s with password", drive);
+        int result = SFDiskOpen(drive, password);
+        if (result != 0) {
+            fprintf(stderr, "Failed to open drive %s with password\n", drive);
+            drive_config_destroy(fs_config);
+            fs_config = NULL;
+            return 1;
+        }
+    } else {
+        logmesg_fmt("Opening drive %s without password", drive);
+        int result = SFDiskOpen(drive, NULL);
+        if (result != 0) {
+            fprintf(stderr, "Failed to open drive %s without password\n", drive);
+            drive_config_destroy(fs_config);
+            fs_config = NULL;
+            return 1;
+        }
+    }
     
     // Prepare FUSE arguments
     // We need to rebuild argv to include only FUSE-related arguments
@@ -209,8 +225,8 @@ int main(int argc, char *argv[]) {
     fuse_argv[fuse_argc] = NULL;
     
     printf("Mounting SF filesystem on %s\n", argv[argc-1]);
-    printf("Using drive: %s\n", fs_state.drive);
-    printf("Using password: %s\n", (fs_state.use_password || use_password) ? "yes" : "no");
+    printf("Using drive: %s\n", drive);
+    printf("Using password: %s\n", use_password ? "yes" : "no");
     
     // Run FUSE event loop (FUSE 2.x takes 3 args, but compatibility layer may need 4)
     int result = fuse_main(fuse_argc, fuse_argv, &sf_fuse_ops, NULL);

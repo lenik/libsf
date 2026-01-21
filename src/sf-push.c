@@ -8,6 +8,7 @@
 #include <libgen.h>
 
 #include "sf-base.h"
+#include "sf-api.h"
 #include "logging.h"
 
 #define BUFFER_SIZE 4096
@@ -16,7 +17,8 @@
 // Options
 static int recursive = 0;
 
-// Use sfx_start/sfx_stop from base for connection and defaults
+// Global config variable
+static drive_config *config = NULL;
 
 // Function to copy a single file
 int copy_file(const char* src_path, const char* dest_path) {
@@ -37,7 +39,7 @@ int copy_file(const char* src_path, const char* dest_path) {
     }
     
     // Create destination file on SF (partition-prefixed internally)
-    dest_fd = sfx_create(dest_path);
+    dest_fd = sfx_create(config, dest_path);
     if (dest_fd < 0) {
         printf("Error: Cannot create destination file %s (error code: %d, %s)\n", dest_path, dest_fd, getErrorName(dest_fd));
         fclose(src_file);
@@ -77,7 +79,7 @@ int copy_file(const char* src_path, const char* dest_path) {
 // Function to create directory on SF storage
 int create_directory(const char* dir_path) {
     logmesg_fmt("Creating directory: %s", dir_path);
-    int result = sfx_newDir(dir_path);
+    int result = sfx_newDir(config, dir_path);
     if (result != 0) {
         printf("Warning: Failed to create directory %s (error code: %d, %s)\n", dir_path, result, getErrorName(result));
         return -1;
@@ -228,6 +230,13 @@ int main(int argc, char* argv[]) {
     int source_start = -1;
     int source_count = 0;
     
+    // Initialize config first (before parsing options)
+    config = sfx_init();
+    if (!config) {
+        fprintf(stderr, "Failed to initialize drive configuration\n");
+        return 1;
+    }
+    
     // Parse command line options
     while ((opt = getopt(argc, argv, "RP:p:b:hvq")) != -1) {
         switch (opt) {
@@ -235,13 +244,13 @@ int main(int argc, char* argv[]) {
                 recursive = 1;
                 break;
             case 'P':
-                sfx_setPassword(optarg);
+                drive_config_password(config, optarg);
                 break;
             case 'p':
-                sfx_setPartition(atoi(optarg));
+                drive_config_partition(config, atoi(optarg));
                 break;
             case 'b':
-                sfx_setDrive(optarg);
+                drive_config_drive(config, optarg);
                 break;
             case 'v':
                 log_more();
@@ -251,9 +260,11 @@ int main(int argc, char* argv[]) {
                 break;
             case 'h':
                 print_usage(argv[0]);
+                free(config);
                 return 0;
             default:
                 print_usage(argv[0]);
+                free(config);
                 return 1;
         }
     }
@@ -262,6 +273,7 @@ int main(int argc, char* argv[]) {
     if (argc - optind < 2) {
         printf("Error: Insufficient arguments\n");
         print_usage(argv[0]);
+        free(config);
         return 1;
     }
     
@@ -278,20 +290,25 @@ int main(int argc, char* argv[]) {
     if (source_count <= 0) {
         printf("Error: No source files specified\n");
         print_usage(argv[0]);
+        free(config);
         return 1;
     }
     
     logmesg_fmt("Number of source files: %d\n", source_count);
     
     // Open the drive (loads defaults if not specified)
-    if (!sfx_start()) return 1;
+    if (!sfx_start(config)) {
+        free(config);
+        return 1;
+    }
     
     // Copy files
     char** source_files = &argv[source_start];
     int result = copy_files(source_files, source_count, dest_dir);
     
     // Close the drive
-    sfx_stop();
+    sfx_stop(config);
+    free(config);
     logmesg("Closed drive connection");
     
     return result == 0 ? 0 : 1;

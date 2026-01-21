@@ -274,6 +274,8 @@ int cmd_probe(int argc, char** argv) {
     int target_drive_count = 0;
     int all_drives = 0;
     int show_help_flag = 0;
+
+    drive_config *config = require_config();
     
     while (argc > 1 && (opt = opt_parse_long(&parser, argc, argv, "ab:vh", long_options, NULL)) != -1) {
         switch (opt) {
@@ -321,7 +323,7 @@ int cmd_probe(int argc, char** argv) {
         return 0;
     }
     
-    sfx_stop();
+    sfx_stop(config);
 
     /* Initialize SH (shx_* functions will auto-initialize, but we do it explicitly here) */
     TFSHandle handle = shx_init();
@@ -376,7 +378,7 @@ int cmd_probe(int argc, char** argv) {
     }
     
     shx_uninit();
-    sfx_start();
+    sfx_start(config);
     
     printf("\nprobe: Completed - %d succeeded, %d failed\n", success_count, fail_count);
     return (fail_count > 0) ? -1 : 0;

@@ -149,18 +149,20 @@ int cmd_sn(int argc, char** argv) {
         return 0;
     }
     
+    drive_config *config = require_config();
+    
     // Save current drive state
-    const char* current_drive = sfx_getCurrentDrive();
+    const char* current_drive = config->drive;
     char saved_drive[256] = {0};
     char saved_password[256] = {0};
     int was_drive_open = 0;
     
-    if (current_drive) {
+    if (current_drive && strlen(current_drive) > 0) {
         strncpy(saved_drive, current_drive, sizeof(saved_drive) - 1);
         saved_drive[sizeof(saved_drive) - 1] = '\0';
         was_drive_open = 1;
     }
-    const char* current_password = sfx_getCurrentPassword();
+    const char* current_password = config ? config->password : NULL;
     if (current_password) {
         strncpy(saved_password, current_password, sizeof(saved_password) - 1);
         saved_password[sizeof(saved_password) - 1] = '\0';
@@ -235,22 +237,14 @@ int cmd_sn(int argc, char** argv) {
             drive_buf[1] = ':';
             drive_buf[2] = '\0';
             drive = drive_buf;
-        } else if (use_specific_drive && strlen(drive_name) > 0) {
-            // Ensure drive format is correct
-            drive_buf[0] = drive_name[0];
-            drive_buf[1] = ':';
-            drive_buf[2] = '\0';
-            drive = drive_buf;
-        } else {
+        } else if (config && drive_config_loadDefaultDrive(config)) {
             // Try to load default drive
-            if (sfx_loadDefaultDrive()) {
-                const char* default_drive = sfx_getCurrentDrive();
-                if (default_drive && strlen(default_drive) > 0) {
-                    drive_buf[0] = default_drive[0];
-                    drive_buf[1] = ':';
-                    drive_buf[2] = '\0';
-                    drive = drive_buf;
-                }
+            const char* default_drive = config->drive;
+            if (default_drive && strlen(default_drive) > 0) {
+                drive_buf[0] = default_drive[0];
+                drive_buf[1] = ':';
+                drive_buf[2] = '\0';
+                drive = drive_buf;
             }
         }
         
@@ -272,8 +266,8 @@ int cmd_sn(int argc, char** argv) {
     
     // Restore original drive state
     SFDiskClose();
-    if (was_drive_open && saved_drive[0] != '\0') {
-        sfx_setDrive(saved_drive);
+    if (was_drive_open && saved_drive[0] != '\0' && config) {
+        drive_config_drive(config, saved_drive);
         const char* restore_pwd = saved_password[0] != '\0' ? saved_password : "123456";
         SFDiskOpen(saved_drive, restore_pwd);
     }

@@ -40,6 +40,7 @@ cc = meson.get_compiler('c')
 dl_dep = cc.find_library('dl')
 pthread_dep = dependency('threads')
 magic_dep = cc.find_library('magic')
+glib_dep = dependency('glib-2.0')
 
 # Check for architecture-specific library directory
 arch = host_machine.cpu_family()
@@ -156,7 +157,7 @@ cmd_sources = files(
 
 # Build sf-cmd (main interactive command)
 # sf-cmd needs libfsshell for SH functions (SHInit, SHGetDriveList, etc.)
-sf_cmd_deps = common_exec_deps + [magic_dep]
+sf_cmd_deps = common_exec_deps + [magic_dep, glib_dep]
 sf_cmd = executable('sf-cmd',
   ['src/sf-cmd.c'] + util_sources + cmd_sources + common_sources,
   include_directories : [inc_dirs, config_inc],

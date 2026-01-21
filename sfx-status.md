@@ -16,16 +16,16 @@ The `sfx_*` functions are wrapper functions that provide:
 
 | sfx_ Function | SF* Function | Status | Notes |
 |--------------|--------------|--------|-------|
-| `sfx_setDrive(const char*)` | N/A | ✅ | Sets global `drive_name` variable |
-| `sfx_setPartition(int)` | N/A | ✅ | Sets global `partition_number` variable |
-| `sfx_setPassword(const char*)` | N/A | ✅ | Sets global `password` variable |
+| `drive_config_drive(const char*)` | N/A | ✅ | Sets global `drive_name` variable |
+| `drive_config_partition(int)` | N/A | ✅ | Sets global `partition_number` variable |
+| `drive_config_password(const char*)` | N/A | ✅ | Sets global `password` variable |
 | `sfx_getCurrentDrive()` | N/A | ✅ | Returns global `drive_name` |
 | `sfx_getCurrentPartition()` | N/A | ✅ | Returns global `partition_number` |
 | `sfx_getCurrentPassword()` | N/A | ✅ | Returns global `password` |
-| `sfx_loadDefaultPassword()` | N/A | ✅ | Loads from `$HOME/.sfpass` |
-| `sfx_loadDefaultDrive()` | `SFDiskGetCount()`, `SFDiskGetDrives()` | ✅ | Auto-detects first available drive |
-| `sfx_loadDefaultPartition()` | `SFDiskGetLUNInfoList()` | ✅ | Auto-detects first available partition |
-| `sfx_loadDefaults()` | Multiple | ✅ | Calls all load functions |
+| `drive_config_loadDefaultPassword()` | N/A | ✅ | Loads from `$HOME/.sfpass` |
+| `drive_config_loadDefaultDrive()` | `SFDiskGetCount()`, `SFDiskGetDrives()` | ✅ | Auto-detects first available drive |
+| `drive_config_loadDefaultPartition()` | `SFDiskGetLUNInfoList()` | ✅ | Auto-detects first available partition |
+| `drive_config_loadDefaults()` | Multiple | ✅ | Calls all load functions |
 
 ### 2. Drive and Partition Management
 

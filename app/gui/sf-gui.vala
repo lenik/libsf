@@ -33,69 +33,84 @@ extern static void set_loglevel(int value);
 extern static int get_loglevel();
 
 // External C function declarations from sf-base.h
-[CCode (cname = "sfx_loadDefaultPassword", cheader_filename = "sf-base.h")]
-extern static bool loadDefaultPassword();
+[CCode (cname = "drive_config_loadDefaultPassword", cheader_filename = "sf-base.h")]
+extern static bool loadDefaultPassword(void* config);
 
 [CCode (cname = "sfx_readHeader", cheader_filename = "sf-base.h")]
-extern static string sfx_readHeader(string path, int bytes);
+extern static string sfx_readHeader(void* config, string localPath, int bytes);
 
 [CCode (cname = "detect_file_type", cheader_filename = "file_type.h")]
 extern static unowned string detect_file_type(string path, [CCode (array_length = false)] uint8[] header, size_t header_len);
 
-[CCode (cname = "sfx_loadDefaultDrive", cheader_filename = "sf-base.h")]
-extern static bool loadDefaultDrive();
+[CCode (cname = "drive_config_loadDefaultDrive", cheader_filename = "sf-base.h")]
+extern static bool loadDefaultDrive(void* config);
 
-[CCode (cname = "sfx_loadDefaultPartition", cheader_filename = "sf-base.h")]
-extern static bool loadDefaultPartition();
+[CCode (cname = "drive_config_loadDefaultPartition", cheader_filename = "sf-base.h")]
+extern static bool loadDefaultPartition(void* config);
 
-[CCode (cname = "sfx_loadDefaults", cheader_filename = "sf-base.h")]
-extern static bool loadDefaults();
+[CCode (cname = "drive_config_loadDefaults", cheader_filename = "sf-base.h")]
+extern static bool loadDefaults(void* config);
+
+[CCode (cname = "sfx_init", cheader_filename = "sf-base.h")]
+extern static void* sfx_init();
 
 [CCode (cname = "sfx_start", cheader_filename = "sf-base.h")]
-extern static bool sfx_start();
+extern static bool sfx_start(void* config);
 
 [CCode (cname = "sfx_stop", cheader_filename = "sf-base.h")]
-extern static bool sfx_stop();
+extern static bool sfx_stop(void* config);
 
-[CCode (cname = "setFileListSeparators", cheader_filename = "sf-base.h")]
-extern static void setFileListSeparators(string szDirHead, string szFileHead, 
+[CCode (cname = "sfx_use", cheader_filename = "sf-base.h")]
+extern static bool sfx_use(void* config);
+
+[CCode (cname = "sfx_setFileListSeparators", cheader_filename = "sf-base.h")]
+extern static void setFileListSeparators(void* config, string szDirHead, string szFileHead,
                                         string szHeadNameSeparator, string szItemSeparator);
 
 [CCode (cname = "sfx_getAvailablePartitions", cheader_filename = "sf-base.h", array_length_pos = 2)]
 extern static int getAvailablePartitions(string drive, int[] partitions);
 
-[CCode (cname = "sfx_setDrive", cheader_filename = "sf-base.h")]
-extern static void setDrive(string drive);
+[CCode (cname = "drive_config_drive", cheader_filename = "sf-base.h")]
+extern static void setDrive(void* config, string drive);
 
-[CCode (cname = "sfx_setPartition", cheader_filename = "sf-base.h")]
-extern static void setPartition(int partition);
+[CCode (cname = "drive_config_partition", cheader_filename = "sf-base.h")]
+extern static void setPartition(void* config, int partition);
 
-[CCode (cname = "sfx_setPassword", cheader_filename = "sf-base.h")]
-extern static void setPassword(string password);
+[CCode (cname = "drive_config_password", cheader_filename = "sf-base.h")]
+extern static void setPassword(void* config, string password);
 
-[CCode (cname = "sfx_getCurrentDrive", cheader_filename = "sf-base.h")]
-extern static unowned string getCurrentDrive();
+[CCode (cname = "drive_config_get_drive", cheader_filename = "sf-base.h")]
+extern static unowned string getDrive(void* config);
 
-[CCode (cname = "sfx_getCurrentPartition", cheader_filename = "sf-base.h")]
-extern static int getCurrentPartition();
+[CCode (cname = "drive_config_get_partition", cheader_filename = "sf-base.h")]
+extern static int getPartition(void* config);
 
-[CCode (cname = "sfx_getCurrentPassword", cheader_filename = "sf-base.h")]
-extern static unowned string getCurrentPassword();
+[CCode (cname = "drive_config_get_password", cheader_filename = "sf-base.h")]
+extern static unowned string getPassword(void* config);
+
+[CCode (cname = "drive_config_get_workdir", cheader_filename = "sf-base.h")]
+extern static unowned string drive_config_get_workdir(void* config);
+
+[CCode (cname = "drive_config_workdir", cheader_filename = "sf-base.h")]
+extern static void drive_config_workdir(void* config, string workdir);
+
+[CCode (cname = "drive_config_dup", cheader_filename = "sf-base.h")]
+extern static void* drive_config_dup(void* template, string drive, int partition);
 
 [CCode (cname = "sfx_readDir_legacy", cheader_filename = "sf-base.h")]
-extern static string sfx_readDir_legacy(string path, out int count, out int error);
+extern static string sfx_readDir_legacy(void* config, string path, out int count, out int error);
 
 [CCode (cname = "sfx_openReadOnly", cheader_filename = "sf-base.h")]
-extern static int sfx_openReadOnly(string filename);
+extern static int sfx_openReadOnly(void* config, string filename);
 
 [CCode (cname = "sfx_delete", cheader_filename = "sf-base.h")]
-extern static int sfx_delete(string localPath);
+extern static int sfx_delete(void* config, string localPath);
 
 [CCode (cname = "sfx_rename", cheader_filename = "sf-base.h")]
-extern static int sfx_rename(string szOldName, string szNewName);
+extern static int sfx_rename(void* config, string szOldName, string szNewName);
 
 [CCode (cname = "sfx_getAttrEx", cheader_filename = "sf-base.h")]
-extern static uint sfx_getAttrEx(string localPath);
+extern static uint sfx_getAttrEx(void* config, string localPath);
 
 [CCode (cname = "printError", cheader_filename = "sf-base.h")]
 extern static void printError(string operation, int error_code);
@@ -172,9 +187,7 @@ public class SFStorageGUIModular : Gtk.Window {
     private Button log_toggle_button;
     
     // Data
-    private string current_drive = "";
-    private int current_partition = 0;
-    private string current_path = "";
+    private void* config = null;
     private bool connected = false;
     private int directory_count = 0;
     private bool log_expanded = true;
@@ -202,14 +215,15 @@ public class SFStorageGUIModular : Gtk.Window {
         int result = SFDiskSetDriverMode(DRIVER_USB_SCSI);
         loginfo_fmt("Set driver mode result: %d", result);
 
-        bool loaded = true;
-        loaded = loadDefaults();
+        bool loaded = true;        
+        config = sfx_init();
+        loaded = loadDefaults(config);
         if (! loaded) {
             logerror("error load defaults, quit");
             Process.exit(1);
         } else {
             //  set default password
-            string password = getCurrentPassword();
+            string password = getPassword(config);
             loginfo_fmt("password: \"%s\"", password);
             device_bar.set_password(password);
         }
@@ -217,7 +231,7 @@ public class SFStorageGUIModular : Gtk.Window {
         loginfo("Populating available drives");
         //  Populate drives on startup
         populate_drives();
-        
+
         loginfo("SF Storage GUI initialized successfully");
 
         auto_connect();
@@ -225,9 +239,9 @@ public class SFStorageGUIModular : Gtk.Window {
     
     private void auto_connect() {
         loginfo("Attempting to auto-connect");
-        string drive = getCurrentDrive();
-        int partition = getCurrentPartition();
-        string password = getCurrentPassword();
+        string drive = getDrive(config);
+        int partition = getPartition(config);
+        string password = getPassword(config);
         
         if (drive != null && drive != "") {
             loginfo_fmt("Auto-connecting to drive: %s, partition: %d", drive, partition);
@@ -366,11 +380,14 @@ public class SFStorageGUIModular : Gtk.Window {
             return;
         }
         
-        // Process drive list
+        // Process drive list - each character is a drive letter
         string drives_str = (string) drives_buffer;
         loginfo_fmt("Raw drive list: '%s'", drives_str);
-        
-        string[] drives = drives_str.split(":");
+
+        string[] drives = new string[len];
+        for (int i = 0; i < len; i++) {
+            drives[i] = drives_str[i].to_string();
+        }
         loginfo_fmt("Processed drive list: %s", string.joinv(", ", drives));
         
         device_bar.populate_drives(drives);
@@ -406,18 +423,33 @@ public class SFStorageGUIModular : Gtk.Window {
         }
     }
     
+    private string get_workdir() {
+        return drive_config_get_workdir(config);
+    }
+    
+    private void set_workdir(string path) {
+        drive_config_workdir(config, path);
+    }
+    
     private void on_connect_clicked(string drive, string password, int partition) {
         loginfo("Connect button clicked");
         loginfo_fmt("Selected drive: %s, partition: %d", drive, partition);
-        
-        // Set the drive, partition, and password in base functions
-        setDrive(drive);
-        setPartition(partition);
-        setPassword(password);
-        
-        // Connect to the drive using base functions
-        loginfo("Connecting to selected drive and partition");
-        if (SFDiskOpen(drive, password) != 0) {
+
+        if (config != null) {
+            sfx_stop(config);
+        }
+
+        if (drive != null && drive != "") {
+            setDrive(config, drive);
+        }
+        if (partition >= 0) {
+            setPartition(config, partition);
+        }
+        if (password != null && password != "") {
+            setPassword(config, password);
+        }
+
+        if (!sfx_use(config)) {
             logerror_fmt("Failed to open drive %s", drive);
             var dialog = new MessageDialog(this, DialogFlags.MODAL, MessageType.ERROR,
                                          ButtonsType.OK, "Failed to connect to drive %s", drive);
@@ -427,15 +459,9 @@ public class SFStorageGUIModular : Gtk.Window {
         }
         
         loginfo("Drive connected successfully");
-        current_drive = drive;
-        current_partition = partition;
         connected = true;
         device_bar.update_connection_state(true);
         status_label.set_text("Connected to " + drive + " partition " + partition.to_string());
-        
-        // Set file list separators
-        loginfo("Setting file list separators");
-        setFileListSeparators("/", ">", "=", "::");
         
         // Refresh the file list
         loginfo("Refreshing file list");
@@ -458,7 +484,7 @@ public class SFStorageGUIModular : Gtk.Window {
         loginfo("Refresh button clicked");
         if (connected) {
             loginfo("Refreshing file list");
-            refresh_file_list(current_path);
+            refresh_file_list(get_workdir());
         }
     }
     
@@ -477,7 +503,7 @@ public class SFStorageGUIModular : Gtk.Window {
     
     private void on_directory_selected(string path) {
         loginfo_fmt("Directory selected: %s", path);
-        current_path = path;
+        set_workdir(path);
         refresh_file_list(path);
     }
     
@@ -512,7 +538,7 @@ public class SFStorageGUIModular : Gtk.Window {
         
         try {
             // Read first 512 bytes for file type detection
-            string header = sfx_readHeader(path, 512);
+            string header = sfx_readHeader(config, path, 512);
             if (header == null || header == "") {
                 status_label.set_text("File: " + path + " (empty or unreadable)");
                 return false;
@@ -540,13 +566,13 @@ public class SFStorageGUIModular : Gtk.Window {
     
     private void on_directory_activated(string path) {
         loginfo_fmt("Directory activated: %s", path);
-        current_path = path;
+        set_workdir(path);
         refresh_file_list(path);
     }
     
     private void on_directory_activated_from_list(string path) {
         loginfo_fmt("Directory activated from list: %s", path);
-        current_path = path;
+        set_workdir(path);
         // Auto-navigate the directory tree to this path
         storage_tree.navigate_to_directory(path);
         refresh_file_list(path);
@@ -571,7 +597,7 @@ public class SFStorageGUIModular : Gtk.Window {
         
         try {
             // Read first 100 bytes to detect if file is text
-            string header = sfx_readHeader(path, 100);
+            string header = sfx_readHeader(config, path, 100);
             if (header == null || header == "") {
                 return false;
             }
@@ -597,7 +623,7 @@ public class SFStorageGUIModular : Gtk.Window {
         
         try {
             // Read first 4KB for preview
-            string content = sfx_readHeader(path, 4096);
+            string content = sfx_readHeader(config, path, 4096);
             if (content != null && content != "") {
                 var buffer = output_text.get_buffer();
                 buffer.set_text("File: " + path + "\n\n" + content, -1);
@@ -628,7 +654,7 @@ public class SFStorageGUIModular : Gtk.Window {
         // Use the partition-aware file list function
         int count = 0;
         int error = 0;
-        string file_list = sfx_readDir_legacy(path, out count, out error);
+        string file_list = sfx_readDir_legacy(config, path, out count, out error);
         
         if (file_list == null) {
             logerror_fmt("Failed to get file list for path %s: %d", path, error);
@@ -708,7 +734,7 @@ public class SFStorageGUIModular : Gtk.Window {
         
         try {
             // Open source file
-            int src_fd = sfx_openReadOnly(source);
+            int src_fd = sfx_openReadOnly(config, source);
             if (src_fd < 0) {
                 logwarn_fmt("Failed to open source file for copy: %s", source);
                 return;
@@ -759,7 +785,7 @@ public class SFStorageGUIModular : Gtk.Window {
         }
         
         // Navigate without showing dialogs
-        current_path = path;
+        set_workdir(path);
         refresh_file_list(path);
         if (storage_tree != null) {
             storage_tree.navigate_to_directory(path);
@@ -824,7 +850,8 @@ public class SFStorageGUIModular : Gtk.Window {
             GLib.stderr.printf("Run '%s --help' to see a full list of available command line options.\n", args[0]);
             return 1;
         }
-        
+
+
         // Initialize GTK
         Gtk.init(ref args);
         

@@ -5,6 +5,7 @@
 #include <stdint.h>
 #include <string.h>
 #include "sf-base.h"
+#include "sf-api.h"
 #include "logging.h"
 #include "prefix_map.h"
 #include "args.h"
@@ -19,28 +20,25 @@
 #define COLOR_EXEC    "\033[1;32m"   // Green
 
 
-// Structure to store per-drive current working directory
-typedef struct {
-    char drive[256];
-    char cwd[MAX_PATH];
-    int partition;
-} DriveCwd;
-
-#define MAX_DRIVES 16
-
 // Global state (defined in sf-cmd.c)
-extern DriveCwd drive_cwds[MAX_DRIVES];
-extern int num_drives;
-extern char current_drive[256];
-extern char current_path[MAX_PATH];
 extern char project_dir[MAX_PATH];
+
+// Drive config management functions
+drive_config* find_config(const char* drive_name);
+drive_config* add_config(const char* drive_name);
+bool remove_config(drive_config* config);
+bool remove_drive(const char* drive_name);
+
+drive_config* find_active(void);
+drive_config* require_config(void);
+bool set_active(drive_config *config);
+drive_config* set_active_drive(const char* drive_name);
+
+const char *get_workdir(void);
+void set_workdir(const char* workdir);
 
 // Helper functions
 void build_full_path(char* full_path, size_t size, const char* path);
-DriveCwd* get_drive_cwd(const char* drive);
-DriveCwd* get_current_drive_cwd(void);
-void update_current_path_from_drive(void);
-void save_current_path_to_drive(void);
 
 // Command matching functions
 int match_command(const char* cmd, const char* input, int min_len);

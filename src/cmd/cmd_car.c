@@ -226,7 +226,9 @@ int cmd_car(int argc, char** argv) {
     int64_t size = 256;  // default 256 bytes
     int64_t end_offset = -1;
     const char* output_file = NULL;
-    
+
+    drive_config *config = require_config();
+
     static struct option long_options[] = {
         {"verbose", no_argument, 0, 'v'},
         {"quiet", no_argument, 0, 'q'},
@@ -320,13 +322,13 @@ int cmd_car(int argc, char** argv) {
         has_size = 1;
     }
     
-    sfx_stop();
+    sfx_stop(config);
     
     /* Initialize SH (shx_* functions will auto-initialize, but we do it explicitly here) */
     TFSHandle handle = shx_init();
     if (handle == 0) {
         logerror("car: Failed to initialize FSShell library.");
-        sfx_start();
+        sfx_start(config);
         return -1;
     }
     
@@ -337,7 +339,7 @@ int cmd_car(int argc, char** argv) {
             logerror_fmt("car: Failed to get drive list");
             fprintf(stderr, "car: Failed to get drive list\n");
             shx_uninit();
-            sfx_start();
+            sfx_start(config);
             return -1;
         }
         
@@ -351,7 +353,7 @@ int cmd_car(int argc, char** argv) {
         if (target_drive == 0) {
             fprintf(stderr, "car: No drives available\n");
             shx_uninit();
-            sfx_start();
+            sfx_start(config);
             return -1;
         }
         loglog_fmt("car: Using first available drive: %c", target_drive);
@@ -363,7 +365,7 @@ int cmd_car(int argc, char** argv) {
         logerror_fmt("car: Failed to load drive %c", target_drive);
         loglasterror();
         shx_uninit();
-        sfx_start();
+        sfx_start(config);
         return -1;
     }
     
@@ -374,7 +376,7 @@ int cmd_car(int argc, char** argv) {
         loglasterror();
         shx_unload_drive();
         shx_uninit();
-        sfx_start();
+        sfx_start(config);
         return -1;
     }
     
@@ -385,7 +387,7 @@ int cmd_car(int argc, char** argv) {
             fprintf(stderr, "car: Invalid offset with 's' unit\n");
             shx_unload_drive();
             shx_uninit();
-            sfx_start();
+            sfx_start(config);
             return -1;
         }
     }
@@ -407,7 +409,7 @@ int cmd_car(int argc, char** argv) {
                 fprintf(stderr, "car: Invalid end offset with 's' unit\n");
                 shx_unload_drive();
                 shx_uninit();
-                sfx_start();
+                sfx_start(config);
                 return -1;
             }
             size = end_offset - offset;
@@ -418,7 +420,7 @@ int cmd_car(int argc, char** argv) {
                 fprintf(stderr, "car: Invalid size with 's' unit\n");
                 shx_unload_drive();
                 shx_uninit();
-                sfx_start();
+                sfx_start(config);
                 return -1;
             }
         }
@@ -429,14 +431,14 @@ int cmd_car(int argc, char** argv) {
         loglog_fmt("car: offset == end, nothing to dump");
         shx_unload_drive();
         shx_uninit();
-        sfx_start();
+        sfx_start(config);
         return 0;
     }
     
     int result = car_drive(target_drive, offset, size, output_file);
     
     shx_uninit();
-    sfx_start();
+    sfx_start(config);
     
     return result;
 }

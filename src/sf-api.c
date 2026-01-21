@@ -1,4 +1,3 @@
-#include <string.h>
 #include "sf-api.h"
 
 const char* getErrorName(int code) {

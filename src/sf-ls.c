@@ -8,14 +8,17 @@
 #include <linux/limits.h>
 
 #include "sf-base.h"
+#include "sf-api.h"
 #include "logging.h"
-#include "string_list.h"
 
 #define BUFFER_SIZE 4096
 
 // Global variables for options (keeping only the ones specific to this tool)
 static int show_all = 0;  // -a option
 static int long_format = 0; // -l option
+
+// Global config variable
+static drive_config *config = NULL;
 
 // Function prototypes
 static void print_usage(const char* program_name);
@@ -43,6 +46,13 @@ int main(int argc, char *argv[]) {
     int opt;
     int option_index = 0;
     
+    // Initialize config first (before parsing options)
+    config = sfx_init();
+    if (!config) {
+        fprintf(stderr, "Failed to initialize drive configuration\n");
+        exit(EXIT_FAILURE);
+    }
+    
     // Command line options
     static struct option long_options[] = {
         {"all", no_argument, 0, 'a'},
@@ -65,13 +75,13 @@ int main(int argc, char *argv[]) {
                 long_format = 1;
                 break;
             case 'd':
-                sfx_setDrive(optarg);
+                drive_config_drive(config, optarg);
                 break;
             case 'p':
-                sfx_setPartition(atoi(optarg));
+                drive_config_partition(config, atoi(optarg));
                 break;
             case 'P':
-                sfx_setPassword(optarg);
+                drive_config_password(config, optarg);
                 break;
             case 'v':
                 log_more();
@@ -81,9 +91,11 @@ int main(int argc, char *argv[]) {
                 break;
             case 'h':
                 print_usage(argv[0]);
+                free(config);
                 exit(EXIT_SUCCESS);
             default:
                 print_usage(argv[0]);
+                free(config);
                 exit(EXIT_FAILURE);
         }
     }
@@ -95,7 +107,8 @@ int main(int argc, char *argv[]) {
     }
     
     // Connect to drive
-    if (!sfx_start()) {
+    if (!sfx_start(config)) {
+        free(config);
         exit(EXIT_FAILURE);
     }
     
@@ -103,14 +116,15 @@ int main(int argc, char *argv[]) {
     int result = list_directory(path);
     
     // Disconnect
-    sfx_stop();
+    sfx_stop(config);
+    free(config);
     
     return result;
 }
 
 static int list_directory(const char* path) {
     int error = 0;
-    fileent_list *list = sfx_readDir(path, &error);
+    fileent_list *list = sfx_readDir(config, path, &error);
     
     // Error code 600 means directory is empty, not an error
     if (error == 600) {
@@ -137,9 +151,9 @@ static int list_directory(const char* path) {
         const fileent* ent = fileent_list_get(list, i);
         if (ent && ent->name) {
             total_len += strlen(ent->name);
-            total_len += ent->is_dir ? DIR_PREFIX_LEN : FILE_PREFIX_LEN;
+            total_len += ent->is_dir ? config->dir_prefix_len : config->file_prefix_len;
             if (i < list->count - 1) {
-                total_len += ITEM_SEPARATOR_LEN;
+                total_len += config->item_separator_len;
             }
         }
     }
@@ -152,13 +166,13 @@ static int list_directory(const char* path) {
             if (ent && ent->name) {
                 // Add prefix based on is_dir
                 if (ent->is_dir) {
-                    strcat(file_list, DIR_PREFIX);
+                    strcat(file_list, config->dir_prefix);
                 } else {
-                    strcat(file_list, FILE_PREFIX);
+                    strcat(file_list, config->file_prefix);
                 }
                 strcat(file_list, ent->name);
                 if (i < list->count - 1) {
-                    strcat(file_list, ITEM_SEPARATOR);
+                    strcat(file_list, config->item_separator);
                 }
             }
         }
@@ -191,7 +205,7 @@ static void print_file_long(const char *dir, const char* filename, int is_dir) {
     snprintf(path, sizeof(path), "%s/%s", dir, filename);
 
     if (! is_dir) {
-        size = sfx_getSize(path);
+        size = sfx_getSize(config, path);
     }
 
     printf(" %8ld", size);
@@ -219,18 +233,18 @@ static void print_file_list(const char *dir, char* file_list, int count) {
         bool is_dir = false;
         
         // Parse the item
-        if (strncmp(current_pos, DIR_PREFIX, DIR_PREFIX_LEN) == 0) {
+        if (strncmp(current_pos, config->dir_prefix, config->dir_prefix_len) == 0) {
             // Directory - skip the header and the separator
-            name_start = current_pos + DIR_PREFIX_LEN;
+            name_start = current_pos + config->dir_prefix_len;
             is_dir = true;
-        } else if (strncmp(current_pos, FILE_PREFIX, FILE_PREFIX_LEN) == 0) {
+        } else if (strncmp(current_pos, config->file_prefix, config->file_prefix_len) == 0) {
             // File - skip the header and the separator
-            name_start = current_pos + FILE_PREFIX_LEN;
+            name_start = current_pos + config->file_prefix_len;
         }
         
         if (name_start) {
             // Find the end of the name (either <item> or end of string)
-            char* item_end = strstr(name_start, ITEM_SEPARATOR);
+            char* item_end = strstr(name_start, config->item_separator);
             if (item_end) {
                 name_len = item_end - name_start;
                 if (name_len >= sizeof(name)) {
@@ -249,7 +263,7 @@ static void print_file_list(const char *dir, char* file_list, int count) {
                 }
                 
                 // Move to next item
-                current_pos = item_end + ITEM_SEPARATOR_LEN;
+                current_pos = item_end + config->item_separator_len;
             } else {
                 name_len = strlen(name_start);
                 if (name_len >= sizeof(name)) {
@@ -272,9 +286,9 @@ static void print_file_list(const char *dir, char* file_list, int count) {
             }
         } else {
             // Skip to next item separator or end
-            char* item_end = strstr(current_pos, ITEM_SEPARATOR);
+            char* item_end = strstr(current_pos, config->item_separator);
             if (item_end) {
-                current_pos = item_end + ITEM_SEPARATOR_LEN;
+                current_pos = item_end + config->item_separator_len;
             } else {
                 break;
             }

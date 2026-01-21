@@ -16,6 +16,8 @@ typedef struct {
 
 // Recursive find function
 static void find_recursive(const char* path, const find_options* opts, int current_depth) {
+    drive_config *config = require_config();
+    
     if (check_sigint()) {
         return;
     }
@@ -30,7 +32,7 @@ static void find_recursive(const char* path, const find_options* opts, int curre
     
     // Get file list
     int error = 0;
-    fileent_list* list = sfx_readDir(path, &error);
+    fileent_list* list = sfx_readDir(config, path, &error);
     if (!list || error != 0) {
         return;
     }
@@ -168,8 +170,10 @@ int cmd_find(int argc, char** argv) {
         len--;
     }
     
+    drive_config *config = require_config();
+    
     // Check if search path exists
-    uint32_t attr = sfx_getAttrEx(full_search_path);
+    uint32_t attr = sfx_getAttrEx(config, full_search_path);
     if (attr == FILE_ATTR_INVALID) {
         logerror_fmt("find: %s: No such file or directory", search_path);
         return -1;

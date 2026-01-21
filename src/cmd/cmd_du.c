@@ -5,7 +5,7 @@
 #include <stdlib.h>
 
 // Recursively calculate size of a directory or file
-static int64_t calculate_size(const char* path, int depth, int* error, int print_entries, int max_depth, int human_readable) {
+static int64_t calculate_size(drive_config* config, const char* path, int depth, int* error, int print_entries, int max_depth, int human_readable) {
     int64_t total_size = 0;
     int local_error = 0;
     
@@ -20,7 +20,7 @@ static int64_t calculate_size(const char* path, int depth, int* error, int print
     }
     
     // Get file attributes
-    uint32_t attr = sfx_getAttrEx(path);
+    uint32_t attr = sfx_getAttrEx(config, path);
     if (attr == FILE_ATTR_INVALID) {
         if (error) *error = -1;
         return 0;
@@ -31,7 +31,7 @@ static int64_t calculate_size(const char* path, int depth, int* error, int print
     if (is_dir) {
         // For directories, recursively calculate size
         int dir_error = 0;
-        fileent_list* list = sfx_readDir(path, &dir_error);
+        fileent_list* list = sfx_readDir(config, path, &dir_error);
         
         if (list && dir_error == 0) {
             for (size_t i = 0; i < list->count; i++) {
@@ -64,7 +64,7 @@ static int64_t calculate_size(const char* path, int depth, int* error, int print
                 
                 // Recursively calculate size
                 int sub_error = 0;
-                int64_t sub_size = calculate_size(subpath, depth + 1, &sub_error, print_entries, max_depth, human_readable);
+                int64_t sub_size = calculate_size(config, subpath, depth + 1, &sub_error, print_entries, max_depth, human_readable);
                 if (sub_error == 0) {
                     total_size += sub_size;
                 }
@@ -76,7 +76,7 @@ static int64_t calculate_size(const char* path, int depth, int* error, int print
         total_size += 4096;
     } else {
         // For files, get the actual size
-        int64_t file_size = sfx_getSize(path);
+        int64_t file_size = sfx_getSize(config, path);
         if (file_size < 0) {
             file_size = 0;
         }
@@ -170,8 +170,10 @@ int cmd_du(int argc, char** argv) {
         len--;
     }
     
+    drive_config *config = require_config();
+    
     // Check if path exists
-    uint32_t attr = sfx_getAttrEx(full_path);
+    uint32_t attr = sfx_getAttrEx(config, full_path);
     if (attr == FILE_ATTR_INVALID) {
         logerror_fmt("du: %s: No such file or directory", search_path);
         return -1;
@@ -179,7 +181,7 @@ int cmd_du(int argc, char** argv) {
     
     // Calculate size
     int error = 0;
-    int64_t size = calculate_size(full_path, 0, &error, !summarize, max_depth, human_readable);
+    int64_t size = calculate_size(config, full_path, 0, &error, !summarize, max_depth, human_readable);
     
     if (error != 0) {
         logerror_fmt("du: error calculating size for %s", search_path);

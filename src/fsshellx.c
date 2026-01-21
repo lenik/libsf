@@ -30,10 +30,6 @@ static TFSHandle g_sh_handle = 0;
 #define TPATH_BUF_DEFAULT 260
 
 /* Helper functions for string conversion */
-static size_t ascii_to_wide_len(const char* ascii) {
-    if (!ascii) return 0;
-    return strlen(ascii);
-}
 
 static void ascii_to_wide(const char* ascii, wchar_t* wide, size_t max_len) {
     if (!ascii || !wide || max_len == 0) {
@@ -60,27 +56,6 @@ static void ascii_to_wide(const char* ascii, wchar_t* wide, size_t max_len) {
     }
     wide[i] = 0;
 #endif
-}
-
-static void wide_to_ascii(const wchar_t* wide, char* ascii, size_t max_len) {
-    if (!wide || !ascii || max_len == 0) {
-        if (ascii && max_len > 0) {
-            ascii[0] = 0;
-        }
-        return;
-    }
-    
-    size_t i = 0;
-    while (wide[i] != 0 && i < max_len - 1) {
-        if (wide[i] > 127) {
-            /* Non-ASCII character - use '?' as fallback */
-            ascii[i] = '?';
-        } else {
-            ascii[i] = (char)wide[i];
-        }
-        i++;
-    }
-    ascii[i] = 0;
 }
 
 /* Convert wchar_t* to PTChar, using stack buffer if possible, malloc if needed.

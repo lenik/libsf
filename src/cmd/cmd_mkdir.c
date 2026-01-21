@@ -8,13 +8,15 @@ int cmd_mkdir(int argc, char** argv) {
         return -1;
     }
     
+    drive_config *config = require_config();
+    
     int error_count = 0;
     // Process each directory (argv[0] is command name, start from argv[1])
     for (int i = 1; i < argc; i++) {
         char full_path[MAX_PATH];
         build_full_path(full_path, sizeof(full_path), argv[i]);
         loglog_fmt("Creating directory: %s", full_path);
-        int result = sfx_newDir(full_path);
+        int result = sfx_newDir(config, full_path);
         if (result != 0) {
             logerror_fmt("Failed to create directory: %s (error code: %d, %s)", 
                 argv[i], result, getErrorName(result));

@@ -6,8 +6,8 @@
 #include <getopt.h>
 
 #include "sf-base.h"
+#include "sf-api.h"
 #include "logging.h"
-#include "string_list.h"
 
 #define BUFFER_SIZE 4096
 #define MAX_DEPTH 100
@@ -15,6 +15,9 @@
 // Global variables for options (keeping only the ones specific to this tool)
 static int show_hidden = 0;
 static int max_depth = -1;  // -1 means no limit
+
+// Global config variable
+static drive_config *config = NULL;
 
 // Function prototypes
 static void print_usage(const char* program_name);
@@ -40,6 +43,13 @@ int main(int argc, char *argv[]) {
     int opt;
     int option_index = 0;
     
+    // Initialize config first (before parsing options)
+    config = sfx_init();
+    if (!config) {
+        fprintf(stderr, "Failed to initialize drive configuration\n");
+        exit(EXIT_FAILURE);
+    }
+    
     // Command line options
     static struct option long_options[] = {
         {"all", no_argument, 0, 'a'},
@@ -59,13 +69,13 @@ int main(int argc, char *argv[]) {
                 show_hidden = 1;
                 break;
             case 'd':
-                sfx_setDrive(optarg);
+                drive_config_drive(config, optarg);
                 break;
             case 'p':
-                sfx_setPartition(atoi(optarg));
+                drive_config_partition(config, atoi(optarg));
                 break;
             case 'P':
-                sfx_setPassword(optarg);
+                drive_config_password(config, optarg);
                 break;
             case 'L':
                 max_depth = atoi(optarg);
@@ -78,9 +88,11 @@ int main(int argc, char *argv[]) {
                 break;
             case 'h':
                 print_usage(argv[0]);
+                free(config);
                 exit(EXIT_SUCCESS);
             default:
                 print_usage(argv[0]);
+                free(config);
                 exit(EXIT_FAILURE);
         }
     }
@@ -92,7 +104,8 @@ int main(int argc, char *argv[]) {
     }
     
     // Connect to drive
-    if (!sfx_start()) {
+    if (!sfx_start(config)) {
+        free(config);
         exit(EXIT_FAILURE);
     }
     
@@ -103,7 +116,8 @@ int main(int argc, char *argv[]) {
     tree_directory(path, "", 0, 1);
     
     // Disconnect
-    sfx_stop();
+    sfx_stop(config);
+    free(config);
     
     return 0;
 }
@@ -114,7 +128,7 @@ static int tree_directory(const char* path, const char* prefix, int depth, int i
     }
     
     int error = 0;
-    fileent_list* list = sfx_readDir(path, &error);
+    fileent_list* list = sfx_readDir(config, path, &error);
     
     if (list == NULL) {
         fprintf(stderr, "Failed to get file list for %s (error code: %d, %s)\n", 

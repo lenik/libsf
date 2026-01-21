@@ -4,6 +4,8 @@
 #include <stdio.h>
 
 int cmd_mktemp(int argc, char** argv) {
+    drive_config *config = require_config();
+    
     int create_dir = 0;
     char* prefix = NULL;
     char* suffix = NULL;
@@ -20,7 +22,7 @@ int cmd_mktemp(int argc, char** argv) {
     }
     
     if (create_dir) {
-        char* temp_dir = sfx_createTempDir(prefix, suffix);
+        char* temp_dir = sfx_createTempDir(config, prefix, suffix);
         if (temp_dir) {
             printf("%s\n", temp_dir);
             free(temp_dir);
@@ -29,7 +31,7 @@ int cmd_mktemp(int argc, char** argv) {
         logerror_fmt("Failed to create temp directory");
         return -1;
     } else {
-        char* temp_file = sfx_createTempFile(prefix, suffix);
+        char* temp_file = sfx_createTempFile(config, prefix, suffix);
         if (temp_file) {
             printf("%s\n", temp_file);
             free(temp_file);

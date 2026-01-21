@@ -5,13 +5,15 @@
 #include <string.h>
 
 static int copy_file(const char* src, const char* dst, int force, int interactive) {
+    drive_config *config = require_config();
+    
     char src_path[MAX_PATH];
     char dst_path[MAX_PATH];
     build_full_path(src_path, sizeof(src_path), src);
     build_full_path(dst_path, sizeof(dst_path), dst);
     
     // Check if destination exists
-    uint32_t dst_attr = sfx_getAttrEx(dst_path);
+    uint32_t dst_attr = sfx_getAttrEx(config, dst_path);
     if (dst_attr != FILE_ATTR_INVALID && !force) {
         if (interactive) {
             printf("cp: overwrite '%s'? ", dst);
@@ -30,17 +32,17 @@ static int copy_file(const char* src, const char* dst, int force, int interactiv
     }
     
     // Open source file
-    int src_fd = sfx_openReadOnly(src_path);
-    if (!sfx_is_valid_fd(src_fd)) {
+    int src_fd = sfx_openReadOnly(config, src_path);
+    if (!is_valid_fd(src_fd)) {
         logerror_fmt("Failed to open source file: %s (error code: %d, %s)", 
             src, src_fd, getErrorName(src_fd));
         return -1;
     }
     
     // Create destination file
-    int dst_fd = sfx_create(dst_path);
-    if (!sfx_is_valid_fd(dst_fd)) {
-        sfx_close(src_fd);
+    int dst_fd = sfx_create(config, dst_path);
+    if (!is_valid_fd(dst_fd)) {
+        sfx_close(config, src_fd);
         logerror_fmt("Failed to create destination file: %s (error code: %d, %s)", 
             dst, dst_fd, getErrorName(dst_fd));
         return -1;
@@ -53,25 +55,25 @@ static int copy_file(const char* src, const char* dst, int force, int interactiv
     
     loglog_fmt("Copying file: %s to %s", src_path, dst_path);
     
-    while ((bytes_read = sfx_read(src_fd, buffer, sizeof(buffer))) > 0) {
+    while ((bytes_read = sfx_read(config, src_fd, buffer, sizeof(buffer))) > 0) {
         if (check_sigint()) {
-            sfx_close(src_fd);
-            sfx_close(dst_fd);
+            sfx_close(config, src_fd);
+            sfx_close(config, dst_fd);
             return -1;
         }
         
-        uint32_t bytes_written = sfx_write(dst_fd, buffer, bytes_read);
+        uint32_t bytes_written = sfx_write(config, dst_fd, buffer, bytes_read);
         if (bytes_written != bytes_read) {
-            sfx_close(src_fd);
-            sfx_close(dst_fd);
+            sfx_close(config, src_fd);
+            sfx_close(config, dst_fd);
             logerror_fmt("Failed to write to destination file: %s", dst);
             return -1;
         }
         total_written += bytes_written;
     }
     
-    sfx_close(src_fd);
-    sfx_close(dst_fd);
+    sfx_close(config, src_fd);
+    sfx_close(config, dst_fd);
     
     loginfo_fmt("Copied file: %s to %s (%u bytes)", src, dst, total_written);
     printf("'%s' -> '%s'\n", src, dst);
@@ -153,11 +155,13 @@ int cmd_cp(int argc, char** argv) {
         return -1;
     }
     
+    drive_config *config = require_config();
+    
     char dest_path[MAX_PATH];
     build_full_path(dest_path, sizeof(dest_path), dest_name);
     
     // Check if destination is a directory
-    uint32_t dest_attr = sfx_getAttrEx(dest_path);
+    uint32_t dest_attr = sfx_getAttrEx(config, dest_path);
     int dest_is_dir = (dest_attr != FILE_ATTR_INVALID && (dest_attr & FILE_ATTR_DIR) == FILE_ATTR_DIR);
     
     // If multiple sources, destination must be a directory
@@ -175,7 +179,7 @@ int cmd_cp(int argc, char** argv) {
         build_full_path(src_path, sizeof(src_path), src_name);
         
         // Check if source exists
-        uint32_t src_attr = sfx_getAttrEx(src_path);
+            uint32_t src_attr = sfx_getAttrEx(config, src_path);
         if (src_attr == FILE_ATTR_INVALID) {
             logerror_fmt("Source file does not exist: %s", src_name);
             error_count++;

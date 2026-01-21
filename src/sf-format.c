@@ -4,24 +4,15 @@
 #include <unistd.h>
 
 #include "sf-base.h"
+#include "sf-api.h"
 #include "logging.h"
 
 #define MAX_DRIVES 32
 
-// use globals from sf-base
+// Global config variable
+static drive_config *config = NULL;
 
 // Function prototypes
-// No need for helper; base handles defaults and connection
-void set_password_value(const char *pwd);
-void set_drive_name(const char *drive);
-void set_partition_number(int num);
-const char* get_password();
-int get_use_password();
-const char* get_drive_name();
-int get_use_specific_drive();
-int get_partition_number();
-int get_use_specific_partition();
-void read_default_password();
 
 // Function to show help
 void show_help(const char* program_name) {
@@ -41,9 +32,9 @@ void show_help(const char* program_name) {
 }
 
 // Function to set drive password
-int set_drive_password() {
+int set_drive_password(void) {
     logmesg("Setting drive password");
-    int result = SFDiskSetPassword(get_password());
+    int result = SFDiskSetPassword(config->password);
     if (result != 0) {
         logmesg_fmt("Failed to set drive password (error code: %d)\n", result);
         return -1;
@@ -51,52 +42,27 @@ int set_drive_password() {
     return 0;
 }
 
-void set_password_value(const char *pwd) { sfx_setPassword(pwd); }
-
-void set_drive_name(const char *drive) { sfx_setDrive(drive); }
-
-void set_partition_number(int num) { sfx_setPartition(num); }
-
-const char* get_password() { return sfx_getCurrentPassword(); }
-
-int get_use_password() {
-    return use_password;
-}
-
-const char* get_drive_name() { return sfx_getCurrentDrive(); }
-
-int get_use_specific_drive() {
-    return use_specific_drive;
-}
-
-int get_partition_number() { return sfx_getCurrentPartition(); }
-
-int get_use_specific_partition() {
-    return use_specific_partition;
-}
-
-// Try to read password from $HOME/.sfpass
-void read_default_password() { if (sfx_loadDefaultPassword()) {} }
-
-// Use sfx_start/sfx_stop from base for connection and defaults
-
 int main(int argc, char* argv[]) {
     int opt;
     
-    // Set driver mode to USB_SCSI at startup
-    SFDiskSetDriverMode(DRIVER_USB_SCSI);
+    // Initialize config first (before parsing options)
+    config = sfx_init();
+    if (!config) {
+        fprintf(stderr, "Failed to initialize drive configuration\n");
+        return 1;
+    }
     
     // Parse command line options
-    while ((opt = getopt(argc, argv, "p:b:hvq")) != -1) {
+    while ((opt = getopt(argc, argv, "P:p:b:hvq")) != -1) {
         switch (opt) {
             case 'P':
-                set_password_value(optarg);
+                drive_config_password(config, optarg);
                 break;
             case 'p':
-                set_partition_number(atoi(optarg));
+                drive_config_partition(config, atoi(optarg));
                 break;
             case 'b':
-                set_drive_name(optarg);
+                drive_config_drive(config, optarg);
                 break;
             case 'v':
                 log_more();
@@ -106,9 +72,11 @@ int main(int argc, char* argv[]) {
                 break;
             case 'h':
                 show_help(argv[0]);
+                free(config);
                 return 0;
             default:
                 show_help(argv[0]);
+                free(config);
                 return 1;
         }
     }
@@ -116,22 +84,24 @@ int main(int argc, char* argv[]) {
     logmesg("Starting sf-format utility");
     
     // If no password specified, try to read from $HOME/.sfpass
-    if (!get_use_password()) {
-        read_default_password();
-        logmesg_fmt("No password specified, checking for default password \"%s\"", password);
+    if (!config->password_specified) {
+        if (drive_config_loadDefaultPassword(config)) {
+            logmesg_fmt("No password specified, using default password");
+        }
     }
     
     // Determine drive; base will auto-select if not specified
     char drive[MAX_DRIVES] = {0};
-    if (get_use_specific_drive()) {
-        strncpy(drive, get_drive_name(), sizeof(drive) - 1);
+    if (config->drive_specified) {
+        strncpy(drive, config->drive, sizeof(drive) - 1);
         drive[sizeof(drive) - 1] = '\0';
     } else {
-        if (!sfx_loadDefaultDrive()) {
+        if (!drive_config_loadDefaultDrive(config)) {
             fprintf(stderr, "Failed to find available drive\n");
+            free(config);
             return 1;
         }
-        strncpy(drive, sfx_getCurrentDrive(), sizeof(drive) - 1);
+        strncpy(drive, config->drive, sizeof(drive) - 1);
         drive[sizeof(drive) - 1] = '\0';
     }
 
@@ -169,33 +139,36 @@ int main(int argc, char* argv[]) {
     }
 
     // Open the drive
-    sfx_setDrive(drive);
-    if (!sfx_start()) {
+    if (!sfx_start(config)) {
         fprintf(stderr, "Failed to open drive\n");
-        // return 1;
+        free(config);
+        return 1;
     }
     
-    int result = sfx_format("");
+    int result = sfx_format(config, "");
     if (result != 0) {
         const char *name = getErrorName(result);
         if (name == 0) name = "?";
         fprintf(stderr, "Failed to format drive (error code: %d, %s)\n", result, name);
-        SFDiskClose();
+        sfx_stop(config);
+        free(config);
         return 1;
     }
     
     logmesg("Format operation completed successfully");
     
     // Set password if requested
-    if (get_use_password()) {
+    if (config->password_specified) {
         if (set_drive_password() != 0) {
-            sfx_stop();
+            sfx_stop(config);
+            free(config);
             return 1;
         }
     }
     
     // Close the drive
-    sfx_stop();
+    sfx_stop(config);
+    free(config);
     logmesg("Closed drive connection");
     printf("Format operation completed successfully\n");
     

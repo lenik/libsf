@@ -82,10 +82,12 @@ int cmd_df(int argc, char** argv) {
     // Array to collect all rows
     df_row_t rows[256];
     int row_count = 0;
-    
+
+    drive_config *config = require_config();
+
     // Save current drive state
-    const char* current_drive = sfx_getCurrentDrive();
-    const char* current_password = sfx_getCurrentPassword();
+    const char* current_drive = config->drive;
+    const char* current_password = config->password;
     char saved_drive[256] = {0};
     char saved_password[256] = {0};
     int was_drive_open = 0;  // Track if drive was open before
@@ -110,10 +112,10 @@ int cmd_df(int argc, char** argv) {
         if (check_sigint()) {
             // Restore original drive state before exiting
             SFDiskClose();
-            if (was_drive_open && saved_drive[0] != '\0') {
-                sfx_setDrive(saved_drive);
+            if (was_drive_open && saved_drive[0] != '\0' && config) {
+                drive_config_drive(config, saved_drive);
                 if (saved_password[0] != '\0') {
-                    sfx_setPassword(saved_password);
+                    drive_config_password(config, saved_password);
                 }
                 const char* restore_pwd = saved_password[0] != '\0' ? saved_password : "123456";
                 SFDiskOpen(saved_drive, restore_pwd);
@@ -128,9 +130,11 @@ int cmd_df(int argc, char** argv) {
         
         // Try to get password - try default password for this drive
         const char* pwd = NULL;
-        sfx_setDrive(drive);
-        if (sfx_loadDefaultPassword()) {
-            pwd = sfx_getCurrentPassword();
+        if (config) {
+            drive_config_drive(config, drive);
+            if (drive_config_loadDefaultPassword(config)) {
+                pwd = config->password;
+            }
         } else {
             // Use default password
             pwd = "123456";
@@ -188,10 +192,10 @@ int cmd_df(int argc, char** argv) {
                 if (check_sigint()) {
                     SFDiskClose();
                     // Restore original drive state
-                    if (was_drive_open && saved_drive[0] != '\0') {
-                        sfx_setDrive(saved_drive);
+                    if (was_drive_open && saved_drive[0] != '\0' && config) {
+                        drive_config_drive(config, saved_drive);
                         if (saved_password[0] != '\0') {
-                            sfx_setPassword(saved_password);
+                            drive_config_password(config, saved_password);
                         }
                         const char* restore_pwd = saved_password[0] != '\0' ? saved_password : "123456";
                         SFDiskOpen(saved_drive, restore_pwd);
@@ -215,8 +219,8 @@ int cmd_df(int argc, char** argv) {
                     
                     // Must close drive before calling SFDiskGetSN for CDROM
                     // Save password before closing
-                    const char* current_pwd = sfx_getCurrentPassword();
-                    const char* pwd_for_reopen = current_pwd ? current_pwd : "123456";
+                    const char* current_pwd = config ? config->password : NULL;
+                    const char* pwd_for_reopen = current_pwd && strlen(current_pwd) > 0 ? current_pwd : "123456";
                     SFDiskClose();
                     logdebug_fmt("df: closed drive %s before SFDiskGetSN", drive);
                     
@@ -227,7 +231,9 @@ int cmd_df(int argc, char** argv) {
                     logdebug_fmt("df: SFDiskGetSN(%s) => ret=%d", drive, sn_ret);
                     
                     // Reopen the drive for subsequent partition processing
-                    sfx_setDrive(drive);
+                    if (config) {
+                        drive_config_drive(config, drive);
+                    }
                     int reopen_err = SFDiskOpen(drive, pwd_for_reopen);
                     if (reopen_err != 0) {
                         logwarn_fmt("df: failed to reopen drive %s after SFDiskGetSN (err=%d)", drive, reopen_err);
@@ -447,10 +453,10 @@ int cmd_df(int argc, char** argv) {
     // Make sure we close any drive that might still be open
     SFDiskClose();
     
-    if (was_drive_open && saved_drive[0] != '\0') {
-        sfx_setDrive(saved_drive);
+    if (was_drive_open && saved_drive[0] != '\0' && config) {
+        drive_config_drive(config, saved_drive);
         if (saved_password[0] != '\0') {
-            sfx_setPassword(saved_password);
+            drive_config_password(config, saved_password);
         }
         // Reopen the original drive
         const char* restore_pwd = saved_password[0] != '\0' ? saved_password : "123456";

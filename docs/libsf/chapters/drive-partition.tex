@@ -156,8 +156,8 @@ int main() {
     }
     
     // 设置并启动
-    sfx_setDrive(drive);
-    sfx_setPartition(0);
+    drive_config_drive(drive);
+    drive_config_partition(0);
     if (sfx_start()) {
         // 获取容量
         int64_t total, free;

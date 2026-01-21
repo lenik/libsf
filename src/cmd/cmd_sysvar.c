@@ -7,6 +7,8 @@
 #include <string.h>
 
 int cmd_get(int argc, char** argv) {
+    drive_config *config = require_config();
+    
     if (argc < 2) {
         // List all system variables
         printf("System variables:\n");
@@ -14,10 +16,10 @@ int cmd_get(int argc, char** argv) {
                sfx_get_io_slowdown());
         printf("  loglevel = %d (logging verbosity level: 0=quiet, 1=normal, 2=info, 3=log, 4=debug)\n",
                get_loglevel());
-        const char* drive = sfx_getCurrentDrive();
-        printf("  drive = %s (current drive)\n", drive ? drive : "(none)");
-        printf("  partition = %d (current partition)\n", sfx_getCurrentPartition());
-        const char* pwd = sfx_getCurrentPassword();
+        const char* drive = config->drive;
+        printf("  drive = %s (current drive)\n", drive && strlen(drive) > 0 ? drive : "(none)");
+        printf("  partition = %d (current partition)\n", config->partition);
+        const char* pwd = config->password;
         if (pwd && strlen(pwd) > 0) {
             printf("  password = (set, length: %ld)\n", strlen(pwd));
         } else {
@@ -35,14 +37,14 @@ int cmd_get(int argc, char** argv) {
         printf("%d\n", get_loglevel());
         return 0;
     } else if (strcmp(var_name, "drive") == 0) {
-        const char* drive = sfx_getCurrentDrive();
-        printf("%s\n", drive ? drive : "");
+        const char* drive = config->drive;
+        printf("%s\n", drive && strlen(drive) > 0 ? drive : "");
         return 0;
     } else if (strcmp(var_name, "partition") == 0) {
-        printf("%d\n", sfx_getCurrentPartition());
+        printf("%d\n", config->partition);
         return 0;
     } else if (strcmp(var_name, "password") == 0) {
-        const char* pwd = sfx_getCurrentPassword();
+        const char* pwd = config->password;
         if (pwd && strlen(pwd) > 0) {
             printf("(set, length: %ld)\n", strlen(pwd));
         } else {
@@ -56,6 +58,8 @@ int cmd_get(int argc, char** argv) {
 }
 
 int cmd_set(int argc, char** argv) {
+    drive_config *config = require_config();
+    
     if (argc < 2) {
         logerror_fmt("Usage: set <variable>=<value>");
         return -1;
@@ -103,32 +107,21 @@ int cmd_set(int argc, char** argv) {
         printf("loglevel = %d\n", value);
         return 0;
     } else if (strcmp(var_name, "drive") == 0) {
-        sfx_setDrive(var_value);
+        drive_config_drive(config, var_value);
         printf("drive = %s\n", var_value);
         return 0;
     } else if (strcmp(var_name, "partition") == 0) {
         int part = atoi(var_value);
-        const char* drive = sfx_getCurrentDrive();
+        const char* drive = config->drive;
         
         // Check if partition is valid before switching
-        if (drive && !sfx_isValidPartition(drive, part)) {
+        if (drive && strlen(drive) > 0 && !sfx_isValidPartition(drive, part)) {
             logerror_fmt("Invalid partition: %d", part);
             return -1;
         }
         
         // Partition is valid, switch to it
-        sfx_setPartition(part);
-        extern int partition_number;
-        extern int use_specific_partition;
-        partition_number = part;
-        use_specific_partition = 1;
-        
-        // Update drive CWD with new partition
-        extern DriveCwd* get_current_drive_cwd(void);
-        DriveCwd* cwd = get_current_drive_cwd();
-        if (cwd) {
-            cwd->partition = part;
-        }
+        drive_config_partition(config, part);
         
         printf("partition = %d\n", part);
         return 0;

@@ -110,15 +110,16 @@ static int check_pattern(const uint8_t* buf, size_t len, uint16_t pattern) {
 
 // Sequential write test
 static int test_sequential_write(const char* path, int block_size, int aligned, int test_size) {
-    int fd = sfx_create(path);
-    if (!sfx_is_valid_fd(fd)) {
+    drive_config *config = require_config();
+    int fd = sfx_create(config, path);
+    if (!is_valid_fd( fd)) {
         logerror_fmt("Failed to create file: %s", path);
         return -1;
     }
     
     uint8_t* buffer = malloc(block_size);
     if (!buffer) {
-        sfx_close(fd);
+        sfx_close(config, fd);
         logerror("Out of memory");
         return -1;
     }
@@ -139,7 +140,7 @@ static int test_sequential_write(const char* path, int block_size, int aligned, 
         if (check_sigint()) {
             printf("\n");
             free(buffer);
-            sfx_close(fd);
+            sfx_close(config, fd);
             return -1;
         }
         
@@ -148,12 +149,12 @@ static int test_sequential_write(const char* path, int block_size, int aligned, 
             update_progress(i + 1, iterations, "Writing");
         }
         
-        int32_t written = sfx_write(fd, aligned_buf, block_size);
+        int32_t written = sfx_write(config,  fd, aligned_buf, block_size);
         if (written < 0) {
             printf("\n");
             logerror_fmt("Write failed at iteration %d", i);
             free(buffer);
-            sfx_close(fd);
+            sfx_close(config, fd);
             return -1;
         }
         total_written += written;
@@ -164,7 +165,7 @@ static int test_sequential_write(const char* path, int block_size, int aligned, 
     double mbps = (total_written / (1024.0 * 1024.0)) / elapsed_sec;
     double iops = iterations / elapsed_sec;
     
-    sfx_close(fd);
+    sfx_close(config, fd);
     free(buffer);
     
     // Store result
@@ -183,15 +184,17 @@ static int test_sequential_write(const char* path, int block_size, int aligned, 
 
 // Sequential read test
 static int test_sequential_read(const char* path, int block_size, int aligned, int test_size) {
-    int fd = sfx_openReadOnly(path);
-    if (!sfx_is_valid_fd(fd)) {
+    drive_config *config = require_config();
+    
+    int fd = sfx_openReadOnly(config, path);
+    if (!is_valid_fd( fd)) {
         logerror_fmt("Failed to open file: %s", path);
         return -1;
     }
     
     uint8_t* buffer = malloc(block_size + 4);
     if (!buffer) {
-        sfx_close(fd);
+        sfx_close(config, fd);
         logerror("Out of memory");
         return -1;
     }
@@ -210,7 +213,7 @@ static int test_sequential_read(const char* path, int block_size, int aligned, i
         if (check_sigint()) {
             printf("\n");
             free(buffer);
-            sfx_close(fd);
+            sfx_close(config, fd);
             return -1;
         }
         
@@ -219,12 +222,12 @@ static int test_sequential_read(const char* path, int block_size, int aligned, i
             update_progress(i + 1, iterations, "Reading");
         }
         
-        int32_t read_bytes = sfx_read(fd, aligned_buf, block_size);
+        int32_t read_bytes = sfx_read(config, fd, aligned_buf, block_size);
         if (read_bytes < 0) {
             printf("\n");
             logerror_fmt("Read failed at iteration %d", i);
             free(buffer);
-            sfx_close(fd);
+            sfx_close(config, fd);
             return -1;
         }
         total_read += read_bytes;
@@ -235,7 +238,7 @@ static int test_sequential_read(const char* path, int block_size, int aligned, i
     double mbps = (total_read / (1024.0 * 1024.0)) / elapsed_sec;
     double iops = iterations / elapsed_sec;
     
-    sfx_close(fd);
+    sfx_close(config, fd);
     free(buffer);
     
     // Store result
@@ -254,9 +257,11 @@ static int test_sequential_read(const char* path, int block_size, int aligned, i
 
 // Random write test
 static int test_random_write(const char* path, int block_size, int aligned, int test_size) {
+    drive_config *config = require_config();
+    
     // Create file first and fill it with zeros
-    int fd = sfx_create(path);
-    if (!sfx_is_valid_fd(fd)) {
+    int fd = sfx_create(config, path);
+    if (!is_valid_fd( fd)) {
         logerror_fmt("Failed to create file: %s", path);
         return -1;
     }
@@ -266,22 +271,22 @@ static int test_random_write(const char* path, int block_size, int aligned, int 
     if (zero_buf) {
         memset(zero_buf, 0, 4096);
         for (int i = 0; i < test_size / 4096; i++) {
-            sfx_write(fd, zero_buf, 4096);
+            sfx_write(config,  fd, zero_buf, 4096);
         }
         free(zero_buf);
     }
-    sfx_close(fd);
+    sfx_close(config, fd);
     
     // Now open for writing
-    fd = sfx_open(path);
-    if (!sfx_is_valid_fd(fd)) {
+    fd = sfx_open(config, path);
+    if (!is_valid_fd( fd)) {
         logerror_fmt("Failed to open file: %s", path);
         return -1;
     }
     
     uint8_t* buffer = malloc(block_size);
     if (!buffer) {
-        sfx_close(fd);
+        sfx_close(config, fd);
         logerror("Out of memory");
         return -1;
     }
@@ -306,7 +311,7 @@ static int test_random_write(const char* path, int block_size, int aligned, int 
         if (check_sigint()) {
             printf("\n");
             free(buffer);
-            sfx_close(fd);
+            sfx_close(config, fd);
             return -1;
         }
         
@@ -316,14 +321,14 @@ static int test_random_write(const char* path, int block_size, int aligned, int 
         }
         
         int offset = (rand() % max_offset) * block_size;
-        sfx_seek(fd, offset, SEEK_SET);
+        sfx_seek(config, fd, offset, SEEK_SET);
         
-        int32_t written = sfx_write(fd, aligned_buf, block_size);
+        int32_t written = sfx_write(config,  fd, aligned_buf, block_size);
         if (written < 0) {
             printf("\n");
             logerror_fmt("Random write failed at offset %d", offset);
             free(buffer);
-            sfx_close(fd);
+            sfx_close(config, fd);
             return -1;
         }
         total_written += written;
@@ -334,7 +339,7 @@ static int test_random_write(const char* path, int block_size, int aligned, int 
     double mbps = (total_written / (1024.0 * 1024.0)) / elapsed_sec;
     double iops = iterations / elapsed_sec;
     
-    sfx_close(fd);
+    sfx_close(config, fd);
     free(buffer);
     
     // Store result
@@ -352,16 +357,16 @@ static int test_random_write(const char* path, int block_size, int aligned, int 
 }
 
 // Random read test
-static int test_random_read(const char* path, int block_size, int aligned, int test_size) {
-    int fd = sfx_openReadOnly(path);
-    if (!sfx_is_valid_fd(fd)) {
+static int test_random_read(drive_config* config, const char* path, int block_size, int aligned, int test_size) {
+    int fd = sfx_openReadOnly(config, path);
+    if (!is_valid_fd( fd)) {
         logerror_fmt("Failed to open file: %s", path);
         return -1;
     }
     
     uint8_t* buffer = malloc(block_size + 4);
     if (!buffer) {
-        sfx_close(fd);
+        sfx_close(config, fd);
         logerror("Out of memory");
         return -1;
     }
@@ -384,7 +389,7 @@ static int test_random_read(const char* path, int block_size, int aligned, int t
         if (check_sigint()) {
             printf("\n");
             free(buffer);
-            sfx_close(fd);
+            sfx_close(config, fd);
             return -1;
         }
         
@@ -394,14 +399,14 @@ static int test_random_read(const char* path, int block_size, int aligned, int t
         }
         
         int offset = (rand() % max_offset) * block_size;
-        sfx_seek(fd, offset, SEEK_SET);
+        sfx_seek(config, fd, offset, SEEK_SET);
         
-        int32_t read_bytes = sfx_read(fd, aligned_buf, block_size);
+        int32_t read_bytes = sfx_read(config, fd, aligned_buf, block_size);
         if (read_bytes < 0) {
             printf("\n");
             logerror_fmt("Random read failed at offset %d", offset);
             free(buffer);
-            sfx_close(fd);
+            sfx_close(config, fd);
             return -1;
         }
         total_read += read_bytes;
@@ -412,7 +417,7 @@ static int test_random_read(const char* path, int block_size, int aligned, int t
     double mbps = (total_read / (1024.0 * 1024.0)) / elapsed_sec;
     double iops = iterations / elapsed_sec;
     
-    sfx_close(fd);
+    sfx_close(config, fd);
     free(buffer);
     
     // Store result
@@ -430,22 +435,22 @@ static int test_random_read(const char* path, int block_size, int aligned, int t
 }
 
 // Integrity check test
-static int test_integrity(const char* path, uint16_t pattern) {
-    int fd = sfx_openReadOnly(path);
-    if (!sfx_is_valid_fd(fd)) {
+static int test_integrity(drive_config* config, const char* path, uint16_t pattern) {
+    int fd = sfx_openReadOnly(config, path);
+    if (!is_valid_fd( fd)) {
         logerror_fmt("Failed to open file: %s", path);
         return -1;
     }
     
-    int64_t file_size = sfx_getSize(path);
+    int64_t file_size = sfx_getSize(config, path);
     if (file_size <= 0) {
-        sfx_close(fd);
+        sfx_close(config, fd);
         return -1;
     }
     
     uint8_t* buffer = malloc(4096);
     if (!buffer) {
-        sfx_close(fd);
+        sfx_close(config, fd);
         logerror("Out of memory");
         return -1;
     }
@@ -459,7 +464,7 @@ static int test_integrity(const char* path, uint16_t pattern) {
         if (check_sigint()) {
             printf("\n");
             free(buffer);
-            sfx_close(fd);
+            sfx_close(config, fd);
             return -1;
         }
         
@@ -469,7 +474,7 @@ static int test_integrity(const char* path, uint16_t pattern) {
         }
         
         int to_read = (file_size - pos < 4096) ? (file_size - pos) : 4096;
-        int32_t read_bytes = sfx_read(fd, buffer, to_read);
+        int32_t read_bytes = sfx_read(config, fd, buffer, to_read);
         if (read_bytes < 0) {
             printf("\n");
             integrity_ok = 0;
@@ -486,7 +491,7 @@ static int test_integrity(const char* path, uint16_t pattern) {
         current_chunk++;
     }
     
-    sfx_close(fd);
+    sfx_close(config, fd);
     free(buffer);
     
     // Store result
@@ -506,23 +511,23 @@ static int test_integrity(const char* path, uint16_t pattern) {
 }
 
 // Print verbose summary of what will be tested
-static void print_test_plan(const perf_config_t* config) {
+static void print_test_plan(const perf_config_t* perf_config) {
     printf("\n=== Performance Test Plan ===\n");
-    printf("Test size: %d KB (%d bytes)\n", config->test_size / 1024, config->test_size);
-    printf("Iterations: %d\n", config->num_iterations);
+    printf("Test size: %d KB (%d bytes)\n", perf_config->test_size / 1024, perf_config->test_size);
+    printf("Iterations: %d\n", perf_config->num_iterations);
     printf("Block sizes: ");
-    for (int i = 0; i < config->num_block_sizes; i++) {
-        printf("%d", config->block_sizes[i]);
-        if (i < config->num_block_sizes - 1) printf(", ");
+    for (int i = 0; i < perf_config->num_block_sizes; i++) {
+        printf("%d", perf_config->block_sizes[i]);
+        if (i < perf_config->num_block_sizes - 1) printf(", ");
     }
     printf("\n\nTests to run:\n");
     
     int test_count = 0;
-    if (config->sequential_write) {
+    if (perf_config->sequential_write) {
         printf("  [X] Sequential Write tests");
         int count = 0;
-        for (int i = 0; i < config->num_block_sizes; i++) {
-            if (config->block_sizes[i] >= 4) count += 2;  // aligned + unaligned
+        for (int i = 0; i < perf_config->num_block_sizes; i++) {
+            if (perf_config->block_sizes[i] >= 4) count += 2;  // aligned + unaligned
             else count += 1;  // aligned only
         }
         printf(" (%d variants)\n", count);
@@ -530,12 +535,12 @@ static void print_test_plan(const perf_config_t* config) {
     } else {
         printf("  [ ] Sequential Write tests\n");
     }
-    
-    if (config->sequential_read) {
+
+    if (perf_config->sequential_read) {
         printf("  [X] Sequential Read tests");
         int count = 0;
-        for (int i = 0; i < config->num_block_sizes; i++) {
-            if (config->block_sizes[i] >= 4) count += 2;  // aligned + unaligned
+        for (int i = 0; i < perf_config->num_block_sizes; i++) {
+            if (perf_config->block_sizes[i] >= 4) count += 2;  // aligned + unaligned
             else count += 1;  // aligned only
         }
         printf(" (%d variants)\n", count);
@@ -543,12 +548,12 @@ static void print_test_plan(const perf_config_t* config) {
     } else {
         printf("  [ ] Sequential Read tests\n");
     }
-    
-    if (config->random_write) {
+
+    if (perf_config->random_write) {
         printf("  [X] Random Write tests");
         int count = 0;
-        for (int i = 0; i < config->num_block_sizes; i++) {
-            if (config->block_sizes[i] >= 4) count += 2;  // aligned + unaligned
+        for (int i = 0; i < perf_config->num_block_sizes; i++) {
+            if (perf_config->block_sizes[i] >= 4) count += 2;  // aligned + unaligned
             else count += 1;  // aligned only
         }
         printf(" (%d variants)\n", count);
@@ -557,11 +562,11 @@ static void print_test_plan(const perf_config_t* config) {
         printf("  [ ] Random Write tests\n");
     }
     
-    if (config->random_read) {
+    if (perf_config->random_read) {
         printf("  [X] Random Read tests");
         int count = 0;
-        for (int i = 0; i < config->num_block_sizes; i++) {
-            if (config->block_sizes[i] >= 4) count += 2;  // aligned + unaligned
+        for (int i = 0; i < perf_config->num_block_sizes; i++) {
+            if (perf_config->block_sizes[i] >= 4) count += 2;  // aligned + unaligned
             else count += 1;  // aligned only
         }
         printf(" (%d variants)\n", count);
@@ -570,15 +575,15 @@ static void print_test_plan(const perf_config_t* config) {
         printf("  [ ] Random Read tests\n");
     }
     
-    if (config->integrity_check) {
+    if (perf_config->integrity_check) {
         printf("  [X] Integrity Check tests (5 patterns)\n");
         test_count += 5;
     } else {
         printf("  [ ] Integrity Check tests\n");
     }
-    
-    printf("\nTotal: %d test variants x %d iteration(s) = %d total tests\n", 
-           test_count, config->num_iterations, test_count * config->num_iterations);
+
+    printf("\nTotal: %d test variants x %d iteration(s) = %d total tests\n",
+           test_count, perf_config->num_iterations, test_count * perf_config->num_iterations);
     printf("================================\n\n");
 }
 
@@ -685,6 +690,7 @@ int cmd_perf(int argc, char** argv) {
     config.num_iterations = 1;
     
     // Default block sizes
+    drive_config *drive_config = require_config();
     config.block_sizes[0] = 512;
     config.block_sizes[1] = 1024;
     config.block_sizes[2] = 4096;
@@ -775,7 +781,7 @@ int cmd_perf(int argc, char** argv) {
     }
     
     // Create temp file
-    char* temp_file = sfx_createTempFile("/tmp/perf-", ".tmp");
+    char* temp_file = sfx_createTempFile(drive_config, "/tmp/perf-", ".tmp");
     if (!temp_file) {
         logerror("Failed to create temporary file");
         return -1;
@@ -847,11 +853,11 @@ int cmd_perf(int argc, char** argv) {
             for (int i = 0; i < config.num_block_sizes; i++) {
                 int bs = config.block_sizes[i];
                 printf("Random read: %d bytes (aligned)\n", bs);
-                test_random_read(temp_file, bs, 1, config.test_size);
-                
+                test_random_read(drive_config, temp_file, bs, 1, config.test_size);
+
                 if (bs >= 4) {
                     printf("Random read: %d bytes (unaligned)\n", bs);
-                    test_random_read(temp_file, bs, 0, config.test_size);
+                    test_random_read(drive_config, temp_file, bs, 0, config.test_size);
                 }
             }
         }
@@ -864,8 +870,8 @@ int cmd_perf(int argc, char** argv) {
             for (int p = 0; p < num_patterns; p++) {
                 // Write pattern first
                 printf("Integrity check: pattern 0x%04X (preparing...)\n", patterns[p]);
-                int fd = sfx_create(temp_file);
-                if (sfx_is_valid_fd(fd)) {
+                int fd = sfx_create(drive_config, temp_file);
+                if (is_valid_fd( fd)) {
                     uint8_t* buf = malloc(4096);
                     if (buf) {
                         fill_pattern(buf, 4096, patterns[p]);
@@ -874,15 +880,15 @@ int cmd_perf(int argc, char** argv) {
                             if (j % (write_iterations / 100 + 1) == 0 || j == write_iterations - 1) {
                                 update_progress(j + 1, write_iterations, "Preparing");
                             }
-                            sfx_write(fd, buf, 4096);
+                            sfx_write(drive_config,  fd, buf, 4096);
                         }
                         free(buf);
                     }
-                    sfx_close(fd);
+                    sfx_close(drive_config, fd);
                 }
                 
                 printf("Integrity check: pattern 0x%04X\n", patterns[p]);
-                test_integrity(temp_file, patterns[p]);
+                test_integrity(drive_config, temp_file, patterns[p]);
             }
         }
     }

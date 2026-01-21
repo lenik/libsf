@@ -8,18 +8,14 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include "sf-api.h"
+#include "sf-base.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-// Filesystem state structure
-struct sf_fuse_state {
-    char drive[256];
-    char password[256];
-    int use_password;
-    int partition_number;  // Partition number (default: 0)
-};
+// Filesystem state - now just a drive_config pointer
+typedef drive_config *sf_fuse_config;
 
 // File handle structure
 struct sf_file_handle {

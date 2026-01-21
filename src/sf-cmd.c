@@ -1,3 +1,13 @@
+#include "sf-cmd.h"
+#include "sf-base.h"
+#include "sf-api.h"
+#include "args.h"
+#include "cli_parser.h"
+#include "logging.h"
+#include "prefix_map.h"
+
+#include <glib.h>
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -8,24 +18,17 @@
 #include <getopt.h>
 #include <sys/stat.h>
 
-#include "sf-base.h"
-#include "logging.h"
-#include "sf-cmd.h"
-#include "prefix_map.h"
-#include "args.h"
-#include "cli_parser.h"
-
 // ============================================================================
 // Global state and common functions (from cmd_common.c)
 // ============================================================================
 
 // Global state
-DriveCwd drive_cwds[MAX_DRIVES];
-int num_drives = 0;
-char current_drive[256] = "";
-char current_path[MAX_PATH] = "/";
 char project_dir[MAX_PATH] = {0};
 
+// config_list as gdk list
+static GList *config_list = NULL;
+
+static drive_config *config_template;
 
 // Helper function to normalize path (remove trailing slash except for root)
 static void normalize_path(char* path, size_t size) {
@@ -47,6 +50,8 @@ void build_full_path(char* full_path, size_t size, const char* path) {
         full_path[size - 1] = '\0';
     } else {
         // Relative path - combine with current_path
+        drive_config *config = require_config();
+        const char *current_path = config->workdir;
         if (strcmp(current_path, "/") != 0) {
             // Normalize current_path to remove trailing slash
             char normalized_current[MAX_PATH];
@@ -60,61 +65,99 @@ void build_full_path(char* full_path, size_t size, const char* path) {
     }
 }
 
-// Get or create drive CWD entry
-DriveCwd* get_drive_cwd(const char* drive) {
-    // Find existing entry
-    for (int i = 0; i < num_drives; i++) {
-        if (strcmp(drive_cwds[i].drive, drive) == 0) {
-            return &drive_cwds[i];
+drive_config* find_config(const char* drive) {
+    for (GList *item = config_list; item != NULL; item = item->next) {
+        drive_config *config = (drive_config *)item->data;
+        if (strcmp(config->drive, drive) == 0) {
+            return config;
         }
     }
-    
-    // Create new entry if not found and we have space
-    if (num_drives < MAX_DRIVES) {
-        strncpy(drive_cwds[num_drives].drive, drive, sizeof(drive_cwds[num_drives].drive) - 1);
-        drive_cwds[num_drives].drive[sizeof(drive_cwds[num_drives].drive) - 1] = '\0';
-        strncpy(drive_cwds[num_drives].cwd, "/", sizeof(drive_cwds[num_drives].cwd) - 1);
-        drive_cwds[num_drives].cwd[sizeof(drive_cwds[num_drives].cwd) - 1] = '\0';
-        drive_cwds[num_drives].partition = partition_number;
-        return &drive_cwds[num_drives++];
-    }
-    
     return NULL;
 }
 
-// Get current drive's CWD
-DriveCwd* get_current_drive_cwd(void) {
-    const char* drive = sfx_getCurrentDrive();
-    if (!drive || strlen(drive) == 0) {
+drive_config* add_config(const char* drive) {
+    drive_config *config = drive_config_dup(config_template, drive, -1);
+    if (!config) {
         return NULL;
     }
-    return get_drive_cwd(drive);
+    config_list = g_list_append(config_list, config);
+    return config;
 }
 
-// Update current path from drive CWD
-void update_current_path_from_drive(void) {
-    DriveCwd* cwd = get_current_drive_cwd();
-    if (cwd) {
-        strncpy(current_path, cwd->cwd, sizeof(current_path) - 1);
-        current_path[sizeof(current_path) - 1] = '\0';
-        // Normalize path (remove trailing slash except for root)
-        normalize_path(current_path, sizeof(current_path));
-        partition_number = cwd->partition;
-        sfx_setPartition(cwd->partition);
-    } else {
-        strncpy(current_path, "/", sizeof(current_path) - 1);
-        current_path[sizeof(current_path) - 1] = '\0';
+bool remove_config(drive_config* config) {
+    if (!config) {
+        return false;
     }
+    config_list = g_list_remove(config_list, config);
+    free(config);
+    return true;
 }
 
-// Save current path to drive CWD
-void save_current_path_to_drive(void) {
-    DriveCwd* cwd = get_current_drive_cwd();
-    if (cwd) {
-        strncpy(cwd->cwd, current_path, sizeof(cwd->cwd) - 1);
-        cwd->cwd[sizeof(cwd->cwd) - 1] = '\0';
-        cwd->partition = partition_number;
+bool remove_drive(const char* drive) {
+    drive_config *config = find_config(drive);
+    if (config) {
+        remove_config(config);
+        return true;
     }
+    return false;
+}
+
+drive_config* find_active(void) {
+    for (GList *item = config_list; item != NULL; item = item->next) {
+        drive_config *config = (drive_config *)item->data;
+        if (config->active) {
+            return config;
+        }
+    }
+    return NULL;
+}
+
+drive_config* require_config(void) {
+    drive_config *config = find_active();
+    if (!config) {
+        logerror("No active drive configuration");
+        exit(1);
+        return NULL;
+    }
+    return config;
+}
+
+bool set_active(drive_config *config) {
+    for (GList *item = config_list; item != NULL; item = item->next) {
+        drive_config *config = (drive_config *)item->data;
+        config->active = false;
+    }
+    config->active = true;
+    return true;
+}
+
+// Set active drive config by drive name
+drive_config* set_active_drive(const char* drive) {
+    // Set all configs to inactive
+    for (GList *item = config_list; item != NULL; item = item->next) {
+        drive_config *config = (drive_config *)item->data;
+        config->active = false;
+    }
+    
+    // Find and activate matching config
+    if (drive && strlen(drive) > 0) {
+        for (GList *item = config_list; item != NULL; item = item->next) {
+            drive_config *config = (drive_config *)item->data;
+            config->active = true;
+            return config;
+        }
+    }
+    return NULL;
+}
+
+const char *get_workdir() {
+    drive_config *config = require_config();
+    return config->workdir;
+}
+
+void set_workdir(const char* workdir) {
+    drive_config *config = require_config();
+    drive_config_workdir(config, workdir);
 }
 
 // ============================================================================
@@ -240,7 +283,7 @@ static int enum_dir_items(void *enum_context, const char *prefix, const char *pa
     if (enum_context) {
         dir_path = (const char*)enum_context;
     } else {
-        dir_path = current_path;
+        dir_path = get_workdir();
     }
     
     if (!dir_path || strlen(dir_path) == 0) {
@@ -249,7 +292,8 @@ static int enum_dir_items(void *enum_context, const char *prefix, const char *pa
     
     // Read directory contents
     int error = 0;
-    fileent_list* list = sfx_readDir(dir_path, &error);
+    drive_config *config = require_config();
+    fileent_list* list = sfx_readDir(config, dir_path, &error);
     if (!list) {
         // Directory read failed, return error
         return -1;
@@ -308,6 +352,7 @@ int parse_cmd_args(const char* args, int* argc, char*** argv) {
         return 0;
     }
     // Pass current_path as enum_context (default directory)
+    const char* current_path = get_workdir();
     return args_parse(enum_dir_items, (void*)current_path, NULL, args, argc, argv);
 }
 
@@ -317,37 +362,39 @@ void args_free_parsed(char** argv, int argc) {
 }
 
 int write_output_to_file(const char* filename, const char* output, int append) {
+    drive_config *config = require_config();
+
     char full_path[MAX_PATH];
     build_full_path(full_path, sizeof(full_path), filename);
     
     int fd;
     if (append) {
         // Get file size using path-based function
-        int64_t size = sfx_getSize(full_path);
+        int64_t size = sfx_getSize(config, full_path);
         if (size < 0) {
             // File doesn't exist, create it
-            fd = sfx_create(full_path);
+            fd = sfx_create(config, full_path);
         } else {
             // File exists, open it
-            fd = sfx_open(full_path);
-            if (sfx_is_valid_fd(fd) && size > 0) {
+            fd = sfx_open(config, full_path);
+            if (is_valid_fd(fd) && size > 0) {
                 // Seek to end
-                sfx_seek(fd, (ssize_t)size, SEEK_SET);
+                sfx_seek(config, fd, (ssize_t)size, SEEK_SET);
             }
         }
     } else {
         // Create/truncate for write
-        fd = sfx_create(full_path);
+        fd = sfx_create(config, full_path);
     }
     
-    if (!sfx_is_valid_fd(fd)) {
+    if (!is_valid_fd(fd)) {
         fprintf(stderr, "Failed to open file for writing: %s (error code: %d, %s)\n", 
             filename, fd, getErrorName(fd));
         return -1;
     }
     
     size_t len = strlen(output);
-    uint32_t written = sfx_write(fd, (uint8_t*)output, len);
+    uint32_t written = sfx_write(config, fd, (uint8_t*)output, len);
     SFClose(fd);
     
     if (written != len) {
@@ -573,24 +620,6 @@ void install_all_commands(void) {
     register_command(&cmd_caw_desc);
 }
 
-// ============================================================================
-// Helper functions for compatibility with existing code
-// ============================================================================
-void set_password_value(const char *pwd) { sfx_setPassword(pwd); }
-void set_drive_name(const char *drive) { sfx_setDrive(drive); }
-const char* get_password() { return sfx_getCurrentPassword(); }
-int get_use_password() { return use_password; }
-const char* get_drive_name() { return sfx_getCurrentDrive(); }
-int get_use_specific_drive() { return use_specific_drive; }
-void read_default_password() { if (sfx_loadDefaultPassword()) use_password = 1; }
-int get_first_drive(char* drive, size_t drive_size) { 
-    if (!sfx_loadDefaultDrive()) return -1; 
-    strncpy(drive, sfx_getCurrentDrive(), drive_size-1); 
-    drive[drive_size-1]='\0'; 
-    return 0; 
-}
-int open_drive(const char* drive) { sfx_setDrive(drive); return sfx_start() ? 0 : -1; }
-
 // Global flag for Ctrl-C handling
 volatile int sigint_received = 0;
 
@@ -651,7 +680,6 @@ int run_cmd(const char *type, const CommandDescriptor *cmd_desc, int argc, char*
 // Forward declarations
 static void initialize_sf_cmd(void);
 static int parse_main_options(int argc, char *argv[]);
-static int setup_drive(void);
 static int execute_non_interactive(int argc, char *argv[], int cmd_arg_start);
 static void run_interactive_loop(void);
 
@@ -687,9 +715,6 @@ static void initialize_sf_cmd(void) {
     // Initialize completion system (detect rlwrap, etc.)
     completion_init();
     
-    // Set driver mode to USB_SCSI at startup
-    SFDiskSetDriverMode(DRIVER_USB_SCSI);
-    
     // Install all commands
     install_all_commands();
     
@@ -704,7 +729,8 @@ static void initialize_sf_cmd(void) {
     cli_parser_set_error_callback(g_cli_parser, cli_parser_error_callback, NULL);
     
     // Set args context for wildcard expansion
-    cli_parser_set_args_context(g_cli_parser, (void*)enum_dir_items, (void*)current_path, NULL);
+    const char *workdir = get_workdir();
+    cli_parser_set_args_context(g_cli_parser, (void*)enum_dir_items, (void*)workdir, NULL);
     
     // Register drive change handler (first, so it's tried before cmd_handler)
     cli_handler_t drive_handler = {
@@ -746,21 +772,23 @@ static int parse_main_options(int argc, char *argv[]) {
     
     int opt;
     int should_show_help = 0;
-    int has_error = 0;
+    const char *drive = NULL;
+    const char *password = NULL;
+    int partition = -1;
+
     while ((opt = getopt_long(argc, argv, "hb:P:p:vq", long_options, NULL)) != -1) {
         switch (opt) {
             case 'h':
                 should_show_help = 1;
                 break;
             case 'b':
-                set_drive_name(optarg);
+                drive = optarg;    
                 break;
             case 'P':
-                set_password_value(optarg);
+                password = optarg;
                 break;
             case 'p':
-                partition_number = atoi(optarg);
-                use_specific_partition = 1;
+                partition = atoi(optarg);
                 break;
             case 'v':
                 log_more();
@@ -784,7 +812,6 @@ static int parse_main_options(int argc, char *argv[]) {
                 } else {
                     fprintf(stderr, "Unknown option: %s\n", argv[optind - 1]);
                 }
-                has_error = 1;
                 should_show_help = 1;
                 break;
             default:
@@ -797,58 +824,25 @@ static int parse_main_options(int argc, char *argv[]) {
         return -2;  // Special return value to indicate help was shown or error
     }
     
-    // Command arguments start at optind
+    config_template = sfx_init();
+    
+    if (password) {
+        drive_config_password(config_template, password);
+    }
+    if (drive) {
+        drive_config_drive(config_template, drive);
+    }
+    if (partition >= 0) {
+        drive_config_partition(config_template, partition);
+    }
+    loginfo_fmt("config_template->user_name='%s'", config_template->user_name);
+    loginfo_fmt("config_template->password='%s'", config_template->password);
+    loginfo_fmt("config_template->drive='%s'", config_template->drive);
+    loginfo_fmt("config_template->partition=%d", config_template->partition);
+
+    // Return the index of the first command argument, or -1 if none
     return (optind < argc) ? optind : -1;
 }
-
-// Setup drive: get drive, open it, initialize CWD
-static int setup_drive(void) {
-    logmesg("Starting sf-cmd utility");
-    
-    // If no password specified, try to read from $HOME/.sfpass
-    if (!get_use_password()) {
-        logmesg("No password specified, checking for default password");
-        read_default_password();
-    }
-    
-    // Get drive to use
-    char drive[256];
-    if (get_use_specific_drive()) {
-        strncpy(drive, get_drive_name(), sizeof(drive) - 1);
-        drive[sizeof(drive) - 1] = '\0';
-        logmesg_fmt("Using specified drive: %s\n", drive);
-    } else {
-        logmesg("No specific drive specified, finding first available drive");
-        if (get_first_drive(drive, sizeof(drive)) != 0) {
-            fprintf(stderr, "Failed to find available drive\n");
-            return -1;
-        }
-    }
-    
-    // Open the drive
-    if (open_drive(drive) != 0) {
-        fprintf(stderr, "Failed to open drive\n");
-        return -1;
-    }
-    
-    // Initialize drive CWD
-    strncpy(current_drive, drive, sizeof(current_drive) - 1);
-    current_drive[sizeof(current_drive) - 1] = '\0';
-    DriveCwd* cwd = get_drive_cwd(drive);
-    if (cwd) {
-        strncpy(current_path, cwd->cwd, sizeof(current_path) - 1);
-        current_path[sizeof(current_path) - 1] = '\0';
-        partition_number = cwd->partition;
-        sfx_setPartition(cwd->partition);
-    } else {
-        strncpy(current_path, "/", sizeof(current_path) - 1);
-        current_path[sizeof(current_path) - 1] = '\0';
-    }
-    logmesg_fmt("Current path set to: %s", current_path);
-    
-    return 0;
-}
-
 
 // Execute commands from command line arguments (non-interactive mode)
 // Returns 0 on success, -1 on error
@@ -869,7 +863,8 @@ static int execute_non_interactive(int argc, char *argv[], int cmd_arg_start) {
     cmd_line[cmd_len] = '\0';
     
     // Update args context with current path (for wildcard expansion)
-    cli_parser_set_args_context(g_cli_parser, (void*)enum_dir_items, (void*)current_path, NULL);
+    const char *workdir = get_workdir();
+    cli_parser_set_args_context(g_cli_parser, (void*)enum_dir_items, (void*)workdir, NULL);
     
     // Parse and execute using cli_parser
     int result = cli_parser_parse_line(g_cli_parser, cmd_line);
@@ -881,47 +876,49 @@ int main(int argc, char *argv[]) {
     // Initialize project directory using absolute path of executable
     init_project_dir(argv[0]);
     
-    // Initialize sf-cmd
-    initialize_sf_cmd();
-    
     // Parse command line options
     int cmd_arg_start = parse_main_options(argc, argv);
     if (cmd_arg_start == -2) {
-        // Help was shown or error occurred
         return 1;
     }
-    
+
     // Auto-exec with rlwrap if needed (only in interactive mode, before opening drive)
     completion_auto_rlwrap(argc, argv, (cmd_arg_start < 0));
-    
-    // Setup drive: get drive, open it, initialize CWD
-    if (setup_drive() != 0) {
+        
+    // add config_template as the first config
+    drive_config *default_config = drive_config_dup(config_template, NULL, -1);
+    config_list = g_list_append(config_list, default_config);
+
+    if (!sfx_start(default_config)) {
+        fprintf(stderr, "Failed to start default drive connection\n");
         return 1;
     }
+    set_active(default_config);
+
+    // Initialize sf-cmd
+    initialize_sf_cmd();
     
+    int exit = 0;
     // If command arguments provided, execute and exit
     if (cmd_arg_start >= 0) {
-        if (execute_non_interactive(argc, argv, cmd_arg_start) != 0) {
-            return 1;
-        }
-        // Close drive and exit
-        SFDiskClose();
-        return 0;
+        exit = execute_non_interactive(argc, argv, cmd_arg_start);
+    } else {
+        // Run interactive command loop
+        run_interactive_loop();
     }
-    
-    // Run interactive command loop
-    run_interactive_loop();
-    
+
     // Clean up temporary files before closing the drive
     // (atexit handler will also try to clean up, but drive will be closed by then)
     sfx_cleanupTempFiles();
     
-    // Close the drive
-    SFDiskClose();
+    // Close the active drive
+    drive_config *config = require_config();
+    sfx_stop(config);
+    
     logmesg("Closed drive connection");
     printf("Exited SF Shell\n");
     
-    return 0;
+    return exit;
 }
 
 // Run the interactive command loop
@@ -931,12 +928,13 @@ static void run_interactive_loop(void) {
     
     while (1) {
         // Update current path from drive CWD (in case drive/partition changed)
-        update_current_path_from_drive();
-        const char* drive_name = sfx_getCurrentDrive();
-        int part = sfx_getCurrentPartition();
-        
+        drive_config *config = require_config();
+        const char* drive = config->drive;
+        int part = config->partition;
+        const char* current_path = get_workdir();
+
         // Print prompt: drive:partition:cwd>
-        printf("%s:%d:%s> ", drive_name ? drive_name : "?", part, current_path);
+        printf("%s:%d:%s> ", drive && strlen(drive) > 0 ? drive : "?", part, current_path);
         fflush(stdout);
         
         // Read line with completion/rlwrap support
@@ -1016,44 +1014,56 @@ static int drive_change_handler_handle(cli_handler_t* handler, const char* cmd_n
         drive_switch[0] = drive_switch[0] - 'a' + 'A';
     }
     
-    // Save current CWD before switching
-    save_current_path_to_drive();
-    
     // Try to switch drive
-    const char* old_drive = sfx_getCurrentDrive();
+    drive_config *old_config = require_config();
+    const char* old_drive = old_config->drive;
     
     // Close current drive before opening new one
     if (old_drive && strlen(old_drive) > 0) {
         // Check if we're switching to a different drive
         if (strcmp(old_drive, drive_switch) != 0) {
             logmesg_fmt("Closing current drive: %s", old_drive);
-            sfx_stop();  // Close current drive connection
+            sfx_stop(old_config);  // Close current drive connection
         } else {
             // Same drive, no need to switch
             return 0;
         }
     }
     
-    // Set new drive and open it
-    sfx_setDrive(drive_switch);
-    if (open_drive(drive_switch) == 0) {
-        strncpy(current_drive, drive_switch, sizeof(current_drive) - 1);
-        current_drive[sizeof(current_drive) - 1] = '\0';
-        update_current_path_from_drive();
-        printf("Switched to drive: %s\n", drive_switch);
-        return 0;
+    // Get or create config for new drive and set it active
+    drive_config *dst_config = find_config(drive_switch);
+    bool dst_new = false;
+    if (!dst_config) {
+        dst_config = add_config(drive_switch);
+        dst_new = true;
+    }
+
+    if (dst_config) {
+        if (sf_diskOpen(drive_switch, dst_config->password) != 0) {
+            fprintf(stderr, "Bad drive: %s\n", drive_switch);
+            if (dst_new) {
+                remove_config(dst_config);
+            }
+            return -1;
+        }
+    }
+
+    if (dst_config) {
+        set_active(dst_config);
     } else {
-        // Restore old drive if switch failed
+        fprintf(stderr, "Failed to create configuration for drive: %s\n", drive_switch);
+        // Try to restore old drive
         if (old_drive && strlen(old_drive) > 0) {
-            sfx_setDrive(old_drive);
-            // Try to reopen old drive
-            if (open_drive(old_drive) != 0) {
+            if (sf_diskOpen(old_drive, old_config->password) == 0) {
+                set_active(old_config);
+            } else {
                 logerror_fmt("Failed to reopen old drive: %s", old_drive);
             }
         }
-        fprintf(stderr, "Failed to open drive: %s\n", drive_switch);
         return -1;
     }
+    
+    return 0;
 }
 
 // Command handler: handles regular commands
@@ -1152,9 +1162,7 @@ static int cmd_handler_handle(cli_handler_t* handler, const char* cmd_name, int 
     if (cmd_desc) {
         // Special handling for partition command (needs to save/restore CWD)
         if (strcmp(cmd_desc->name, "partition") == 0) {
-            save_current_path_to_drive();
             int result = run_cmd("partition", cmd_desc, argc, argv);
-            update_current_path_from_drive();
             return result;
         } else {
             return run_cmd("found", cmd_desc, argc, argv);

@@ -43,9 +43,9 @@ static gboolean update_progress_ui(gpointer data) {
 void burn_progress_callback(size_t nCustomData, size_t nPos, size_t nMax) {
     if (g_progress_bar != NULL && g_status_label != NULL) {
         double fraction = (double)nPos / (double)nMax;
-        
-        // Update UI from main thread using g_idle_add
-        g_idle_add((GSourceFunc)update_progress_ui, GINT_TO_POINTER((int)(fraction * 10000)));
+
+        // Update UI from main thread using gdk_threads_add_idle for GTK thread safety
+        gdk_threads_add_idle((GSourceFunc)update_progress_ui, GINT_TO_POINTER((int)(fraction * 10000)));
     }
 }
 

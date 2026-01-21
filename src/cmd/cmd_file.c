@@ -45,7 +45,9 @@ static void cleanup_magic(void) {
 }
 
 static const char* get_file_type(const char* path, int mime_type) {
-    uint32_t attr = sfx_getAttrEx(path);
+    drive_config *config = require_config();
+
+    uint32_t attr = sfx_getAttrEx(config, path);
     if (attr == FILE_ATTR_INVALID) {
         return "cannot open";
     }
@@ -61,15 +63,15 @@ static const char* get_file_type(const char* path, int mime_type) {
     }
     
     // Read file content for magic detection
-    int fd = sfx_openReadOnly(path);
-    if (!sfx_is_valid_fd(fd)) {
+    int fd = sfx_openReadOnly(config, path);
+    if (!is_valid_fd( fd)) {
         return "regular file";
     }
     
     // Read enough bytes for magic detection (libmagic typically needs first few KB)
     uint8_t buffer[8192];
-    uint32_t bytes_read = sfx_read(fd, buffer, sizeof(buffer));
-    sfx_close(fd);
+    uint32_t bytes_read = sfx_read(config, fd, buffer, sizeof(buffer));
+    sfx_close(config, fd);
     
     if (bytes_read == 0) {
         return "empty";

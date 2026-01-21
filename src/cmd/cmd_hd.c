@@ -86,11 +86,13 @@ process_file:
         return -1;
     }
     
+    drive_config *config = require_config();
+    
     char full_path[MAX_PATH];
     build_full_path(full_path, sizeof(full_path), argv[file_start]);
     
-    int fd = sfx_openReadOnly(full_path);
-    if (!sfx_is_valid_fd(fd)) {
+    int fd = sfx_openReadOnly(config, full_path);
+    if (!is_valid_fd( fd)) {
         logerror_fmt("hd: cannot open '%s': %s (%d)", 
             argv[file_start], getErrorName(fd), fd);
         return -1;
@@ -102,7 +104,7 @@ process_file:
         int64_t remaining = hd_offset;
         while (remaining > 0) {
             uint32_t to_skip = (remaining > sizeof(skip_buffer)) ? sizeof(skip_buffer) : remaining;
-            uint32_t skipped = sfx_read(fd, skip_buffer, to_skip);
+            uint32_t skipped = sfx_read(config, fd, skip_buffer, to_skip);
             if (skipped == 0) break;
             remaining -= skipped;
         }
@@ -114,7 +116,7 @@ process_file:
     
     while (1) {
         if (check_sigint()) {
-            sfx_close(fd);
+            sfx_close(config, fd);
             return -1;  // Interrupted
         }
         uint32_t to_read = (hd_length > 0 && (total_read + hd_columns) > hd_length) 
@@ -123,7 +125,7 @@ process_file:
         if (to_read <= 0) break;
         if (to_read > sizeof(buffer)) to_read = sizeof(buffer);
         
-        uint32_t bytes_read = sfx_read(fd, buffer, to_read);
+        uint32_t bytes_read = sfx_read(config, fd, buffer, to_read);
         if (bytes_read == 0) break;
         
         if (hd_plain) {
@@ -196,7 +198,7 @@ process_file:
         }
     }
     
-    sfx_close(fd);
+    sfx_close(config, fd);
     return 0;
 }
 

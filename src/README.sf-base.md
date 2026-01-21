@@ -16,8 +16,8 @@ A collection of base functions for SF applications to provide consistent behavio
 ## Connection Management
 
 ```c
-bool sfx_start();      // Open connection to drive
-bool sfx_stop();    // Close connection to drive
+bool sfx_start(config);      // Open connection to drive
+bool sfx_stop(config);    // Close connection to drive
 
 ## Path Manipulation
 
@@ -32,26 +32,26 @@ char* toQPath(char *buf, int buf_size, const char* drive, int partition, const c
 
 ```c
 // Get available partitions for a drive
-int sfx_getAvailablePartitions(const char* drive, int* partitions, int max_partitions);
+int sfx_getAvailablePartitions(config, const char* drive, int* partitions, int max_partitions);
 
 // Check if a partition is valid (non-zero size)
-bool sfx_isValidPartition(const char* drive, int partition);
+bool sfx_isValidPartition(config, const char* drive, int partition);
 
 // Get partition size
-uint64_t sfx_getPartitionSize(const char* drive, int type, int partition);
+uint64_t sfx_getPartitionSize(config, const char* drive, int type, int partition);
 
 // Count available partitions
-int sfx_getPartitionCount(const char* drive);
+int sfx_getPartitionCount(config, const char* drive);
 
 ## File Operations
 
 ```c
 // All file operations automatically use partition-prefixed paths
-int result = sfx_getFileList("/", file_list, 4096);
-int result = sfx_delete("/oldfile.txt");
-int result = sfx_rename("/oldfile.txt", "/newfile.txt");
-int result = sfx_getSize("/file.txt", &size);
-uint32_t attr = sfx_getAttrEx("/file.txt");
+int result = sfx_getFileList(config, "/", file_list, 4096);
+int result = sfx_delete(config, "/oldfile.txt");
+int result = sfx_rename(config, "/oldfile.txt", "/newfile.txt");
+int result = sfx_getSize(config, "/file.txt", &size);
+uint32_t attr = sfx_getAttrEx(config, "/file.txt");
 
 ## List Formatting
 
@@ -102,29 +102,29 @@ extern int use_specific_partition;
 
 ```c
 // Set drive, partition, and password
-void sfx_setDrive(const char* drive);
-void sfx_setPartition(int partition);
-void sfx_setPassword(const char* pwd);
+void drive_config_drive(const char* drive);
+void drive_config_partition(int partition);
+void drive_config_password(const char* pwd);
 
 // Get current configuration
-const char* sfx_getCurrentDrive();
-int sfx_getCurrentPartition();
-const char* sfx_getCurrentPassword();
+const char* sfx_getCurrentDrive(config);
+int sfx_getCurrentPartition(config);
+const char* sfx_getCurrentPassword(config);
 
 // Load default values
-bool sfx_loadDefaultPassword();     // From ~/.sfpass
-bool sfx_loadDefaultDrive();        // First available drive
-bool sfx_loadDefaultPartition();    // First non-zero size partition
-bool sfx_loadDefaults();            // Load all defaults
+bool drive_config_loadDefaultPassword();     // From ~/.sfpass
+bool drive_config_loadDefaultDrive();        // First available drive
+bool drive_config_loadDefaultPartition();    // First non-zero size partition
+bool drive_config_loadDefaults();            // Load all defaults
 ```
 
 ### File Operations
 
 ```c
 // All file operations automatically use partition prefix
-int result = sfx_getFileList("/", file_list, 4096);
-int result = sfx_delete("/oldfile.txt");
-int result = sfx_rename("/oldfile.txt", "/newfile.txt");
+int result = sfx_getFileList(config, "/", file_list, 4096);
+int result = sfx_delete(config, "/oldfile.txt");
+int result = sfx_rename(config, "/oldfile.txt", "/newfile.txt");
 ```
 
 ## GUI Integration

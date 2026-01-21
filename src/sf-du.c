@@ -1,17 +1,15 @@
+#include "sf-api.h"
+#include "sf-base.h"
+#include "logging.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 #include <getopt.h>
 #include <stdint.h>
-#include <math.h>
-
-#include "sf-base.h"
-#include "logging.h"
-#include "string_list.h"
 
 #define MAX_DEPTH 1000
-#define PATH_MAX 4096
 
 // Global variables for options
 static int human_readable = 0;      // -h, --human-readable
@@ -20,6 +18,9 @@ static int show_all = 0;            // -a, --all
 static int max_depth = -1;          // -d, --max-depth=N (-1 means no limit)
 static int show_total = 0;          // -c, --total
 static int block_size = 0;         // 0=default (1024), 1=bytes, 2=KB, 3=MB
+
+// Global config variable
+static drive_config *config = NULL;
 
 // Function prototypes
 static void print_usage(const char* program_name);
@@ -105,7 +106,7 @@ static int64_t calculate_size_with_print(const char* path, int depth, int* error
     }
     
     // First, try to get directory listing to determine if it's a directory
-    fileent_list* list = sfx_readDir(path, &local_error);
+    fileent_list* list = sfx_readDir(config, path, &local_error);
     
     // Error code 600 means directory is empty, not an error
     if (local_error == 600) {
@@ -118,8 +119,8 @@ static int64_t calculate_size_with_print(const char* path, int depth, int* error
         // It's a directory
         
         // Process directory entries
-        char name[PATH_MAX];
-        char sub_path[PATH_MAX];
+        char name[MAX_PATH];
+        char sub_path[MAX_PATH];
         
         for (size_t i = 0; i < list->count; i++) {
             const fileent* ent = fileent_list_get(list, i);
@@ -152,7 +153,7 @@ static int64_t calculate_size_with_print(const char* path, int depth, int* error
                         total_size += sub_size;
                     } else {
                         // Get file size
-                        int64_t sub_size = sfx_getSize(sub_path);
+                        int64_t sub_size = sfx_getSize(config, sub_path);
                         if (sub_size >= 0) {
                             total_size += sub_size;
                             
@@ -171,7 +172,7 @@ static int64_t calculate_size_with_print(const char* path, int depth, int* error
         fileent_list_free(list);
     } else {
         // Not a directory, try as a file
-        int64_t file_size = sfx_getSize(path);
+        int64_t file_size = sfx_getSize(config, path);
         if (file_size >= 0) {
             total_size = file_size;
         } else {
@@ -199,6 +200,13 @@ int main(int argc, char *argv[]) {
     int64_t grand_total = 0;
     int path_count = 0;
     
+    // Initialize config first (before parsing options)
+    config = sfx_init();
+    if (!config) {
+        fprintf(stderr, "Failed to initialize drive configuration\n");
+        exit(EXIT_FAILURE);
+    }
+    
     // Command line options
     static struct option long_options[] = {
         {"all", no_argument, 0, 'a'},
@@ -215,9 +223,6 @@ int main(int argc, char *argv[]) {
         {"help", no_argument, 0, 1001},
         {0, 0, 0, 0}
     };
-    
-    // Read default password if available
-    if (sfx_loadDefaultPassword()) {}
     
     while ((opt = getopt_long(argc, argv, "abchkmsp:P:vq", long_options, &option_index)) != -1) {
         switch (opt) {
@@ -236,6 +241,7 @@ int main(int argc, char *argv[]) {
                 if (max_depth < 0) {
                     fprintf(stderr, "Error: max-depth must be non-negative\n");
                     print_usage(argv[0]);
+                    free(config);
                     exit(EXIT_FAILURE);
                 }
                 break;
@@ -255,10 +261,10 @@ int main(int argc, char *argv[]) {
                 }
                 break;
             case 'p':
-                sfx_setPartition(atoi(optarg));
+                drive_config_partition(config, atoi(optarg));
                 break;
             case 'P':
-                sfx_setPassword(optarg);
+                drive_config_password(config, optarg);
                 break;
             case 'v':
                 log_more();
@@ -268,16 +274,24 @@ int main(int argc, char *argv[]) {
                 break;
             case 1000: // --drive
                 if (optarg) {
-                    sfx_setDrive(optarg);
+                    drive_config_drive(config, optarg);
                 }
                 break;
             case 1001: // --help
                 print_usage(argv[0]);
+                free(config);
                 exit(EXIT_SUCCESS);
             default:
                 print_usage(argv[0]);
+                free(config);
                 exit(EXIT_FAILURE);
         }
+    }
+    
+    // Connect to drive
+    if (!sfx_start(config)) {
+        free(config);
+        exit(EXIT_FAILURE);
     }
     
     // Handle non-option arguments (paths)
@@ -285,18 +299,14 @@ int main(int argc, char *argv[]) {
         // No paths specified, use root
         path_count = 1;
         
-        // Connect to drive
-        if (!sfx_start()) {
-            exit(EXIT_FAILURE);
-        }
-        
         // Process root
         int print_flag = summarize ? 0 : 1;
         int64_t size = calculate_size_with_print("/", 0, &result, print_flag);
         if (result != 0) {
             fprintf(stderr, "Error accessing / (error code: %d, %s)\n", 
                     result, getErrorName(result));
-            sfx_stop();
+            sfx_stop(config);
+            free(config);
             exit(EXIT_FAILURE);
         }
         
@@ -311,11 +321,6 @@ int main(int argc, char *argv[]) {
             grand_total = size;
         }
     } else {
-        // Connect to drive
-        if (!sfx_start()) {
-            exit(EXIT_FAILURE);
-        }
-        
         // Process each path
         for (int i = optind; i < argc; i++) {
             int path_error = 0;
@@ -351,7 +356,8 @@ int main(int argc, char *argv[]) {
     }
     
     // Disconnect
-    sfx_stop();
+    sfx_stop(config);
+    free(config);
     
     return result == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }

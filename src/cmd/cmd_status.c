@@ -18,32 +18,33 @@ int cmd_status(int argc, char** argv) {
     const char* rlwrap_str = (rlwrap == -1) ? "auto" : (rlwrap == 1) ? "enabled" : "disabled";
     printf("  use_rlwrap: %s\n", rlwrap_str);
     printf("\n");
-    
+
+    drive_config *config = require_config();
+
     // File list separators
     printf("File List Separators:\n");
-    printf("  DIR_PREFIX: \"%s\" (length: %d)\n", DIR_PREFIX, DIR_PREFIX_LEN);
-    printf("  FILE_PREFIX: \"%s\" (length: %d)\n", FILE_PREFIX, FILE_PREFIX_LEN);
-    printf("  ITEM_SEPARATOR: \"%s\" (length: %d)\n", ITEM_SEPARATOR, ITEM_SEPARATOR_LEN);
-    printf("  DIR_HEAD: \"%s\" (length: %d)\n", DIR_HEAD, DIR_HEAD_LEN);
-    printf("  FILE_HEAD: \"%s\" (length: %d)\n", FILE_HEAD, FILE_HEAD_LEN);
-    printf("  HEAD_SEPARATOR: \"%s\" (length: %d)\n", HEAD_SEPARATOR, HEAD_SEPARATOR_LEN);
+    printf("  DIR_PREFIX: \"%s\" (length: %d)\n", config->dir_prefix, config->dir_prefix_len);
+    printf("  FILE_PREFIX: \"%s\" (length: %d)\n", config->file_prefix, config->file_prefix_len);
+    printf("  ITEM_SEPARATOR: \"%s\" (length: %d)\n", config->item_separator, config->item_separator_len);
+    printf("  DIR_HEAD: \"%s\" (length: %d)\n", config->dir_head, config->dir_head_len);
+    printf("  FILE_HEAD: \"%s\" (length: %d)\n", config->file_head, config->file_head_len);
+    printf("  HEAD_SEPARATOR: \"%s\" (length: %d)\n", config->head_separator, config->head_separator_len);
     printf("\n");
     
     // Current path and drive
     printf("Current State:\n");
+    const char* current_path = get_workdir();
     printf("  current_path: %s\n", current_path);
-    printf("  current_drive: %s\n", current_drive[0] ? current_drive : "(none)");
-    printf("  partition_number: %d\n", partition_number);
-    printf("  use_specific_partition: %s\n", use_specific_partition ? "yes" : "no");
+    printf("  current_drive: %s\n", config->drive);
     printf("\n");
     
     // Drive info
-    const char* drive = sfx_getCurrentDrive();
-    if (drive) {
+    const char* drive = config->drive;
+    if (drive && strlen(drive) > 0) {
         printf("Active Drive:\n");
         printf("  drive: %s\n", drive);
-        printf("  partition: %d\n", sfx_getCurrentPartition());
-        printf("  num_drives: %d\n", num_drives);
+        printf("  partition: %d\n", config->partition);
+        printf("  workdir: %s\n", config->workdir);
         printf("\n");
     }
     
@@ -53,7 +54,7 @@ int cmd_status(int argc, char** argv) {
     printf("\n");
     
     // Password
-    const char* pwd = sfx_getCurrentPassword();
+    const char* pwd = config->password;
     printf("Password:\n");
     printf("  is_set: %s\n", (pwd && strlen(pwd) > 0) ? "yes" : "no");
     if (pwd && strlen(pwd) > 0) {

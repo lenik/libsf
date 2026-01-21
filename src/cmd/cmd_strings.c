@@ -80,6 +80,8 @@ int cmd_strings(int argc, char** argv) {
     
     file_start = parser.optind;
     
+    drive_config *config = require_config();
+    
 process_file:
     if (file_start >= argc || file_start < 1) {
         logerror_fmt("strings: missing file operand");
@@ -90,8 +92,8 @@ process_file:
     char full_path[MAX_PATH];
     build_full_path(full_path, sizeof(full_path), argv[file_start]);
     
-    int fd = sfx_openReadOnly(full_path);
-    if (!sfx_is_valid_fd(fd)) {
+    int fd = sfx_openReadOnly(config, full_path);
+    if (!is_valid_fd( fd)) {
         logerror_fmt("strings: cannot open '%s': %s (%d)", 
             argv[file_start], getErrorName(fd), fd);
         return -1;
@@ -105,10 +107,10 @@ process_file:
     
     while (1) {
         if (check_sigint()) {
-            sfx_close(fd);
+            sfx_close(config, fd);
             return -1;  // Interrupted
         }
-        uint32_t bytes_read = sfx_read(fd, buffer, sizeof(buffer));
+        uint32_t bytes_read = sfx_read(config, fd, buffer, sizeof(buffer));
         if (bytes_read == 0) break;
         
         for (uint32_t i = 0; i < bytes_read; i++) {
@@ -163,7 +165,7 @@ process_file:
         printf("%s\n", current_string);
     }
     
-    sfx_close(fd);
+    sfx_close(config, fd);
     return 0;
 }
 

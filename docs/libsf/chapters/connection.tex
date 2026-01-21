@@ -121,7 +121,7 @@ bool sfx_stop(void);
 设置要使用的驱动器。
 
 \begin{lstlisting}[language=C]
-void sfx_setDrive(const char* drive);
+void drive_config_drive(const char* drive);
 \end{lstlisting}
 
 \textbf{参数：}
@@ -134,7 +134,7 @@ void sfx_setDrive(const char* drive);
 设置要使用的分区号。
 
 \begin{lstlisting}[language=C]
-void sfx_setPartition(int partition);
+void drive_config_partition(int partition);
 \end{lstlisting}
 
 \textbf{参数：}
@@ -147,7 +147,7 @@ void sfx_setPartition(int partition);
 设置驱动器密码。
 
 \begin{lstlisting}[language=C]
-void sfx_setPassword(const char* pwd);
+void drive_config_password(const char* pwd);
 \end{lstlisting}
 
 \textbf{参数：}
@@ -188,9 +188,9 @@ const char* sfx_getCurrentPassword(void);
 
 int main() {
     // 配置驱动器、分区和密码
-    sfx_setDrive("A:");
-    sfx_setPartition(0);
-    sfx_setPassword("mypassword");
+    drive_config_drive("A:");
+    drive_config_partition(0);
+    drive_config_password("mypassword");
     
     // 启动连接
     if (!sfx_start()) {

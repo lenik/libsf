@@ -4,6 +4,7 @@
 int cmd_pwd(int argc, char** argv) {
     (void)argc;
     (void)argv;
+    const char* current_path = get_workdir();
     printf("%s\n", current_path);
     return 0;
 }

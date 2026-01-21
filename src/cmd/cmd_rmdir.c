@@ -8,6 +8,8 @@ int cmd_rmdir(int argc, char** argv) {
         return -1;
     }
     
+    drive_config *config = require_config();
+    
     int error_count = 0;
     // Process each path (argv[0] is command name, start from argv[1])
     for (int i = 1; i < argc; i++) {
@@ -15,7 +17,7 @@ int cmd_rmdir(int argc, char** argv) {
         build_full_path(full_path, sizeof(full_path), argv[i]);
         
         // Check if it's a directory
-        uint32_t attr = sfx_getAttrEx(full_path);
+        uint32_t attr = sfx_getAttrEx(config, full_path);
         if (attr == FILE_ATTR_INVALID) {
             logerror_fmt("Directory does not exist: %s", argv[i]);
             error_count++;
@@ -29,7 +31,7 @@ int cmd_rmdir(int argc, char** argv) {
         }
         
         loglog_fmt("Removing directory: %s", full_path);
-        int result = sfx_removeDir(full_path);
+        int result = sfx_removeDir(config, full_path);
         
         if (result != 0) {
             logerror_fmt("Failed to remove directory: %s (error code: %d, %s)", 

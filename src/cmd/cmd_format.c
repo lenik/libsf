@@ -3,13 +3,15 @@
 #include <string.h>
 
 int cmd_format(int argc, char** argv) {
+    drive_config *config = require_config();
     (void)argc;
     (void)argv;
+    const char* current_path = get_workdir();
     loglog_fmt("Formatting drive: %s", current_path);
     printf("Formatting drive %s...\n", current_path);
-    int result = sfx_format(current_path);
+    int result = sfx_format(config, current_path);
     if (result != 0) {
-        logerror_fmt("Failed to format drive: %s (error code: %d, %s)", 
+        logerror_fmt("Failed to format drive: %s (error code: %d, %s)",
             current_path, result, getErrorName(result));
         return -1;
     }

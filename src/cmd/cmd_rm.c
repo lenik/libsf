@@ -6,9 +6,10 @@
 
 // Recursively delete a directory and its contents
 static int delete_recursive(const char* path, int force, int interactive, int verbose) {
+    drive_config *config = require_config();
     // Get directory contents
     int error = 0;
-    fileent_list* list = sfx_readDir(path, &error);
+    fileent_list* list = sfx_readDir(config, path, &error);
     if (!list) {
         if (error == 600) {
             // Empty directory - can delete directly
@@ -64,7 +65,7 @@ static int delete_recursive(const char* path, int force, int interactive, int ve
                     loglog_fmt("Removing file: %s", item_path);
                 }
                 
-                int result = sfx_delete(item_path);
+                int result = sfx_delete(config, item_path);
                 if (result != 0) {
                     if (!force) {
                         logerror_fmt("Failed to remove file: %s (error code: %d, %s)", 
@@ -99,7 +100,7 @@ static int delete_recursive(const char* path, int force, int interactive, int ve
         loglog_fmt("Removing directory: %s", path);
     }
     
-    int result = sfx_delete(path);
+    int result = sfx_delete(config, path);
     if (result != 0) {
         if (!force) {
             logerror_fmt("Failed to remove directory: %s (error code: %d, %s)", 
@@ -174,13 +175,15 @@ int cmd_rm(int argc, char** argv) {
         return -1;
     }
     
+    drive_config *config = require_config();
+    
     int error_count = 0;
     for (int i = parser.optind; i < argc; i++) {
         char full_path[MAX_PATH];
         build_full_path(full_path, sizeof(full_path), argv[i]);
         
         // Check if it's a file
-        uint32_t attr = sfx_getAttrEx(full_path);
+        uint32_t attr = sfx_getAttrEx(config, full_path);
         if (attr == FILE_ATTR_INVALID) {
             if (!force) {
                 logerror_fmt("File does not exist: %s", argv[i]);
@@ -222,7 +225,7 @@ int cmd_rm(int argc, char** argv) {
         if (verbose) {
             loglog_fmt("Removing file: %s", full_path);
         }
-        int result = sfx_delete(full_path);
+        int result = sfx_delete(config, full_path);
         
         if (result != 0) {
             if (!force) {

@@ -12,11 +12,11 @@
 #include <getopt.h>
 
 #include "sf-base.h"
+#include "sf-api.h"
 #include "logging.h"
 
 #define BUFFER_SIZE 4096
 #define MAX_DRIVES 32
-#define MAX_PATH 1024
 
 // Use separators from base (globals)
 
@@ -24,7 +24,8 @@
 static int delete_extras = 0; // --delete option
 static char* chdir_path = NULL; // -C/--chdir option
 
-// Use sfx_start/sfx_stop from base for connection and defaults
+// Global config variable
+static drive_config *config = NULL;
 
 // Function to check device availability
 int check_device_availability() {
@@ -43,7 +44,7 @@ int check_device_availability() {
 
 // Function to create directory on SF storage
 int create_directory(const char* dir_path) {
-    int result = sfx_newDir(dir_path);
+    int result = sfx_newDir(config, dir_path);
     if (result != 0) {
         printf("Warning: Failed to create directory %s (error code: %d, %s)\n", dir_path, result, getErrorName(result));
         return -1;
@@ -63,7 +64,7 @@ int compare_file_sizes(const char* local_path, const char* sf_path) {
     }
     
     // Get SF file size
-    sf_fd = sfx_open(sf_path);
+    sf_fd = sfx_open(config, sf_path);
     if (sf_fd < 0) {
         return -1; // SF file doesn't exist or can't be opened
     }
@@ -94,7 +95,7 @@ int copy_file(const char* src_path, const char* dest_path) {
     }
     
     // Create destination file
-    dest_fd = sfx_create(dest_path);
+    dest_fd = sfx_create(config, dest_path);
     if (dest_fd < 0) {
         printf("Error: Cannot create destination file %s (error code: %d, %s)\n", dest_path, dest_fd, getErrorName(dest_fd));
         fclose(src_file);
@@ -132,7 +133,7 @@ int sync_file(const char* local_path, const char* sf_path) {
     logmesg_fmt("Syncing %s to %s\n", local_path, sf_path);
     
     // Check if file exists on SF storage and compare sizes
-    unsigned int attr = sfx_getAttrEx(sf_path);
+    unsigned int attr = sfx_getAttrEx(config, sf_path);
     
     if (attr != (unsigned int)-1) {
         // File exists on SF storage, compare sizes
@@ -143,7 +144,7 @@ int sync_file(const char* local_path, const char* sf_path) {
         } else {
             // Files are different, delete the old one
             logmesg_fmt("Updating %s (different)\n", local_path);
-            sfx_delete(sf_path);
+            sfx_delete(config, sf_path);
         }
     } else {
         logmesg_fmt("Copying new file %s", local_path);
@@ -160,7 +161,7 @@ int delete_extra_files(const char* local_dir, const char* sf_dir) {
     
     // Get the file list from SF storage using sfx_readDir
     int error = 0;
-    fileent_list* list = sfx_readDir(sf_dir, &error);
+    fileent_list* list = sfx_readDir(config, sf_dir, &error);
     if (list == NULL) {
         printf("Error accessing directory: %s (error code: %d, %s)\n", sf_dir, error, getErrorName(error));
         return -1;
@@ -183,7 +184,7 @@ int delete_extra_files(const char* local_dir, const char* sf_dir) {
         if (stat(local_path, &local_stat) != 0) {
             // File doesn't exist in local directory, delete it from SF storage
             logmesg_fmt("Deleting extra %s from destination\n", sf_path);
-            sfx_delete(sf_path);
+            sfx_delete(config, sf_path);
         } else if (is_dir && S_ISDIR(local_stat.st_mode) && delete_extras) {
             // If it's a directory and --delete is enabled, recursively check subdirectory
             delete_extra_files(local_path, sf_path);
@@ -201,7 +202,7 @@ int sync_directory_recursive(const char* local_dir, const char* sf_dir) {
     char local_path[MAX_PATH];
     
     // Create destination directory if it doesn't exist
-    unsigned int attr = sfx_getAttrEx(sf_dir);
+    unsigned int attr = sfx_getAttrEx(config, sf_dir);
     if (attr == (unsigned int)-1) {
         // Directory doesn't exist, create it
         create_directory(sf_dir);
@@ -285,7 +286,12 @@ int main(int argc, char* argv[]) {
     char* local_dir = NULL;
     char* dest_dir = NULL;
     
-    // Driver mode handled by base
+    // Initialize config first (before parsing options)
+    config = sfx_init();
+    if (!config) {
+        fprintf(stderr, "Failed to initialize drive configuration\n");
+        return 1;
+    }
     
     // Parse command line options
     int opt;
@@ -304,18 +310,13 @@ int main(int argc, char* argv[]) {
                 }
                 break;
             case 'P':
-                use_password = 1;
-                strncpy(password, optarg, sizeof(password) - 1);
-                password[sizeof(password) - 1] = '\0';
+                drive_config_password(config, optarg);
                 break;
             case 'p':
-                partition_number = atoi(optarg);
-                use_specific_partition = 1;
+                drive_config_partition(config, atoi(optarg));
                 break;
             case 'b':
-                use_specific_drive = 1;
-                strncpy(drive_name, optarg, sizeof(drive_name) - 1);
-                drive_name[sizeof(drive_name) - 1] = '\0';
+                drive_config_drive(config, optarg);
                 break;
             case 'C':
                 chdir_path = optarg;
@@ -328,9 +329,11 @@ int main(int argc, char* argv[]) {
                 break;
             case 'h':
                 print_usage(argv[0]);
+                free(config);
                 return 0;
             default:
                 print_usage(argv[0]);
+                free(config);
                 return 1;
         }
     }
@@ -339,6 +342,7 @@ int main(int argc, char* argv[]) {
     if (argc - optind < 2) {
         printf("Error: Insufficient arguments\n");
         print_usage(argv[0]);
+        free(config);
         return 1;
     }
     
@@ -346,6 +350,7 @@ int main(int argc, char* argv[]) {
     if (chdir_path != NULL) {
         if (chdir(chdir_path) != 0) {
             logmesg_fmt("Error: Cannot change to directory %s: %s\n", chdir_path, strerror(errno));
+            free(config);
             return 1;
         }
         logmesg_fmt("Changed working directory to: %s\n", chdir_path);
@@ -363,21 +368,20 @@ int main(int argc, char* argv[]) {
     struct stat statbuf;
     if (stat(local_dir, &statbuf) != 0) {
         logmesg_fmt("Error: Cannot access local directory %s: %s\n", local_dir, strerror(errno));
+        free(config);
         return 1;
     }
     
     if (!S_ISDIR(statbuf.st_mode)) {
         logmesg_fmt("Error: %s is not a directory\n", local_dir);
+        free(config);
         return 1;
     }
     
-    // Determine which drive to use
-    // Base will auto-select unless overridden via -b
-    
-    // Check device availability
     // Open the drive
-    if (!sfx_start()) {
+    if (!sfx_start(config)) {
         logmesg("Failed to open drive");
+        free(config);
         return 1;
     }
     
@@ -393,7 +397,8 @@ int main(int argc, char* argv[]) {
     }
     
     // Close the drive
-    sfx_stop();
+    sfx_stop(config);
+    free(config);
     logmesg("Closed drive connection");
     
     return result == 0 ? 0 : 1;

@@ -1,79 +1,237 @@
-#include <stdio.h>
-#include <string.h>
-#include <stdlib.h>
-#include <linux/limits.h>
-#include <unistd.h>
-#include <time.h>
-#include <sys/time.h>
 #include "sf-base.h"
+#include "sf-api.h"
 #include "logging.h"
-#include "string_list.h"
-#include "wstring_list.h"
 #include "fileent_list.h"
 #include "wfileent_list.h"
 #include "wstring.h"
+#include <assert.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+#include <unistd.h>
+#include <time.h>
+#include <sys/time.h>
+#include <linux/limits.h>
 
 #define N_ATTEMPTS 10
-
-// Constants for file list parsing
-char DIR_HEAD[20] = "/";
-char FILE_HEAD[20] = ">";
-char HEAD_SEPARATOR[20] = "=";
-char ITEM_SEPARATOR[20] = "::";
-int DIR_HEAD_LEN = 1;
-int FILE_HEAD_LEN = 1;
-int HEAD_SEPARATOR_LEN = 1;
-int ITEM_SEPARATOR_LEN = 2;
-
-char DIR_PREFIX[20] = "/=";
-char FILE_PREFIX[20] = ">=";
-int DIR_PREFIX_LEN = 2;
-int FILE_PREFIX_LEN = 2;
-
-// Global variables for options
-int show_all = 0;  // -a option
-int long_format = 0; // -l option
-char password[256] = {0};
-char drive_name[256] = {0};
-int partition_number = 0; // Default partition number
-
-int use_password = 0;
-int use_specific_drive = 0;
-int use_specific_partition = 0;
 
 // System variables
 int io_slowdown = 0;  // Milliseconds to sleep between each block read/write
 
-void sfx_setDrive(const char* drive) {
-    strncpy(drive_name, drive, sizeof(drive_name) - 1);
-    drive_name[sizeof(drive_name) - 1] = '\0';
-    use_specific_drive = 1;
+// Error handling
+void printError(const char* operation, int error_code) {
+    const char *error_text = getErrorName(error_code);
+    logerror_fmt("Error: %s failed with error %d: %s",
+        operation, error_code, error_text);
+    // fprintf(stderr, "%s failed with error %d: %s\n", 
+    //     operation, error_code, error_text);
 }
 
-void sfx_setPartition(int partition) {
-    partition_number = partition;
-    use_specific_partition = 1;
+bool checkError(int error_code, const char* operation) {
+    if (error_code != 0) {
+        printError(operation, error_code);
+        return false;
+    }
+    return true;
 }
 
-void sfx_setPassword(const char* pwd) {
-    strncpy(password, pwd, sizeof(password) - 1);
-    password[sizeof(password) - 1] = '\0';
-    use_password = 1;
+void drive_config_init_separators(drive_config *config, 
+                                  const char *dirHead, 
+                                  const char *fileHead, 
+                                  const char *headSeparator, 
+                                  const char *itemSeparator) {
+    strlcpy(config->dir_head, dirHead, sizeof(config->dir_head));
+    strlcpy(config->file_head, fileHead, sizeof(config->file_head));
+    strlcpy(config->head_separator, headSeparator, sizeof(config->head_separator));
+    strlcpy(config->item_separator, itemSeparator, sizeof(config->item_separator));
+    config->dir_head_len = strlen(config->dir_head);
+    config->file_head_len = strlen(config->file_head);
+    config->head_separator_len = strlen(config->head_separator);
+    config->item_separator_len = strlen(config->item_separator);
+    strlcpy(config->dir_prefix, dirHead, sizeof(config->dir_prefix));
+    strlcat(config->dir_prefix, headSeparator, sizeof(config->dir_prefix));
+    strlcpy(config->file_prefix, fileHead, sizeof(config->file_prefix));
+    strlcat(config->file_prefix, headSeparator, sizeof(config->file_prefix));
+    config->dir_prefix_len = strlen(config->dir_prefix);
+    config->file_prefix_len = strlen(config->file_prefix);
+
+    wstring_from_ascii(config->dir_head, config->dir_head_w, config->dir_head_len);
+    wstring_from_ascii(config->file_head, config->file_head_w, config->file_head_len);
+    wstring_from_ascii(config->head_separator, config->head_separator_w, config->head_separator_len);
+    wstring_from_ascii(config->item_separator, config->item_separator_w, config->item_separator_len);
+    wstring_from_ascii(config->dir_prefix, config->dir_prefix_w, config->dir_prefix_len);
+    wstring_from_ascii(config->file_prefix, config->file_prefix_w, config->file_prefix_len);
 }
 
-const char* sfx_getCurrentDrive() {
-    return drive_name;
+void drive_config_init(drive_config *config, 
+                       const char *userName, 
+                       const char *password, 
+                       const char *drive, 
+                       int partition) {
+    drive_config_init_separators(config, "/", ">", "=", "::");
+    config->user_name[0] = '\0';
+    config->password[0] = '\0';
+    config->drive[0] = '\0';
+    config->partition = 0;
+    config->user_name_specified = false;
+    config->password_specified = false;
+    config->drive_specified = false;
+    config->partition_specified = false;
+    if (userName) {
+        strlcpy(config->user_name, userName, sizeof(config->user_name));
+        config->user_name_specified = true;
+    }
+    if (password) {
+        strlcpy(config->password, password, sizeof(config->password));
+        config->password_specified = true;
+    }
+    if (drive) {
+        strlcpy(config->drive, drive, sizeof(config->drive));
+        config->drive_specified = true;
+    }
+    if (partition != -1) {
+        config->partition = partition;
+        config->partition_specified = true;
+    }
+    
+    // Initialize workdir to root
+    strncpy(config->workdir, "/", sizeof(config->workdir) - 1);
+    config->workdir[sizeof(config->workdir) - 1] = '\0';
 }
 
-int sfx_getCurrentPartition() {
-    return partition_number;
+drive_config * drive_config_new(const char *userName, const char *password, const char *drive, int partition) {
+    drive_config *config = malloc(sizeof(drive_config));
+    memset(config, 0, sizeof(drive_config));
+    drive_config_init(config, userName, password, drive, partition);
+    return config;
 }
 
-const char* sfx_getCurrentPassword() {
-    return password;
+drive_config *drive_config_dup(drive_config *template, const char *drive, int partition) {
+    drive_config *config = malloc(sizeof(drive_config));
+    memcpy(config, template, sizeof(drive_config));
+    if (drive) {
+        drive_config_drive(config, drive);
+    }
+    if (partition >= 0) {
+        drive_config_partition(config, partition);
+    }
+    return config;
 }
 
-bool sfx_loadDefaultPassword() {
+void drive_config_destroy(drive_config *config) {
+    if (config) {
+        free(config);
+    }
+}
+
+const char* drive_config_get_drive(drive_config *config) {
+    return config ? config->drive : NULL;
+}
+
+int drive_config_get_partition(drive_config *config) {
+    return config ? config->partition : -1;
+}
+
+const char* drive_config_get_user_name(drive_config *config) {
+    return config ? config->user_name : NULL;
+}
+
+const char* drive_config_get_password(drive_config *config) {
+    return config ? config->password : NULL;
+}
+
+const char* drive_config_get_workdir(drive_config *config) {
+    return config ? config->workdir : NULL;
+}
+
+void drive_config_drive(drive_config *config, const char* drive) {
+    if (!config) {
+        return;
+    }
+    if (drive) {
+        strlcpy(config->drive, drive, sizeof(config->drive));
+        config->drive_specified = 1;
+    } else {
+        config->drive[0] = '\0';
+        config->drive_specified = 0;
+    }
+}
+
+void drive_config_partition(drive_config *config, int partition) {
+    if (!config) {
+        return;
+    }
+    config->partition = partition;
+    config->partition_specified = (partition >= 0);
+}
+
+void drive_config_user_name(drive_config *config, const char* user_name) {
+    if (!config) {
+        return;
+    }
+    if (user_name) {
+        strlcpy(config->user_name, user_name, sizeof(config->user_name));
+        config->user_name_specified = true;
+    } else {
+        config->user_name[0] = '\0';
+        config->user_name_specified = false;
+    }
+}
+
+void drive_config_password(drive_config *config, const char* pwd) {
+    if (!config) {
+        return;
+    }
+    if (pwd) {
+        strlcpy(config->password, pwd, sizeof(config->password));
+        config->password_specified = true;
+    } else {
+        config->password[0] = '\0';
+        config->password_specified = false;
+    }
+}
+
+void drive_config_workdir(drive_config *config, const char* workdir) {
+    if (!config) {
+        return;
+    }
+    if (workdir) {
+        strlcpy(config->workdir, workdir, sizeof(config->workdir));
+        config->workdir_specified = true;
+    } else {
+        config->workdir[0] = '\0';
+        config->workdir_specified = false;
+    }
+}
+
+bool drive_config_is_active(drive_config *config) {
+    return config ? config->active : false;
+}
+
+bool drive_config_is_user_name_specified(drive_config *config) {
+    return config ? config->user_name_specified : false;
+}
+
+bool drive_config_is_password_specified(drive_config *config) {
+    return config ? config->password_specified : false;
+}
+
+bool drive_config_is_workdir_specified(drive_config *config) {
+    return config ? config->workdir_specified : false;
+}
+
+bool drive_config_is_drive_specified(drive_config *config) {
+    return config ? config->drive_specified : false;
+}
+
+bool drive_config_is_partition_specified(drive_config *config) {
+    return config ? config->partition_specified : false;
+}
+
+bool drive_config_loadDefaultPassword(drive_config *config) {
+    assert(config);
     char* home_dir = getenv("HOME");
     if (!home_dir) {
         return false;
@@ -87,9 +245,9 @@ bool sfx_loadDefaultPassword() {
         return false;
     }
     
-    if (fgets(password, sizeof(password), f)) {
+    if (fgets(config->password, sizeof(config->password), f)) {
         // Remove trailing newline if present
-        char* newline = strchr(password, '\n');
+        char* newline = strchr(config->password, '\n');
         if (newline) {
             *newline = '\0';
         }
@@ -99,7 +257,7 @@ bool sfx_loadDefaultPassword() {
     return true;
 }
 
-bool sfx_loadDefaultDrive() {
+bool drive_config_loadDefaultDrive(drive_config *config) {
     // Get drive count
     int count = SFDiskGetCount();
     if (count <= 0) {
@@ -124,15 +282,15 @@ bool sfx_loadDefaultDrive() {
     drives[num_drive] = '\0';
     
     // Copy the first drive
-    drive_name[0] = drives[0];
-    drive_name[1] = '\0';
+    config->drive[0] = drives[0];
+    config->drive[1] = '\0';
     
     return true;
 }
 
-bool sfx_loadDefaultPartition() {
+bool drive_config_loadDefaultPartition(drive_config *config) {
     struct TFSLUNInfoList list;
-    int err = SFDiskGetLUNInfoList(drive_name, &list);
+    int err = SFDiskGetLUNInfoList(config->drive, &list);
     if (err != 0) {
         fprintf(stderr, "Failed to get LUN info list, error %d: %s\n", err, getErrorName(err));
         return false;
@@ -141,48 +299,80 @@ bool sfx_loadDefaultPartition() {
     int list_size = sizeof(list.m_List) / sizeof(list.m_List[0]);
     for (int i = 0; i < list_size; i++) {
         if (list.m_List[i].m_Size != 0) {
-            partition_number = i;
+            config->partition = i;
             return true;
         }
     }
     return false;
 }
 
-bool sfx_loadDefaults() {
-    if (!use_password) {
-        if (!sfx_loadDefaultPassword()) {
+bool drive_config_loadDefaults(drive_config *config) {
+    if (!config->password_specified) {
+        if (!drive_config_loadDefaultPassword(config)) {
             return false;
         }
     }
-    if (!use_specific_drive) {
-        if (!sfx_loadDefaultDrive()) {
+    if (!config->drive_specified) {
+        if (!drive_config_loadDefaultDrive(config)) {
             return false;
         }
     }
-    if (!use_specific_partition) {
-        if (!sfx_loadDefaultPartition()) {
+    if (!config->partition_specified) {
+        if (!drive_config_loadDefaultPartition(config)) {
             return false;
         }
     }
     return true;
 }
 
-bool sfx_start() {
+static drive_config *config_in_use = NULL;
+
+drive_config *sfx_get_config() {
+    return config_in_use;
+}
+
+bool sfx_use(drive_config *config) {
+    if (config_in_use) {
+        // stop the previous config
+        sfx_stop(config_in_use);
+        config_in_use->active = false;
+    }
+    if (config) {
+        if (sfx_start(config)) {
+            config_in_use = config;
+            config->active = true;
+            return true;
+        }
+        return false;
+    } else {
+        config_in_use = NULL;
+        return true;
+    }
+}
+
+drive_config *sfx_init() {
     int error = SFDiskSetDriverMode(DRIVER_USB_SCSI);
     if (error != 0) {
         fprintf(stderr, "Failed to set driver mode, error %d: %s\n", error, getErrorName(error));
-        return false;
+        return NULL;
     }
 
-    if (!sfx_loadDefaults()) {
+    drive_config *config = drive_config_new(NULL, NULL, NULL, 0);
+
+    if (!drive_config_loadDefaults(config)) {
         fprintf(stderr, "Failed to load defaults, error %d: %s\n", error, getErrorName(error));
-        return false;
+        free(config);
+        return NULL;
     }
-    
-    error = SFDiskOpen(drive_name, password);
+
+    return config;
+}
+
+bool sfx_start(drive_config *config) {
+    int error = SFDiskOpen(config->drive, config->password);
     if (error != 0) {
         fprintf(stderr, "Failed to open drive \"%s\" with password \"%s\", error %d: %s\n",
-            drive_name, password, error, getErrorName(error));
+            config->drive, config->password, error, getErrorName(error));
         return false;
     }
     loginfo("Drive opened successfully");
@@ -190,7 +380,7 @@ bool sfx_start() {
     return true;
 }
 
-bool sfx_stop() {
+bool sfx_stop(drive_config *config) {
     int error = SFDiskClose();
     if (error != 0) {
         fprintf(stderr, "Failed to close drive, error %d: %s\n", error, getErrorName(error));
@@ -200,44 +390,27 @@ bool sfx_stop() {
     return true;
 }
 
-void setFileListSeparators(const char *szDirHead, const char *szFileHead, const char *szHeadNameSeparator, const char *szItemSeparator) {
+void sfx_setFileListSeparators(drive_config *config, const char *szDirHead, const char *szFileHead, const char *szHeadNameSeparator, const char *szItemSeparator) {
     int err = SFSetFileListSeparators(szDirHead, szFileHead, szHeadNameSeparator, szItemSeparator);
     if (err != 0) {
         return;
     }
-
-    strcpy(DIR_HEAD, szDirHead);
-    strcpy(FILE_HEAD, szFileHead);
-    strcpy(HEAD_SEPARATOR, szHeadNameSeparator);
-    strcpy(ITEM_SEPARATOR, szItemSeparator);
-
-    DIR_HEAD_LEN = strlen(szDirHead);
-    FILE_HEAD_LEN = strlen(FILE_HEAD);
-    HEAD_SEPARATOR_LEN = strlen(HEAD_SEPARATOR);
-    ITEM_SEPARATOR_LEN = strlen(ITEM_SEPARATOR);
-
-    strcpy(DIR_PREFIX, szDirHead);
-    strcat(DIR_PREFIX, szHeadNameSeparator);
-    strcpy(FILE_PREFIX, szFileHead);
-    strcat(FILE_PREFIX, szHeadNameSeparator);
-
-    DIR_PREFIX_LEN = strlen(DIR_PREFIX);
-    FILE_PREFIX_LEN = strlen(FILE_PREFIX);
+    drive_config_init_separators(config, szDirHead, szFileHead, szHeadNameSeparator, szItemSeparator);
 }
 
 // Path manipulation functions
-char* toRealPath(char *buf, int buf_size, const char* path) {
+char* sfx_toRealPath(drive_config *config, char *buf, int buf_size, const char* path) {
     const char *add_slash = "";
     if (*path != '/')
         add_slash = "/";
-    snprintf(buf, buf_size, "%d:%s%s", partition_number, add_slash, path);
+    snprintf(buf, buf_size, "%d:%s%s", config->partition, add_slash, path);
     return buf;
 }
 // int SFOpenW_rp(const uint16_t* localPath) {
 
-uint16_t* toRealPathW(uint16_t *buf, int buf_len, const uint16_t* path) {
+uint16_t* sfx_toRealPathW(drive_config *config, uint16_t *buf, int buf_len, const uint16_t* path) {
     uint16_t *ptr = buf;
-    *ptr++ = '0' + partition_number;
+    *ptr++ = '0' + config->partition;
     *ptr++ = ':';
     *ptr++ = '/';
     if (*path == '/')
@@ -353,26 +526,29 @@ uint64_t sfx_getPartitionSize(const char* drive, int type, int partition) {
 // File operations with partition prefix
 
 // Wrapper for SFGetFileList with partition prefix
-int32_t sfx_getFileList(const char *path, char *szFileList, uint32_t i_len) {
-    char path_buf[PATH_MAX];
-    char* full_path = toRealPath(path_buf, sizeof(path_buf), path);
+int32_t sfx_getFileList(drive_config *config, const char *path, char *szFileList, uint32_t i_len) {
+    char path_buf[MAX_PATH];
+    char* full_path = sfx_toRealPath(config, path_buf, sizeof(path_buf), path);
     
     loginfo_fmt("Set separators: dir=%s, file=%s, head=%s, item=%s", 
-        DIR_HEAD, FILE_HEAD, HEAD_SEPARATOR, ITEM_SEPARATOR);
-    SFSetFileListSeparators(DIR_HEAD, FILE_HEAD, HEAD_SEPARATOR, ITEM_SEPARATOR);
+        config->dir_head, config->file_head, config->head_separator, config->item_separator);
+    SFSetFileListSeparators(config->dir_head, 
+        config->file_head, 
+        config->head_separator, 
+        config->item_separator);
     
     loginfo_fmt("Getting file list for: %s", full_path);
     return SFGetFileList(full_path, szFileList, i_len);
 }
 
-fileent_list *sfx_readDir(const char* path, int *errorCode) {
-    char path_buf[PATH_MAX];
+fileent_list *sfx_readDir(drive_config *config, const char* path, int *errorCode) {
+    char path_buf[MAX_PATH];
     // Use the correct local buffer size when building the full path
-    char* full_path = toRealPath(path_buf, sizeof(path_buf), path);
+    char* full_path = sfx_toRealPath(config, path_buf, sizeof(path_buf), path);
 
     loginfo_fmt("Set separators: dir=%s, file=%s, head=%s, item=%s", 
-        DIR_HEAD, FILE_HEAD, HEAD_SEPARATOR, ITEM_SEPARATOR);
-    SFSetFileListSeparators(DIR_HEAD, FILE_HEAD, HEAD_SEPARATOR, ITEM_SEPARATOR);
+        config->dir_head, config->file_head, config->head_separator, config->item_separator);
+    SFSetFileListSeparators(config->dir_head, config->file_head, config->head_separator, config->item_separator);
     
     loginfo_fmt("Getting file list for: %s", full_path);
     char buf[4096];
@@ -408,9 +584,9 @@ fileent_list *sfx_readDir(const char* path, int *errorCode) {
     // First pass: count items
     while (*pos) {
         item_count++;
-        const char *next = strstr(pos, ITEM_SEPARATOR);
+        const char *next = strstr(pos, config->item_separator);
         if (next) {
-            pos = next + ITEM_SEPARATOR_LEN;
+            pos = next + config->item_separator_len;
         } else {
             break;
         }
@@ -428,7 +604,7 @@ fileent_list *sfx_readDir(const char* path, int *errorCode) {
     // Second pass: extract items and determine if they're directories or files
     pos = file_list;
     for (int i = 0; i < item_count; i++) {
-        const char *next = strstr(pos, ITEM_SEPARATOR);
+        const char *next = strstr(pos, config->item_separator);
         size_t item_len;
         if (next) {
             item_len = next - pos;
@@ -441,18 +617,18 @@ fileent_list *sfx_readDir(const char* path, int *errorCode) {
         const char *name_start = pos;
         size_t name_len = item_len;
         
-        if (item_len >= (size_t)DIR_PREFIX_LEN && 
-            strncmp(pos, DIR_PREFIX, DIR_PREFIX_LEN) == 0) {
+        if (item_len >= (size_t)config->dir_prefix_len && 
+            strncmp(pos, config->dir_prefix, config->dir_prefix_len) == 0) {
             // Directory: skip the DIR_PREFIX
             is_dir = true;
-            name_start = pos + DIR_PREFIX_LEN;
-            name_len = item_len - DIR_PREFIX_LEN;
-        } else if (item_len >= (size_t)FILE_PREFIX_LEN && 
-                   strncmp(pos, FILE_PREFIX, FILE_PREFIX_LEN) == 0) {
+            name_start = pos + config->dir_prefix_len;
+            name_len = item_len - config->dir_prefix_len;
+        } else if (item_len >= (size_t)config->file_prefix_len && 
+                   strncmp(pos, config->file_prefix, config->file_prefix_len) == 0) {
             // File: skip the FILE_PREFIX
             is_dir = false;
-            name_start = pos + FILE_PREFIX_LEN;
-            name_len = item_len - FILE_PREFIX_LEN;
+            name_start = pos + config->file_prefix_len;
+            name_len = item_len - config->file_prefix_len;
         }
         // If neither prefix matches, treat as file (backward compatibility)
         
@@ -482,7 +658,7 @@ fileent_list *sfx_readDir(const char* path, int *errorCode) {
         free(name);  // fileent_list_append duplicates the string
         
         if (next) {
-            pos = next + ITEM_SEPARATOR_LEN;
+            pos = next + config->item_separator_len;
         } else {
             break;
         }
@@ -494,8 +670,8 @@ fileent_list *sfx_readDir(const char* path, int *errorCode) {
 
 // Legacy wrapper for Vala compatibility - returns old format string
 // This function converts fileent_list back to the old "::" separated format
-char* sfx_readDir_legacy(const char* path, int *count, int *errorCode) {
-    fileent_list* list = sfx_readDir(path, errorCode);
+char* sfx_readDir_legacy(drive_config *config, const char* path, int *count, int *errorCode) {
+    fileent_list* list = sfx_readDir(config, path, errorCode);
     if (!list) {
         if (count) *count = 0;
         return NULL;
@@ -510,10 +686,10 @@ char* sfx_readDir_legacy(const char* path, int *count, int *errorCode) {
         const fileent* ent = fileent_list_get(list, i);
         if (ent && ent->name) {
             total_len += strlen(ent->name);
-            total_len += ent->is_dir ? DIR_PREFIX_LEN : FILE_PREFIX_LEN;
+            total_len += ent->is_dir ? config->dir_prefix_len : config->file_prefix_len;
         }
     }
-    total_len += strlen(ITEM_SEPARATOR) * (list->count > 0 ? list->count - 1 : 0);
+    total_len += strlen(config->item_separator) * (list->count > 0 ? list->count - 1 : 0);
     total_len += 1;  // null terminator
     
     char* result = malloc(total_len);
@@ -527,13 +703,13 @@ char* sfx_readDir_legacy(const char* path, int *count, int *errorCode) {
         const fileent* ent = fileent_list_get(list, i);
         if (ent && ent->name) {
             if (i > 0) {
-                strcat(result, ITEM_SEPARATOR);
+                strcat(result, config->item_separator);
             }
             // Add prefix based on is_dir
             if (ent->is_dir) {
-                strcat(result, DIR_PREFIX);
+                strcat(result, config->dir_prefix);
             } else {
-                strcat(result, FILE_PREFIX);
+                strcat(result, config->file_prefix);
             }
             strcat(result, ent->name);
         }
@@ -543,39 +719,25 @@ char* sfx_readDir_legacy(const char* path, int *count, int *errorCode) {
     return result;
 }
 
-int32_t sfx_getFileListW(const uint16_t* path, uint16_t* szFileList, uint32_t i_len) {
-    uint16_t path_buf[PATH_MAX];
-    uint16_t* full_path = toRealPathW(path_buf, sizeof(path_buf) / sizeof(uint16_t), path);
+int32_t sfx_getFileListW(drive_config *config, const uint16_t* path, uint16_t* szFileList, uint32_t i_len) {
+    uint16_t path_buf[MAX_PATH];
+    uint16_t* full_path = sfx_toRealPathW(config, path_buf, sizeof(path_buf) / sizeof(uint16_t), path);
     
     loginfo_fmt("Set separators: dir=%s, file=%s, head=%s, item=%s", 
-        DIR_HEAD, FILE_HEAD, HEAD_SEPARATOR, ITEM_SEPARATOR);
-    SFSetFileListSeparators(DIR_HEAD, FILE_HEAD, HEAD_SEPARATOR, ITEM_SEPARATOR);
+        config->dir_head, config->file_head, config->head_separator, config->item_separator);
+    SFSetFileListSeparators(config->dir_head, config->file_head, config->head_separator, config->item_separator);
     
     loginfo_fmt("Getting file list (wide) for path");
     return SFGetFileListW(full_path, szFileList, i_len);
 }
 
-wfileent_list *sfx_readDirW(const uint16_t* path, int *errorCode) {
-    uint16_t path_buf[PATH_MAX];
-    uint16_t* full_path = toRealPathW(path_buf, sizeof(path_buf) / sizeof(uint16_t), path);
-    
-    // Convert separators to wide strings
-    uint16_t dir_head_w[20];
-    uint16_t file_head_w[20];
-    uint16_t head_sep_w[20];
-    uint16_t item_sep_w[20];
-    uint16_t dir_prefix_w[20];
-    uint16_t file_prefix_w[20];
-    wstring_from_ascii(DIR_HEAD, dir_head_w, sizeof(dir_head_w) / sizeof(uint16_t));
-    wstring_from_ascii(FILE_HEAD, file_head_w, sizeof(file_head_w) / sizeof(uint16_t));
-    wstring_from_ascii(HEAD_SEPARATOR, head_sep_w, sizeof(head_sep_w) / sizeof(uint16_t));
-    wstring_from_ascii(ITEM_SEPARATOR, item_sep_w, sizeof(item_sep_w) / sizeof(uint16_t));
-    wstring_from_ascii(DIR_PREFIX, dir_prefix_w, sizeof(dir_prefix_w) / sizeof(uint16_t));
-    wstring_from_ascii(FILE_PREFIX, file_prefix_w, sizeof(file_prefix_w) / sizeof(uint16_t));
+wfileent_list *sfx_readDirW(drive_config *config, const uint16_t* path, int *errorCode) {
+    uint16_t path_buf[MAX_PATH];
+    uint16_t* full_path = sfx_toRealPathW(config, path_buf, sizeof(path_buf) / sizeof(uint16_t), path);
     
     loginfo_fmt("Set separators: dir=%s, file=%s, head=%s, item=%s", 
-        DIR_HEAD, FILE_HEAD, HEAD_SEPARATOR, ITEM_SEPARATOR);
-    SFSetFileListSeparators(DIR_HEAD, FILE_HEAD, HEAD_SEPARATOR, ITEM_SEPARATOR);
+        config->dir_head, config->file_head, config->head_separator, config->item_separator);
+    SFSetFileListSeparators(config->dir_head, config->file_head, config->head_separator, config->item_separator);
     
     loginfo_fmt("Getting file list (wide) for path");
     uint16_t buf[4096];
@@ -624,18 +786,18 @@ wfileent_list *sfx_readDirW(const uint16_t* path, int *errorCode) {
     
     // Calculate item separator length
     size_t item_sep_len = 0;
-    while (item_sep_w[item_sep_len] != 0) item_sep_len++;
+    while (config->item_separator_w[item_sep_len] != 0) item_sep_len++;
     
     // Calculate prefix lengths
     size_t dir_prefix_len = 0;
-    while (dir_prefix_w[dir_prefix_len] != 0) dir_prefix_len++;
+    while (config->dir_prefix_w[dir_prefix_len] != 0) dir_prefix_len++;
     size_t file_prefix_len = 0;
-    while (file_prefix_w[file_prefix_len] != 0) file_prefix_len++;
+    while (config->file_prefix_w[file_prefix_len] != 0) file_prefix_len++;
     
     // First pass: count items
     while (pos && pos[0] != 0) {
         item_count++;
-        const uint16_t *next = wstring_strstr(pos, item_sep_w);
+        const uint16_t *next = wstring_strstr(pos, config->item_separator_w);
         if (next) {
             pos = next + item_sep_len;
         } else {
@@ -655,7 +817,7 @@ wfileent_list *sfx_readDirW(const uint16_t* path, int *errorCode) {
     // Second pass: extract items and determine if they're directories or files
     pos = file_list;
     for (int i = 0; i < item_count; i++) {
-        const uint16_t *next = wstring_strstr(pos, item_sep_w);
+        const uint16_t *next = wstring_strstr(pos, config->item_separator_w);
         size_t item_len;
         if (next) {
             item_len = next - pos;
@@ -674,7 +836,7 @@ wfileent_list *sfx_readDirW(const uint16_t* path, int *errorCode) {
         if (item_len >= dir_prefix_len) {
             int prefix_match = 1;
             for (size_t j = 0; j < dir_prefix_len; j++) {
-                if (pos[j] != dir_prefix_w[j]) {
+                if (pos[j] != config->dir_prefix_w[j]) {
                     prefix_match = 0;
                     break;
                 }
@@ -691,7 +853,7 @@ wfileent_list *sfx_readDirW(const uint16_t* path, int *errorCode) {
         if (!is_dir && item_len >= file_prefix_len) {
             int prefix_match = 1;
             for (size_t j = 0; j < file_prefix_len; j++) {
-                if (pos[j] != file_prefix_w[j]) {
+                if (pos[j] != config->file_prefix_w[j]) {
                     prefix_match = 0;
                     break;
                 }
@@ -745,22 +907,14 @@ wfileent_list *sfx_readDirW(const uint16_t* path, int *errorCode) {
 
 // Legacy wrapper for Vala compatibility - returns old format wide string
 // This function converts wfileent_list back to the old "::" separated format (wide)
-uint16_t* sfx_readDirW_legacy(const uint16_t* path, int *count, int *errorCode) {
-    wfileent_list* list = sfx_readDirW(path, errorCode);
+uint16_t* sfx_readDirW_legacy(drive_config *config, const uint16_t* path, int *count, int *errorCode) {
+    wfileent_list* list = sfx_readDirW(config, path, errorCode);
     if (!list) {
         if (count) *count = 0;
         return NULL;
     }
     
     if (count) *count = (int)list->count;
-    
-    // Convert separators to wide strings
-    uint16_t dir_prefix_w[20];
-    uint16_t file_prefix_w[20];
-    uint16_t item_sep_w[20];
-    wstring_from_ascii(DIR_PREFIX, dir_prefix_w, sizeof(dir_prefix_w) / sizeof(uint16_t));
-    wstring_from_ascii(FILE_PREFIX, file_prefix_w, sizeof(file_prefix_w) / sizeof(uint16_t));
-    wstring_from_ascii(ITEM_SEPARATOR, item_sep_w, sizeof(item_sep_w) / sizeof(uint16_t));
     
     // Calculate total length needed
     size_t total_len = 0;
@@ -769,10 +923,10 @@ uint16_t* sfx_readDirW_legacy(const uint16_t* path, int *count, int *errorCode) 
         if (ent && ent->name) {
             size_t name_len = wstring_len(ent->name);
             total_len += name_len;
-            total_len += ent->is_dir ? wstring_len(dir_prefix_w) : wstring_len(file_prefix_w);
+            total_len += ent->is_dir ? wstring_len(config->dir_prefix_w) : wstring_len(config->file_prefix_w);
         }
     }
-    total_len += wstring_len(item_sep_w) * (list->count > 0 ? list->count - 1 : 0);
+    total_len += wstring_len(config->item_separator_w) * (list->count > 0 ? list->count - 1 : 0);
     total_len += 1;  // null terminator
     
     uint16_t* result = malloc(total_len * sizeof(uint16_t));
@@ -787,26 +941,26 @@ uint16_t* sfx_readDirW_legacy(const uint16_t* path, int *count, int *errorCode) 
         if (ent && ent->name) {
             if (i > 0) {
                 // Append separator
-                size_t sep_len = wstring_len(item_sep_w);
+                size_t sep_len = wstring_len(config->item_separator_w);
                 size_t current_len = wstring_len(result);
                 for (size_t j = 0; j < sep_len; j++) {
-                    result[current_len + j] = item_sep_w[j];
+                    result[current_len + j] = config->item_separator_w[j];
                 }
                 result[current_len + sep_len] = 0;
             }
             // Add prefix based on is_dir
             size_t current_len = wstring_len(result);
             if (ent->is_dir) {
-                size_t prefix_len = wstring_len(dir_prefix_w);
+                size_t prefix_len = wstring_len(config->dir_prefix_w);
                 for (size_t j = 0; j < prefix_len; j++) {
-                    result[current_len + j] = dir_prefix_w[j];
+                    result[current_len + j] = config->dir_prefix_w[j];
                 }
                 result[current_len + prefix_len] = 0;
                 current_len += prefix_len;
             } else {
-                size_t prefix_len = wstring_len(file_prefix_w);
+                size_t prefix_len = wstring_len(config->file_prefix_w);
                 for (size_t j = 0; j < prefix_len; j++) {
-                    result[current_len + j] = file_prefix_w[j];
+                    result[current_len + j] = config->file_prefix_w[j];
                 }
                 result[current_len + prefix_len] = 0;
                 current_len += prefix_len;
@@ -824,32 +978,32 @@ uint16_t* sfx_readDirW_legacy(const uint16_t* path, int *count, int *errorCode) 
     return result;
 }
 
-int sfx_delete(const char* localPath) {
-    char buf[PATH_MAX];
-    char* full_path = toRealPath(buf, sizeof(buf), localPath);
+int sfx_delete(drive_config *config, const char* localPath) {
+    char buf[MAX_PATH];
+    char* full_path = sfx_toRealPath(config, buf, sizeof(buf), localPath);
     return SFDelete(full_path);
 }
 
-int sfx_rename(const char* szOldName, const char* szNewName) {
-    char old_path[PATH_MAX];
-    char new_path[PATH_MAX];
-    toRealPath(old_path, sizeof(old_path), szOldName);
-    toRealPath(new_path, sizeof(new_path), szNewName);
+int sfx_rename(drive_config *config, const char* szOldName, const char* szNewName) {
+    char old_path[MAX_PATH];
+    char new_path[MAX_PATH];
+    sfx_toRealPath(config, old_path, sizeof(old_path), szOldName);
+    sfx_toRealPath(config, new_path, sizeof(new_path), szNewName);
     return SFRename(old_path, new_path);
 }
 
-uint32_t sfx_getAttrEx(const char* localPath) {
-    char buf[PATH_MAX];
-    char* full_path = toRealPath(buf, sizeof(buf), localPath);
+uint32_t sfx_getAttrEx(drive_config *config, const char* localPath) {
+    char buf[MAX_PATH];
+    char* full_path = sfx_toRealPath(config, buf, sizeof(buf), localPath);
     return SFGetAttrEx(full_path);
 }
 
-int64_t sfx_getSize(const char* localPath) {
-    char buf[PATH_MAX];
-    char* full_path = toRealPath(buf, sizeof(buf), localPath);
+int64_t sfx_getSize(drive_config *config, const char* localPath) {
+    char buf[MAX_PATH];
+    char* full_path = sfx_toRealPath(config, buf, sizeof(buf), localPath);
 
     int fd = SFOpenReadOnly(full_path);
-    if (!sfx_is_valid_fd(fd))
+    if (!is_valid_fd(fd))
         return 0;
     int64_t size = 0;
     size = SFGetSize(fd);
@@ -857,54 +1011,37 @@ int64_t sfx_getSize(const char* localPath) {
     return size;
 }
 
-// Error handling
-void printError(const char* operation, int error_code) {
-    const char *error_text = getErrorName(error_code);
-    logerror_fmt("Error: %s failed with error %d: %s",
-        operation, error_code, error_text);
-    // fprintf(stderr, "%s failed with error %d: %s\n", 
-    //     operation, error_code, error_text);
-}
-
-bool checkError(int error_code, const char* operation) {
-    if (error_code != 0) {
-        printError(operation, error_code);
-        return false;
-    }
-    return true;
-}
-
 // Helper function to check if file descriptor is valid
 // Return value: < -1000 or positive means success, 0 or -1 means failure
-int sfx_is_valid_fd(int fd) {
+int is_valid_fd(int fd) {
     return (fd > 0 || fd < -1000);
 }
 
-int sfx_create(const char* localPath) {
-    char buf[PATH_MAX];
-    char* full_path = toRealPath(buf, sizeof(buf), localPath);
+int sfx_create(drive_config *config, const char* localPath) {
+    char buf[MAX_PATH];
+    char* full_path = sfx_toRealPath(config, buf, sizeof(buf), localPath);
     return SFCreate(full_path);
 }
 
-int sfx_open(const char* localPath) {
-    char buf[PATH_MAX];
-    char* full_path = toRealPath(buf, sizeof(buf), localPath);
+int sfx_open(drive_config *config, const char* localPath) {
+    char buf[MAX_PATH];
+    char* full_path = sfx_toRealPath(config, buf, sizeof(buf), localPath);
     return SFOpen(full_path);
 }
 
-int sfx_openReadOnly(const char* localPath) {
-    char buf[PATH_MAX];
-    char* full_path = toRealPath(buf, sizeof(buf), localPath);
+int sfx_openReadOnly(drive_config *config, const char* localPath) {
+    char buf[MAX_PATH];
+    char* full_path = sfx_toRealPath(config, buf, sizeof(buf), localPath);
     return SFOpenReadOnly(full_path);
 }
 
-int sfx_openW(const uint16_t* localPath) {
-    uint16_t buf[PATH_MAX];
-    uint16_t *full_path = toRealPathW(buf, sizeof(buf) / sizeof(uint16_t), localPath);
+int sfx_openW(drive_config *config, const uint16_t* localPath) {
+    uint16_t buf[MAX_PATH];
+    uint16_t *full_path = sfx_toRealPathW(config, buf, sizeof(buf), localPath);
     return SFOpenW(full_path);
 }
 
-int sfx_close(int fd) {
+int sfx_close(drive_config *config, int fd) {
     return SFClose(fd);
 }
 
@@ -917,7 +1054,7 @@ void sfx_set_io_slowdown(int ms) {
     io_slowdown = ms;
 }
 
-uint32_t sfx_read(int fd, uint8_t *buffer, uint32_t length) {
+uint32_t sfx_read(drive_config *config, int fd, uint8_t *buffer, uint32_t length) {
     uint32_t result = SFRead(fd, buffer, length);
     if (io_slowdown > 0 && result > 0) {
         usleep(io_slowdown * 1000);  // Convert milliseconds to microseconds
@@ -925,7 +1062,7 @@ uint32_t sfx_read(int fd, uint8_t *buffer, uint32_t length) {
     return result;
 }
 
-uint32_t sfx_write(int fd, uint8_t *buffer, uint32_t length) {
+uint32_t sfx_write(drive_config *config, int fd, uint8_t *buffer, uint32_t length) {
     uint32_t result = SFWrite(fd, buffer, length);
     if (io_slowdown > 0 && result > 0) {
         usleep(io_slowdown * 1000);  // Convert milliseconds to microseconds
@@ -933,64 +1070,64 @@ uint32_t sfx_write(int fd, uint8_t *buffer, uint32_t length) {
     return result;
 }
 
-size_t sfx_seek(int fd, ssize_t offset, int whence) {
+size_t sfx_seek(drive_config *config, int fd, ssize_t offset, int whence) {
     return SFSeek(fd, offset, whence);
 }
 
-uint32_t sfx_seek32(int fd, int32_t offset, int whence) {
+uint32_t sfx_seek32(drive_config *config, int fd, int32_t offset, int whence) {
     return SFSeek32(fd, offset, whence);
 }
 
-int64_t sfx_seek64(int fd, int64_t offset, int whence) {
+int64_t sfx_seek64(drive_config *config, int fd, int64_t offset, int whence) {
     return SFSeek64(fd, offset, whence);
 }
 
-uint32_t sfx_getAttr(int fd) {
+uint32_t sfx_getAttr(drive_config *config, int fd) {
     return SFGetAttr(fd);
 }
 
 // Note: SFReadv may not be implemented in the library
 // Uncomment when available:
-// int sfx_readv(int fd, const struct iovec *iov, int iovcnt) {
+// int sfx_readv(config, int fd, const struct iovec *iov, int iovcnt) {
 //     return SFReadv(fd, iov, iovcnt);
 // }
 
-int sfx_setSize(int fd, int64_t size) {
+int sfx_setSize(drive_config *config, int fd, int64_t size) {
     return SFSetSize(fd, size);
 }
 
-int sfx_getTime(int fd, int64_t *create_time, int64_t *modify_time, int64_t *access_time) {
+int sfx_getTime(drive_config *config, int fd, int64_t *create_time, int64_t *modify_time, int64_t *access_time) {
     return SFGetTime(fd, create_time, modify_time, access_time);
 }
 
-int sfx_setTime(int fd, int64_t *create_time, int64_t *modify_time, int64_t *access_time) {
+int sfx_setTime(drive_config *config, int fd, int64_t *create_time, int64_t *modify_time, int64_t *access_time) {
     return SFSetTime(fd, create_time, modify_time, access_time);
 }
 
-int sfx_findDirFile(const char* path, const char* file, char* filename) {
-    char path_buf[PATH_MAX];
-    char* full_path = toRealPath(path_buf, sizeof(path_buf), path);
+int sfx_findDirFile(drive_config *config, const char* path, const char* file, char* filename) {
+    char path_buf[MAX_PATH];
+    char* full_path = sfx_toRealPath(config, path_buf, sizeof(path_buf), path);
     return SFFindDirFile(full_path, file, filename);
 }
 
-int sfx_openAsDir(const char* localPath) {
-    char buf[PATH_MAX];
-    char* full_path = toRealPath(buf, sizeof(buf), localPath);
+int sfx_openAsDir(drive_config *config, const char* localPath) {
+    char buf[MAX_PATH];
+    char* full_path = sfx_toRealPath(config, buf, sizeof(buf), localPath);
     return SFOpenAsDir(full_path);
 }
 
-int sfx_getCapacity(const char* localPath, int64_t* total_size, int64_t* free_size) {
-    char buf[PATH_MAX];
-    char* full_path = toRealPath(buf, sizeof(buf), localPath);
+int sfx_getCapacity(drive_config *config, const char* localPath, int64_t* total_size, int64_t* free_size) {
+    char buf[MAX_PATH];
+    char* full_path = sfx_toRealPath(config, buf, sizeof(buf), localPath);
     return SFGetCapacity(full_path, total_size, free_size);
 }
 
-char *sfx_readHeader(const char* localPath, int bytes) {
-    char buf[PATH_MAX];
-    char* full_path = toRealPath(buf, sizeof(buf), localPath);
+char *sfx_readHeader(drive_config *config, const char* localPath, int bytes) {
+    char buf[MAX_PATH];
+    char* full_path = sfx_toRealPath(config, buf, sizeof(buf), localPath);
     
     int fd = SFOpenReadOnly(full_path);
-    if (!sfx_is_valid_fd(fd)) {
+    if (!is_valid_fd(fd)) {
         logwarn_fmt("Failed to open file for reading: %s (error code: %d, %s)", 
             full_path, fd, getErrorName(fd));
         return NULL;
@@ -1003,7 +1140,7 @@ char *sfx_readHeader(const char* localPath, int bytes) {
         return NULL;
     }
     
-    int bytes_read = sfx_read(fd, (uint8_t*)buffer, bytes);
+    int bytes_read = sfx_read(config, fd, (uint8_t*)buffer, bytes);
     SFClose(fd);
     
     if (bytes_read < 0) {
@@ -1016,21 +1153,21 @@ char *sfx_readHeader(const char* localPath, int bytes) {
     return buffer;
 }
 
-int sfx_newDir(const char* localPath) {
-    char buf[PATH_MAX];
-    char* full_path = toRealPath(buf, sizeof(buf), localPath);
+int sfx_newDir(drive_config *config, const char* localPath) {
+    char buf[MAX_PATH];
+    char* full_path = sfx_toRealPath(config, buf, sizeof(buf), localPath);
     return SFNewDir(full_path);
 }
 
-int sfx_removeDir(const char* localPath) {
-    char buf[PATH_MAX];
-    char* full_path = toRealPath(buf, sizeof(buf), localPath);
+int sfx_removeDir(drive_config *config, const char* localPath) {
+    char buf[MAX_PATH];
+    char* full_path = sfx_toRealPath(config, buf, sizeof(buf), localPath);
     return SFRemoveDir(full_path);
 }
 
-int sfx_format(const char* localPath) {
-    char buf[PATH_MAX];
-    char* full_path = toRealPath(buf, sizeof(buf), localPath);
+int sfx_format(drive_config *config, const char* localPath) {
+    char buf[MAX_PATH];
+    char* full_path = sfx_toRealPath(config, buf, sizeof(buf), localPath);
     fprintf(stderr, "SFFormat [%s]\n", full_path);
     int ret = SFFormat(full_path);
     fprintf(stderr, "Result = %d\n", ret);
@@ -1041,6 +1178,7 @@ int sfx_format(const char* localPath) {
 typedef struct TempItem {
     char* path;
     int is_dir;  // 1 for directory, 0 for file
+    drive_config *config;  // Store config for cleanup
     struct TempItem* next;
 } TempItem;
 
@@ -1066,12 +1204,12 @@ static void generate_random_string(char* buf, size_t len) {
 }
 
 // Ensure /tmp directory exists on SF storage
-static bool ensure_tmp_dir(void) {
+static bool ensure_tmp_dir(drive_config *config) {
     // Check if /tmp exists
-    uint32_t attr = sfx_getAttrEx("/tmp");
+    uint32_t attr = sfx_getAttrEx(config, "/tmp");
     if (attr == FILE_ATTR_INVALID) {
         // /tmp doesn't exist, create it
-        int result = sfx_newDir("/tmp");
+        int result = sfx_newDir(config, "/tmp");
         if (result != 0) {
             logwarn_fmt("Failed to create /tmp directory on SF storage: %s", getErrorName(result));
             return false;
@@ -1086,7 +1224,7 @@ static bool ensure_tmp_dir(void) {
 }
 
 // Add temp item to list
-static void add_temp_item(const char* path, int is_dir) {
+static void add_temp_item(drive_config *config, const char* path, int is_dir) {
     TempItem* item = malloc(sizeof(TempItem));
     if (!item) {
         return;
@@ -1099,6 +1237,7 @@ static void add_temp_item(const char* path, int is_dir) {
     }
     
     item->is_dir = is_dir;
+    item->config = config;  // Store config pointer
     item->next = temp_list;
     temp_list = item;
 }
@@ -1109,25 +1248,31 @@ void sfx_cleanupTempFiles(void) {
     while (current) {
         TempItem* next = current->next;
         
-        if (current->is_dir) {
-            // Remove directory using sfx_removeDir
-            int result = sfx_removeDir(current->path);
-            if (result != 0) {
-                logwarn_fmt("Failed to remove temp directory: %s (%s)", current->path, getErrorName(result));
+        // Only cleanup if config is still valid (not destroyed)
+        if (current->config) {
+            if (current->is_dir) {
+                // Remove directory using sfx_removeDir
+                int result = sfx_removeDir(current->config, current->path);
+                if (result != 0) {
+                    logwarn_fmt("Failed to remove temp directory: %s (%s)", current->path, getErrorName(result));
+                } else {
+                    loginfo_fmt("Removed temp directory: %s", current->path);
+                }
             } else {
-                loginfo_fmt("Removed temp directory: %s", current->path);
-            }
-        } else {
-            // Remove file using sfx_delete
-            int result = sfx_delete(current->path);
-            if (result != 0) {
-                logwarn_fmt("Failed to remove temp file: %s (%s)", current->path, getErrorName(result));
-            } else {
-                loginfo_fmt("Removed temp file: %s", current->path);
+                // Remove file using sfx_delete
+                int result = sfx_delete(current->config, current->path);
+                if (result != 0) {
+                    logwarn_fmt("Failed to remove temp file: %s (%s)", current->path, getErrorName(result));
+                } else {
+                    loginfo_fmt("Removed temp file: %s", current->path);
+                }
             }
         }
         
-        free(current->path);
+        if (current->path) {
+            free(current->path);
+            current->path = NULL;
+        }
         free(current);
         current = next;
     }
@@ -1143,7 +1288,7 @@ static void register_cleanup(void) {
 }
 
 // Create temporary file
-char* sfx_createTempFile(const char* prefix, const char* suffix) {
+char* sfx_createTempFile(drive_config *config, const char* prefix, const char* suffix) {
     if (!prefix) {
         prefix = "/tmp/tmp-";
     }
@@ -1151,13 +1296,13 @@ char* sfx_createTempFile(const char* prefix, const char* suffix) {
         suffix = "";
     }
     
-    if (!ensure_tmp_dir())
+    if (!ensure_tmp_dir(config))
         return NULL;
     
     register_cleanup();
     
     // Generate random name and try to create file
-    char path[PATH_MAX];
+    char path[MAX_PATH];
     size_t prefix_len = strlen(prefix);
     size_t suffix_len = strlen(suffix);
     const size_t random_len = 8;  // Length of random string
@@ -1178,16 +1323,16 @@ char* sfx_createTempFile(const char* prefix, const char* suffix) {
         strcat(path, suffix);
         
         // Check if file already exists
-        uint32_t attr = sfx_getAttrEx(path);
+        uint32_t attr = sfx_getAttrEx(config, path);
         if (attr == FILE_ATTR_INVALID) {
             // File doesn't exist, try to create it
-            int fd = sfx_create(path);
-            if (sfx_is_valid_fd(fd)) {
+            int fd = sfx_create(config, path);
+            if (is_valid_fd(fd)) {
                 // Successfully created (fd > 0 or fd < -1000)
-                sfx_close(fd);
+                sfx_close(config, fd);
                 char* result_path = strdup(path);
                 if (result_path) {
-                    add_temp_item(result_path, 0);
+                    add_temp_item(config, result_path, 0);
                     loginfo_fmt("Created temp file: %s", result_path);
                 }
                 return result_path;
@@ -1204,7 +1349,7 @@ char* sfx_createTempFile(const char* prefix, const char* suffix) {
 }
 
 // Create temporary directory
-char* sfx_createTempDir(const char* prefix, const char* suffix) {
+char* sfx_createTempDir(drive_config *config, const char* prefix, const char* suffix) {
     if (!prefix) {
         prefix = "/tmp/tmp-";
     }
@@ -1212,13 +1357,13 @@ char* sfx_createTempDir(const char* prefix, const char* suffix) {
         suffix = "";
     }
     
-    if (!ensure_tmp_dir())
+    if (!ensure_tmp_dir(config))
         return NULL;
     
     register_cleanup();
     
     // Generate random name and try to create directory
-    char path[PATH_MAX];
+    char path[MAX_PATH];
     size_t prefix_len = strlen(prefix);
     size_t suffix_len = strlen(suffix);
     const size_t random_len = 8;  // Length of random string
@@ -1239,16 +1384,16 @@ char* sfx_createTempDir(const char* prefix, const char* suffix) {
         strcat(path, suffix);
         
         // Check if directory already exists
-        uint32_t attr = sfx_getAttrEx(path);
+        uint32_t attr = sfx_getAttrEx(config, path);
         if (attr == FILE_ATTR_INVALID) {
             // Directory doesn't exist, try to create it
-            int result = sfx_newDir(path);
+            int result = sfx_newDir(config, path);
             // Note: SFNewDir may use different convention than SFCreate (returns 0 on success)
             if (result == 0) {
                 // Successfully created
                 char* result_path = strdup(path);
                 if (result_path) {
-                    add_temp_item(result_path, 1);
+                    add_temp_item(config, result_path, 1);
                     loginfo_fmt("Created temp directory: %s", result_path);
                 }
                 return result_path;

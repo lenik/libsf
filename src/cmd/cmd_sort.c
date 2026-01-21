@@ -9,11 +9,13 @@ int cmd_sort(int argc, char** argv) {
         return -1;
     }
     
+    drive_config *config = require_config();
+    
     char full_path[MAX_PATH];
     build_full_path(full_path, sizeof(full_path), argv[1]);
     
-    int fd = sfx_openReadOnly(full_path);
-    if (!sfx_is_valid_fd(fd)) {
+    int fd = sfx_openReadOnly(config, full_path);
+    if (!is_valid_fd( fd)) {
         logerror_fmt("Failed to open file: %s (error code: %d, %s)", 
             argv[1], fd, getErrorName(fd));
         return -1;
@@ -25,22 +27,22 @@ int cmd_sort(int argc, char** argv) {
     uint8_t buffer[BUFFER_SIZE];
     uint32_t bytes_read;
     
-    while ((bytes_read = sfx_read(fd, buffer, sizeof(buffer))) > 0) {
+    while ((bytes_read = sfx_read(config, fd, buffer, sizeof(buffer))) > 0) {
         if (check_sigint()) {
             if (content) free(content);
-            sfx_close(fd);
+            sfx_close(config, fd);
             return -1;  // Interrupted
         }
         content = realloc(content, content_size + bytes_read + 1);
         if (!content) {
             logerror_fmt("Out of memory");
-            sfx_close(fd);
+            sfx_close(config, fd);
             return -1;
         }
         memcpy(content + content_size, buffer, bytes_read);
         content_size += bytes_read;
     }
-    sfx_close(fd);
+    sfx_close(config, fd);
     
     if (content) {
         content[content_size] = '\0';

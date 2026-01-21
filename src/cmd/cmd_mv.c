@@ -76,11 +76,13 @@ int cmd_mv(int argc, char** argv) {
         return -1;
     }
     
+    drive_config *config = require_config();
+    
     char dest_path[MAX_PATH];
     build_full_path(dest_path, sizeof(dest_path), dest_name);
     
     // Check if destination is a directory
-    uint32_t dest_attr = sfx_getAttrEx(dest_path);
+    uint32_t dest_attr = sfx_getAttrEx(config, dest_path);
     int dest_is_dir = (dest_attr != FILE_ATTR_INVALID && (dest_attr & FILE_ATTR_DIR) == FILE_ATTR_DIR);
     
     // If multiple sources, destination must be a directory
@@ -120,7 +122,7 @@ int cmd_mv(int argc, char** argv) {
         }
         
         // Check if destination exists
-        uint32_t final_dest_attr = sfx_getAttrEx(final_dest_path);
+        uint32_t final_dest_attr = sfx_getAttrEx(config, final_dest_path);
         if (final_dest_attr != FILE_ATTR_INVALID && !force) {
             if (interactive) {
                 printf("mv: overwrite '%s'? ", final_dest_path);
@@ -145,7 +147,7 @@ int cmd_mv(int argc, char** argv) {
             printf("'%s' -> '%s'\n", src_name, final_dest_path);
         }
         
-        int result = sfx_rename(src_path, final_dest_path);
+        int result = sfx_rename(config, src_path, final_dest_path);
         if (result != 0) {
             logerror_fmt("Failed to rename file: %s -> %s (error code: %d, %s)", 
                 src_name, final_dest_path, result, getErrorName(result));

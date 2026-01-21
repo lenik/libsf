@@ -21,8 +21,9 @@ typedef struct {
 
 // Function to print file attributes in long format
 static void print_file_info(const char* full_path, const char* filename, int is_dir, int long_format) {
+    drive_config *config = require_config();
     if (long_format) {
-        (void)sfx_getAttrEx(full_path); // Check file exists but don't use attributes
+        (void)sfx_getAttrEx(config, full_path); // Check file exists but don't use attributes
         
         // Print file type
         if (is_dir) {
@@ -41,7 +42,7 @@ static void print_file_info(const char* full_path, const char* filename, int is_
         if (is_dir) {
             printf("   0 ");
         } else {
-            int64_t size = sfx_getSize(full_path);
+            int64_t size = sfx_getSize(config, full_path);
             if (size < 0) {
                 size = 0;  // Handle error case
             }
@@ -89,6 +90,8 @@ static void dump_buffer_hex(const char* buffer, size_t size) {
 
 // Function to list directory contents
 static void list_directory(const char* path, const list_options* opts, int depth) {
+    drive_config *config = require_config();
+    
     // In test mode: test the raw buffer from sfx_getFileList
     if (opts->test_mode) {
         (void)path;  // Suppress unused variable warning
@@ -107,7 +110,7 @@ static void list_directory(const char* path, const list_options* opts, int depth
             memcpy(buffer_copy, buf, sizeof(buf));
             
             // Now get the actual file list (this will overwrite our random bytes)
-            int32_t cc = sfx_getFileList(path, buf, sizeof(buf));
+            int32_t cc = sfx_getFileList(config, path, buf, sizeof(buf));
             
             if (cc > 0 && cc < (int)sizeof(buf)) {
                 if (memcmp(buf, buffer_copy, sizeof(buf)) != 0) {
@@ -126,7 +129,7 @@ static void list_directory(const char* path, const list_options* opts, int depth
     
     // Get the file list
     int error = 0;
-    fileent_list *list = sfx_readDir(path, &error);
+    fileent_list *list = sfx_readDir(config, path, &error);
     
     // Error code 600 means directory is empty, not an error
     if (error == 600) {
@@ -204,8 +207,10 @@ static void list_directory(const char* path, const list_options* opts, int depth
 
 // Function to list a single file
 static void list_file(const char* path, int long_format, int show_all, int test_mode) {
+    drive_config *config = require_config();
+    
     (void)show_all;  // Not used for single files
-    uint32_t attr = sfx_getAttrEx(path);
+    uint32_t attr = sfx_getAttrEx(config, path);
     if (attr == FILE_ATTR_INVALID) {
         logerror_fmt("ls: cannot access '%s': No such file or directory", path);
         return;
@@ -314,8 +319,11 @@ int cmd_ls(int argc, char** argv) {
         }
     }
     
+    drive_config *config = require_config();
+    
     // If no paths specified, use current directory
     if (path_count == 0) {
+        const char* current_path = get_workdir();
         strncpy(paths[0], current_path, sizeof(paths[0]) - 1);
         paths[0][sizeof(paths[0]) - 1] = '\0';
         path_count = 1;
@@ -327,7 +335,7 @@ int cmd_ls(int argc, char** argv) {
         build_full_path(full_path, sizeof(full_path), paths[i]);
         
         // Check if it's a file or directory
-        uint32_t attr = sfx_getAttrEx(full_path);
+        uint32_t attr = sfx_getAttrEx(config, full_path);
         if (attr == FILE_ATTR_INVALID) {
             logerror_fmt("ls: cannot access '%s': No such file or directory", paths[i]);
             continue;

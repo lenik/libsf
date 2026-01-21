@@ -79,6 +79,8 @@ int cmd_tail(int argc, char** argv) {
     
     file_start = parser.optind;
     
+    drive_config *config = require_config();
+    
 process_file:
     if (file_start >= argc || file_start < 1) {
         logerror_fmt("tail: missing file operand");
@@ -89,8 +91,8 @@ process_file:
     char full_path[MAX_PATH];
     build_full_path(full_path, sizeof(full_path), argv[file_start]);
     
-    int fd = sfx_openReadOnly(full_path);
-    if (!sfx_is_valid_fd(fd)) {
+    int fd = sfx_openReadOnly(config, full_path);
+    if (!is_valid_fd( fd)) {
         logerror_fmt("tail: cannot open '%s': %s (%d)", 
             argv[file_start], getErrorName(fd), fd);
         return -1;
@@ -113,14 +115,14 @@ process_file:
         tail_buffer = malloc(tail_size);
         if (!tail_buffer) {
             logerror_fmt("tail: out of memory");
-            sfx_close(fd);
+            sfx_close(config, fd);
             return -1;
         }
         
         int64_t tail_start = 0;
         
         while (1) {
-            uint32_t bytes_read = sfx_read(fd, buffer, sizeof(buffer));
+            uint32_t bytes_read = sfx_read(config, fd, buffer, sizeof(buffer));
             if (bytes_read == 0) break;
             
             total_read += bytes_read;
@@ -155,17 +157,17 @@ process_file:
         file_content = malloc(file_capacity);
         if (!file_content) {
             logerror_fmt("tail: out of memory");
-            sfx_close(fd);
+            sfx_close(config, fd);
             return -1;
         }
         
         while (1) {
             if (check_sigint()) {
                 if (file_content) free(file_content);
-                sfx_close(fd);
+                sfx_close(config, fd);
                 return -1;  // Interrupted
             }
-            uint32_t bytes_read = sfx_read(fd, buffer, sizeof(buffer));
+            uint32_t bytes_read = sfx_read(config, fd, buffer, sizeof(buffer));
             if (bytes_read == 0) break;
             
             if (file_size + bytes_read > file_capacity) {
@@ -205,9 +207,9 @@ process_file:
             // File too large - use simpler approach: read backwards (not efficient but works)
             // For large files, we'll just read the last portion
             logwarn_fmt("tail: file too large, using simple approach");
-            sfx_close(fd);
-            fd = sfx_openReadOnly(full_path);
-            if (!sfx_is_valid_fd(fd)) {
+            sfx_close(config, fd);
+            fd = sfx_openReadOnly(config, full_path);
+            if (!is_valid_fd( fd)) {
                 logerror_fmt("tail: cannot reopen '%s': %s (%d)", 
                     argv[file_start], getErrorName(fd), fd);
                 return -1;
@@ -224,10 +226,10 @@ process_file:
                 while (1) {
                     if (check_sigint()) {
                         free(tail_buf);
-                        sfx_close(fd);
+                        sfx_close(config, fd);
                         return -1;  // Interrupted
                     }
-                    uint32_t bytes_read = sfx_read(fd, buffer, sizeof(buffer));
+                    uint32_t bytes_read = sfx_read(config, fd, buffer, sizeof(buffer));
                     if (bytes_read == 0) break;
             
             total += bytes_read;
@@ -256,7 +258,7 @@ process_file:
         }
     }
     
-    sfx_close(fd);
+    sfx_close(config, fd);
     return 0;
 }
 

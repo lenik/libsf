@@ -100,7 +100,8 @@ int cmd_fix(int argc, char** argv) {
     int all_drives = 0;
     int show_help_flag = 0;
     const char* password = NULL;
-    
+
+    drive_config *config = require_config();
     while (argc > 1 && (opt = opt_parse_long(&parser, argc, argv, "ab:p:vqh", long_options, NULL)) != -1) {
         switch (opt) {
             case 'a':
@@ -151,7 +152,7 @@ int cmd_fix(int argc, char** argv) {
         return 0;
     }
     
-    sfx_stop();
+    sfx_stop(config);
     
     /* Initialize SH (shx_* functions will auto-initialize, but we do it explicitly here) */
     TFSHandle handle = shx_init();
@@ -166,7 +167,7 @@ int cmd_fix(int argc, char** argv) {
             logerror_fmt("fix: Failed to get drive list");
             fprintf(stderr, "fix: Failed to get drive list\n");
             shx_uninit();
-            sfx_start();
+            sfx_start(config);
             return -1;
         }
         target_drive_count = strlen(drives);
@@ -183,7 +184,7 @@ int cmd_fix(int argc, char** argv) {
         if (first_drive == 0) {
             fprintf(stderr, "fix: No drives available\n");
             shx_uninit();
-            sfx_start();
+            sfx_start(config);
             return -1;
         }
         target_drive_count = 1;
@@ -201,10 +202,11 @@ int cmd_fix(int argc, char** argv) {
         
         // Get password for this drive
         const char* drive_password = password;
-        if (drive_password == NULL) {
-            sfx_setDrive((char[]){drives[i], '\0'});
-            if (sfx_loadDefaultPassword()) {
-                drive_password = sfx_getCurrentPassword();
+        if (drive_password == NULL && config) {
+            char drive_buf[4] = {drives[i], ':', '\0', '\0'};
+            drive_config_drive(config, drive_buf);
+            if (drive_config_loadDefaultPassword(config)) {
+                drive_password = config->password;
             } else {
                 drive_password = "123456";
             }
@@ -220,7 +222,7 @@ int cmd_fix(int argc, char** argv) {
     }
     
     shx_uninit();
-    sfx_start();
+    sfx_start(config);
     
     printf("\nfix: Completed - %d succeeded, %d failed\n", success_count, fail_count);
     return (fail_count > 0) ? -1 : 0;

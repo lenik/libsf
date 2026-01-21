@@ -119,7 +119,14 @@ int main(int argc, char *argv[]) {
     int opt;
     int option_index = 0;
     uint32_t buffer_size = BUFFER_SIZE;
-    
+
+    // Create config object
+    drive_config *config = drive_config_new(NULL, NULL, NULL, 0);
+    if (!config) {
+        logerror_fmt("Failed to create config");
+        exit(EXIT_FAILURE);
+    }
+
     // Command line options
     static struct option long_options[] = {
         {"drive", required_argument, 0, 'd'},
@@ -131,22 +138,23 @@ int main(int argc, char *argv[]) {
         {"help", no_argument, 0, 'h'},
         {0, 0, 0, 0}
     };
-    
+
     while ((opt = getopt_long(argc, argv, "d:p:P:s:vqh", long_options, &option_index)) != -1) {
         switch (opt) {
             case 'd':
-                sfx_setDrive(optarg);
+                drive_config_drive(config, optarg);
                 break;
             case 'p':
-                sfx_setPartition(atoi(optarg));
+                drive_config_partition(config, atoi(optarg));
                 break;
             case 'P':
-                sfx_setPassword(optarg);
+                drive_config_password(config, optarg);
                 break;
             case 's':
                 buffer_size = (uint32_t)atoi(optarg);
                 if (buffer_size <= 0) {
                     logerror_fmt("Invalid buffer size: %s (must be > 0)", optarg);
+                    drive_config_destroy(config);
                     exit(EXIT_FAILURE);
                 }
                 break;
@@ -158,33 +166,36 @@ int main(int argc, char *argv[]) {
                 break;
             case 'h':
                 print_usage(argv[0]);
+                drive_config_destroy(config);
                 exit(EXIT_SUCCESS);
             default:
                 print_usage(argv[0]);
+                drive_config_destroy(config);
                 exit(EXIT_FAILURE);
         }
     }
-    
+
     // Handle non-option arguments (path)
     if (optind < argc) {
         strncpy(path, argv[optind], sizeof(path) - 1);
         path[sizeof(path) - 1] = '\0';
     }
-    
+
     // Connect to drive
-    if (!sfx_start()) {
+    if (!sfx_start(config)) {
         logerror_fmt("Failed to start SF connection");
+        drive_config_destroy(config);
         exit(EXIT_FAILURE);
     }
-    
+
     // Set file list separators (same as sf-base.c uses)
-    SFSetFileListSeparators(DIR_HEAD, FILE_HEAD, HEAD_SEPARATOR, ITEM_SEPARATOR);
-    loginfo_fmt("Set separators: dir=%s, file=%s, head=%s, item=%s", 
-        DIR_HEAD, FILE_HEAD, HEAD_SEPARATOR, ITEM_SEPARATOR);
-    
+    sfx_setFileListSeparators(config, "/", ">", "=", "::");
+    loginfo_fmt("Set separators: dir=%s, file=%s, head=%s, item=%s",
+        config->dir_head, config->file_head, config->head_separator, config->item_separator);
+
     // Build full path
     char path_buf[PATH_MAX];
-    char* full_path = toRealPath(path_buf, sizeof(path_buf), path);
+    char* full_path = sfx_toRealPath(config, path_buf, sizeof(path_buf), path);
     loginfo_fmt("Getting file list for: %s", full_path);
     
     char buf[buffer_size];
@@ -198,7 +209,8 @@ int main(int argc, char *argv[]) {
         file_list = malloc(cc);
         if (!file_list) {
             logerror_fmt("Failed to allocate %d bytes", cc);
-            sfx_stop();
+            sfx_stop(config);
+            drive_config_destroy(config);
             exit(EXIT_FAILURE);
         }
         
@@ -206,10 +218,11 @@ int main(int argc, char *argv[]) {
         cc = SFGetFileList_checked(full_path, file_list, cc);
         if (cc <= 0) {
             uint32_t error = SFGetLastError();
-            logerror_fmt("SFGetFileList failed on second call: returned %d, error code: %d (%s)", 
+            logerror_fmt("SFGetFileList failed on second call: returned %d, error code: %d (%s)",
                 cc, error, getErrorName(error));
             free(file_list);
-            sfx_stop();
+            sfx_stop(config);
+            drive_config_destroy(config);
             exit(EXIT_FAILURE);
         }
         file_list[cc] = '\0';
@@ -227,20 +240,20 @@ int main(int argc, char *argv[]) {
         
         while (*pos) {
             item_count++;
-            
+
             // Check if it's a directory or file
-            if (strncmp(pos, DIR_PREFIX, DIR_PREFIX_LEN) == 0) {
-                printf("[DIR]  %s\n", pos + DIR_PREFIX_LEN);
-            } else if (strncmp(pos, FILE_PREFIX, FILE_PREFIX_LEN) == 0) {
-                printf("[FILE] %s\n", pos + FILE_PREFIX_LEN);
+            if (strncmp(pos, config->dir_prefix, config->dir_prefix_len) == 0) {
+                printf("[DIR]  %s\n", pos + config->dir_prefix_len);
+            } else if (strncmp(pos, config->file_prefix, config->file_prefix_len) == 0) {
+                printf("[FILE] %s\n", pos + config->file_prefix_len);
             } else {
                 printf("[?]    %s\n", pos);
             }
-            
+
             // Find next item
-            const char* next = strstr(pos, ITEM_SEPARATOR);
+            const char* next = strstr(pos, config->item_separator);
             if (next) {
-                pos = next + ITEM_SEPARATOR_LEN;
+                pos = next + config->item_separator_len;
             } else {
                 break;
             }
@@ -251,9 +264,13 @@ int main(int argc, char *argv[]) {
 
     // Test using sfx_readDir
     loginfo_fmt("Testing sfx_readDir");
-    fileent_list *list = sfx_readDir(path, NULL);
+    int error_code;
+    fileent_list *list = sfx_readDir(config, path, &error_code);
     if (list == NULL) {
-        logerror_fmt("sfx_readDir failed");
+        logerror_fmt("sfx_readDir failed with error code: %d", error_code);
+        free(file_list);
+        sfx_stop(config);
+        drive_config_destroy(config);
         exit(EXIT_FAILURE);
     }
     for (size_t i = 0; i < list->count; i++) {
@@ -266,7 +283,8 @@ int main(int argc, char *argv[]) {
 
     // Cleanup
     free(file_list);
-    sfx_stop();
+    sfx_stop(config);
+    drive_config_destroy(config);
     
     return 0;
 }

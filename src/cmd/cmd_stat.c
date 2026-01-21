@@ -59,18 +59,19 @@ static void format_attributes(uint32_t attr, char* buffer, size_t buffer_size) {
 
 // Print detailed file statistics
 static void print_file_stat(const char* path, const char* display_name, int show_terse) {
+    drive_config *config = require_config();
     char full_path[MAX_PATH];
     build_full_path(full_path, sizeof(full_path), path);
     
     // Get file attributes
-    uint32_t attr = sfx_getAttrEx(full_path);
+    uint32_t attr = sfx_getAttrEx(config, full_path);
     if (attr == FILE_ATTR_INVALID) {
         printf("stat: cannot stat '%s': No such file or directory\n", display_name);
         return;
     }
     
     // Get file size
-    int64_t size = sfx_getSize(full_path);
+    int64_t size = sfx_getSize(config, full_path);
     if (size < 0) {
         size = 0;  // Default to 0 for directories or on error
     }

@@ -20,40 +20,24 @@
 
 #define BUFFER_SIZE 4096
 
-// Global state
-struct sf_fuse_state fs_state;
+// Global state - now just a drive_config pointer
+drive_config *fs_config = NULL;
 
 // Initialize filesystem
 void* sf_fuse_init(struct fuse_conn_info *conn) {
     logmesg("Initializing SF filesystem driver");
-    
-    // Open the drive
-    if (fs_state.use_password) {
-        logmesg_fmt("Opening drive %s with password", fs_state.drive);
-        int result = SFDiskOpen(fs_state.drive, fs_state.password);
-        logmesg_fmt("SFDiskOpen result: %d", result);
-        if (result != 0) {
-            fprintf(stderr, "Failed to open drive %s with password\n", fs_state.drive);
-            return NULL;
-        }
-    } else {
-        logmesg_fmt("Opening drive %s without password", fs_state.drive);
-        int result = SFDiskOpen(fs_state.drive, NULL);
-        logmesg_fmt("SFDiskOpen result: %d", result);
-        if (result != 0) {
-            fprintf(stderr, "Failed to open drive %s without password\n", fs_state.drive);
-            return NULL;
-        }
-    }
-    
     logmesg("SF filesystem driver initialized successfully");
-    return &fs_state;
+    return fs_config;
 }
 
 // Clean up filesystem
 void sf_fuse_destroy(void *data) {
     logmesg("Destroying SF filesystem driver\n");
     SFDiskClose();
+    if (fs_config != NULL) {
+        drive_config_destroy(fs_config);
+        fs_config = NULL;
+    }
 }
 
 // Get file attributes
@@ -69,13 +53,13 @@ int sf_fuse_getattr(const char *path, struct stat *stbuf) {
     }
     
     // Get file attributes
-    unsigned int attr = sfx_getAttrEx(path);
+    unsigned int attr = sfx_getAttrEx(fs_config, path);
     if (attr == (unsigned int)-1) {
         return -ENOENT;
     }
-    
+
     // Get file size
-    int64_t file_size = sfx_getSize(path);
+    int64_t file_size = sfx_getSize(fs_config, path);
     if (file_size < 0) {
         file_size = 0;
     }
@@ -111,12 +95,12 @@ int sf_fuse_readdir(const char *path, void *buf, fuse_fill_dir_t filler, off_t o
     }
     
     // Set separators for the file list format
-    setFileListSeparators(DIR_HEAD, FILE_HEAD, HEAD_SEPARATOR, ITEM_SEPARATOR);
-    
+    SFSetFileListSeparators(fs_config->dir_head, fs_config->file_head, fs_config->head_separator, fs_config->item_separator);
+
     // Get the file list
     int error = 0;
     logmesg_fmt("Requesting file list for SF path: %s", path);
-    fileent_list* list = sfx_readDir(path, &error);
+    fileent_list* list = sfx_readDir(fs_config, path, &error);
     
     if (list == NULL) {
         logmesg_fmt("Failed to get file list for path: %s (error code: %d, %s)",
@@ -202,7 +186,7 @@ int sf_fuse_read(const char *path, char *buf, size_t size, off_t offset,
     logmesg_fmt("Reading file: %s, size: %zu, offset: %ld\n", path, size, offset);
     
     // Open file for reading
-    int fd = sfx_openReadOnly(path);
+    int fd = sfx_openReadOnly(fs_config, path);
     if (fd == -1) {
         logmesg_fmt("Failed to open file for reading: %s\n", path);
         return -ENOENT;
@@ -230,10 +214,10 @@ int sf_fuse_write(const char *path, const char *buf, size_t size, off_t offset, 
     logmesg_fmt("Writing file: %s, size: %zu, offset: %ld\n", path, size, offset);
     
     // Open file for writing (try to open existing file first, create if needed)
-    int fd = sfx_open(path);
+    int fd = sfx_open(fs_config, path);
     if (fd == -1) {
         // File doesn't exist, try to create it
-        fd = sfx_create(path);
+        fd = sfx_create(fs_config, path);
         if (fd == -1) {
             logmesg_fmt("Failed to create/open file for writing: %s\n", path);
             return -EACCES;
@@ -260,18 +244,18 @@ int sf_fuse_write(const char *path, const char *buf, size_t size, off_t offset, 
 // Create directory
 int sf_fuse_mkdir(const char *path, mode_t mode) {
     // Create directory
-    int result = sfx_newDir(path);
+    int result = sfx_newDir(fs_config, path);
     if (result != 0) {
         return -ENOENT;
     }
-    
+
     return 0;
 }
 
 // Remove file
 int sf_fuse_unlink(const char *path) {
     // Delete file
-    int result = sfx_delete(path);
+    int result = sfx_delete(fs_config, path);
     if (result != 0) {
         return -ENOENT;
     }
@@ -282,18 +266,18 @@ int sf_fuse_unlink(const char *path) {
 // Remove directory
 int sf_fuse_rmdir(const char *path) {
     // Delete directory
-    int result = sfx_removeDir(path);
+    int result = sfx_removeDir(fs_config, path);
     if (result != 0) {
         return -ENOENT;
     }
-    
+
     return 0;
 }
 
 // Rename file or directory
 int sf_fuse_rename(const char *old_path, const char *new_path) {
     // Rename file or directory
-    int result = sfx_rename(old_path, new_path);
+    int result = sfx_rename(fs_config, old_path, new_path);
     if (result != 0) {
         return -ENOENT;
     }
@@ -306,7 +290,7 @@ int sf_fuse_truncate(const char *path, off_t size) {
     logmesg_fmt("Truncating file: %s to size: %ld\n", path, size);
     
     // Open file for writing
-    int fd = sfx_open(path);
+    int fd = sfx_open(fs_config, path);
     if (fd == -1) {
         logmesg_fmt("Failed to open file for truncation: %s\n", path);
         return -ENOENT;
@@ -329,7 +313,7 @@ int sf_fuse_utimens(const char *path, struct utimbuf *ut) {
     logmesg_fmt("Updating timestamps for: %s\n", path);
     
     // Open file for timestamp modification
-    int fd = sfx_open(path);
+    int fd = sfx_open(fs_config, path);
     if (fd == -1) {
         logmesg_fmt("Failed to open file for timestamp update: %s\n", path);
         return -ENOENT;
@@ -373,9 +357,9 @@ int sf_fuse_statfs(const char *path, struct statvfs *stbuf) {
     logmesg_fmt("Getting filesystem stats for: %s\n", path);
     
     // Get partition size information
-    uint64_t total_size = sfx_getPartitionSize(fs_state.drive, 4, fs_state.partition_number);
+    uint64_t total_size = sfx_getPartitionSize(drive_config_get_drive(fs_config), 4, drive_config_get_partition(fs_config));
     logmesg_fmt("Partition size query: drive=%s, partition=%d, size=%llu MB", 
-                fs_state.drive, fs_state.partition_number, (unsigned long long)total_size / 1024 / 1024);
+                drive_config_get_drive(fs_config), drive_config_get_partition(fs_config), (unsigned long long)total_size / 1024 / 1024);
     
     if (total_size == 0) {
         logwarn("Failed to get partition size, using default");
@@ -405,9 +389,9 @@ int sf_fuse_statfs(const char *path, struct statvfs *stbuf) {
 // Create file
 int sf_fuse_create(const char *path, mode_t mode, struct fuse_file_info *fi) {
     logmesg_fmt("Creating file: %s with mode: %o", path, mode);
-    
+
     // Create the file
-    int fd = sfx_create(path);
+    int fd = sfx_create(fs_config, path);
     if (fd == -1) {
         logmesg_fmt("Failed to create file: %s", path);
         return -EACCES;
@@ -436,14 +420,14 @@ int sf_fuse_create(const char *path, mode_t mode, struct fuse_file_info *fi) {
 // Make node (create file or device)
 int sf_fuse_mknod(const char *path, mode_t mode, dev_t rdev) {
     logmesg_fmt("Making node: %s with mode: %o", path, mode);
-    
+
     // Only support regular files
     if (!S_ISREG(mode)) {
         return -EPERM;
     }
-    
+
     // Create the file
-    int fd = sfx_create(path);
+    int fd = sfx_create(fs_config, path);
     if (fd == -1) {
         logmesg_fmt("Failed to create node: %s", path);
         return -EACCES;

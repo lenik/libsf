@@ -255,7 +255,11 @@ static void get_sysvar_completions(const char* prefix, char completions[][256], 
 // Get path completions
 static void get_path_completions(const char* prefix, char completions[][256], int* count) {
     *count = 0;
-    
+
+    // Get current config and path
+    drive_config *config = require_config();
+    const char* current_path = get_workdir();
+
     // Parse the prefix to extract directory and filename prefix
     char dir_path[MAX_PATH] = "/";
     char name_prefix[256] = "";
@@ -310,7 +314,7 @@ static void get_path_completions(const char* prefix, char completions[][256], in
     
     // Get file list from directory
     int error = 0;
-    fileent_list* list = sfx_readDir(dir_path, &error);
+    fileent_list* list = sfx_readDir(config, dir_path, &error);
     if (!list || error != 0) {
         return;
     }
@@ -601,9 +605,11 @@ static int handle_tab_completion(char* line, int* cursor_pos, int max_len) {
 
 // Redraw the current line with prompt
 static void redraw_line(const char* line, int cursor_pos) {
-    const char* drive_name = sfx_getCurrentDrive();
-    int part = sfx_getCurrentPartition();
-    
+    drive_config *config = require_config();
+    const char* drive_name = config->drive;
+    int part = config->partition;
+    const char* current_path = get_workdir();
+
     // Calculate prompt length
     char prompt[256];
     snprintf(prompt, sizeof(prompt), "%s:%d:%s> ", drive_name ? drive_name : "?", part, current_path);

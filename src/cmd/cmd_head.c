@@ -80,14 +80,16 @@ process_file:
         return -1;
     }
     
+    drive_config *config = require_config();
+    
     // Process each file
     int error_count = 0;
     for (int i = file_start; i < argc; i++) {
         char full_path[MAX_PATH];
         build_full_path(full_path, sizeof(full_path), argv[i]);
         
-        int fd = sfx_openReadOnly(full_path);
-        if (!sfx_is_valid_fd(fd)) {
+        int fd = sfx_openReadOnly(config, full_path);
+        if (!is_valid_fd( fd)) {
             logerror_fmt("head: cannot open '%s': %s (%d)", 
                 argv[i], getErrorName(fd), fd);
             error_count++;
@@ -106,11 +108,11 @@ process_file:
         
         while (remaining > 0) {
             if (check_sigint()) {
-                sfx_close(fd);
+                sfx_close(config, fd);
                 return -1;  // Interrupted
             }
             uint32_t to_read = (remaining > sizeof(buffer)) ? sizeof(buffer) : remaining;
-            uint32_t bytes_read = sfx_read(fd, buffer, to_read);
+            uint32_t bytes_read = sfx_read(config, fd, buffer, to_read);
             if (bytes_read == 0) break;
             
             fwrite(buffer, 1, bytes_read, stdout);
@@ -124,10 +126,10 @@ process_file:
         
         while (lines_printed < head_lines) {
             if (check_sigint()) {
-                sfx_close(fd);
+                sfx_close(config, fd);
                 return -1;  // Interrupted
             }
-            uint32_t bytes_read = sfx_read(fd, buffer, sizeof(buffer));
+            uint32_t bytes_read = sfx_read(config, fd, buffer, sizeof(buffer));
             if (bytes_read == 0) break;
             
             for (uint32_t i = 0; i < bytes_read && lines_printed < head_lines; i++) {
@@ -145,7 +147,7 @@ process_file:
         }
         }
         
-        sfx_close(fd);
+        sfx_close(config, fd);
         
         // Add separator between files if multiple
         if (i < argc - 1) {
