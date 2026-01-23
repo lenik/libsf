@@ -169,6 +169,10 @@ int32_t sfx_getFileListW(drive_config *config, const uint16_t* path, uint16_t* s
 int sfx_openAsDir(drive_config *config, const char* localPath);
 int sfx_getCapacity(drive_config *config, const char* localPath, int64_t* total_size, int64_t* free_size);
 
+// Label operations
+char* sfx_get_label(drive_config *config);
+int sfx_set_label(drive_config *config, const char* label);
+
 // Helper function to check if file descriptor is valid
 // Return value: < -1000 or positive means success, 0 or -1 means failure
 int is_valid_fd(int fd);

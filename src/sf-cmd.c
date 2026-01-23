@@ -541,6 +541,7 @@ extern const CommandDescriptor cmd_mktemp_desc;
 extern const CommandDescriptor cmd_pwd_desc;
 extern const CommandDescriptor cmd_format_desc;
 extern const CommandDescriptor cmd_get_desc;
+extern const CommandDescriptor cmd_label_desc;
 extern const CommandDescriptor cmd_set_desc;
 extern const CommandDescriptor cmd_help_desc;
 extern const CommandDescriptor cmd_quit_desc;
@@ -591,6 +592,7 @@ void install_all_commands(void) {
     register_command(&cmd_pwd_desc);
     register_command(&cmd_format_desc);
     register_command(&cmd_get_desc);
+    register_command(&cmd_label_desc);
     register_command(&cmd_set_desc);
     register_command(&cmd_help_desc);
     register_command(&cmd_quit_desc);

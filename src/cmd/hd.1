@@ -1,0 +1,50 @@
+.TH HD 1 "December 2025" "SF-CMD 1.0.0" "SF-CMD Commands"
+.SH NAME
+hd \- hex dump
+.SH SYNOPSIS
+.B hd
+[\fIOPTION\fR]... [\fIFILE\fR]...
+.SH DESCRIPTION
+Display file contents in hexadecimal format. Shows both hexadecimal representation and printable ASCII characters.
+.SH OPTIONS
+.TP
+.B \-n \fINUM\fR, \fB\-\-length\fR=\fINUM
+Interpret only NUM bytes of input.
+.TP
+.B \-h\fR, \fB\-\-help
+Display help message and exit.
+.SH EXAMPLES
+Display hex dump of a file:
+.PP
+.nf
+.RS
+hd file.bin
+.RE
+.fi
+.PP
+Display first 64 bytes only:
+.PP
+.nf
+.RS
+hd -n 64 file.bin
+.RE
+.fi
+.PP
+Display multiple files:
+.PP
+.nf
+.RS
+hd file1.bin file2.bin
+.RE
+.fi
+.SH OUTPUT FORMAT
+The output shows 16 bytes per line in the format:
+.IP
+offset: xx xx xx xx xx xx xx xx xx xx xx xx xx xx xx xx  |ASCII representation|
+.PP
+Non-printable characters are shown as dots (.) in the ASCII section.
+.SH AUTHOR
+Written by Lenik <libsf@bodz.net>, 2025-2026, GPL.
+.SH SEE ALSO
+.BR strings (1),
+.BR cat (1)

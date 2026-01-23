@@ -1407,3 +1407,68 @@ char* sfx_createTempDir(drive_config *config, const char* prefix, const char* su
     fprintf(stderr, "Error: Failed to create temp directory after 100 attempts\n");
     return NULL;
 }
+
+// Label operations
+char* sfx_get_label(drive_config *config) {
+    const char* label_path = "/.rc/label.txt";
+
+    uint32_t attr = sfx_getAttrEx(config, label_path);
+    if (attr == FILE_ATTR_DIR) {
+        fprintf(stderr, "%s is a directory\n", label_path);
+        return NULL;
+    }
+    if (attr == FILE_ATTR_INVALID) {
+        fprintf(stderr, "%s does not exist\n", label_path);
+        return NULL;
+    }
+
+    char* content = sfx_readHeader(config, label_path, 1024);
+    if (!content) {
+        return NULL;
+    }
+
+    // Trim trailing whitespace/newlines
+    size_t len = strlen(content);
+    while (len > 0 && (content[len-1] == '\n' || content[len-1] == '\r' || content[len-1] == ' ')) {
+        content[--len] = '\0';
+    }
+
+    return content;
+}
+
+int sfx_set_label(drive_config *config, const char* label) {
+    // First ensure the /.rc directory exists
+    uint32_t attr = sfx_getAttrEx(config, "/.rc");
+    if (attr != FILE_ATTR_DIR) {
+        if (attr != FILE_ATTR_INVALID) {
+            fprintf(stderr, "/.rc exists but is not a directory\n");
+            return -1;
+        }
+        int result = sfx_newDir(config, "/.rc");
+        if (result != 0) {
+            logerror_fmt("Failed to create /.rc directory: %s", getErrorName(result));
+            return result;
+        }
+    }
+
+    const char* label_path = "/.rc/label.txt";
+
+    // Create or overwrite the label file
+    int fd = sfx_create(config, label_path);
+    if (fd < 0) {
+        logerror_fmt("Failed to create label file %s: %s", label_path, getErrorName(fd));
+        return fd;
+    }
+
+    // Write the label content
+    size_t label_len = strlen(label);
+    uint32_t written = sfx_write(config, fd, (uint8_t*)label, label_len);
+    if (written != label_len) {
+        logerror_fmt("Failed to write complete label to %s", label_path);
+        sfx_close(config, fd);
+        return -1;
+    }
+
+    sfx_close(config, fd);
+    return 0;
+}

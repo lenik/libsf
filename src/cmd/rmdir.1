@@ -1,0 +1,49 @@
+.TH RMDIR 1 "December 2025" "SF-CMD 1.0.0" "SF-CMD Commands"
+.SH NAME
+rmdir \- remove empty directories
+.SH SYNOPSIS
+.B rmdir
+[\fIOPTION\fR]... \fIDIRECTORY\fR...
+.SH DESCRIPTION
+Remove the DIRECTORY(ies), if they are empty. Directories must contain no files or subdirectories to be removed.
+.SH OPTIONS
+.TP
+.B \-p\fR, \fB\-\-parents
+Remove DIRECTORY and its ancestors. For example, 'rmdir -p a/b/c' is similar to 'rmdir a/b/c; rmdir a/b; rmdir a'.
+.TP
+.B \-v\fR, \fB\-\-verbose
+Output a diagnostic for every directory processed.
+.TP
+.B \-h\fR, \fB\-\-help
+Display help message and exit.
+.SH EXAMPLES
+Remove an empty directory:
+.PP
+.nf
+.RS
+rmdir emptydir
+.RE
+.fi
+.PP
+Remove directory with verbose output:
+.PP
+.nf
+.RS
+rmdir -v olddir
+.RE
+.fi
+.PP
+Remove nested empty directories:
+.PP
+.nf
+.RS
+rmdir -p a/b/c
+.RE
+.fi
+.SH EXIT STATUS
+Returns 0 on success, non-zero on error (e.g., directory not empty, permission denied).
+.SH AUTHOR
+Written by Lenik <libsf@bodz.net>, 2025-2026, GPL.
+.SH SEE ALSO
+.BR mkdir (1),
+.BR rm (1)

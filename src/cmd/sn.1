@@ -1,0 +1,52 @@
+.TH SN 1 "December 2025" "SF-CMD 1.0.0" "SF-CMD Commands"
+.SH NAME
+sn \- serial number
+.SH SYNOPSIS
+.B sn
+[\fIDRIVE\fR]...
+.SH DESCRIPTION
+Show serial number(s) of drive(s). Displays the unique serial number(s) of connected storage device(s).
+.SH OPTIONS
+.TP
+.B \-h\fR, \fB\-\-help
+Display help message and exit.
+.SH ARGUMENTS
+.TP
+.I DRIVE
+Optional drive specification (e.g., A, A:, B, B:). If no drives are specified, shows information for all connected drives.
+.SH EXAMPLES
+Display serial number for all drives:
+.PP
+.nf
+.RS
+sn
+.RE
+.fi
+.PP
+Display serial number for specific drive:
+.PP
+.nf
+.RS
+sn A
+.RE
+.fi
+.PP
+Display serial numbers for multiple drives:
+.PP
+.nf
+.RS
+sn A B
+.RE
+.fi
+.SH OUTPUT
+Shows serial number information in the format:
+.RS
+Drive X: SERIAL_NUMBER
+.RE
+.SH NOTES
+Serial numbers are unique identifiers assigned to each storage device. They are useful for device identification, warranty claims, and support purposes.
+.SH AUTHOR
+Written by Lenik <libsf@bodz.net>, 2025-2026, GPL.
+.SH SEE ALSO
+.BR probe (1),
+.BR df (1)

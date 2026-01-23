@@ -1,0 +1,53 @@
+.TH CAR 1 "December 2025" "SF-CMD 1.0.0" "SF-CMD Commands"
+.SH NAME
+car \- common area read
+.SH SYNOPSIS
+.B car
+[\fIOPTION\fR]... \fIOFFSET\fR \fILENGTH\fR
+.SH DESCRIPTION
+Read data from the common area of the storage device. The common area is a special region used for device-specific data and configuration.
+.SH OPTIONS
+.TP
+.B \-o \fIFILE\fR, \fB\-\-output\fR=\fIFILE
+Write output to FILE instead of stdout.
+.TP
+.B \-h\fR, \fB\-\-help
+Display help message and exit.
+.SH ARGUMENTS
+.TP
+.I OFFSET
+The offset in bytes from the start of the common area to begin reading.
+.TP
+.I LENGTH
+The number of bytes to read. Supports unit suffixes: b=512, k=1024, m=1048576, s=sector_size.
+.SH EXAMPLES
+Read 512 bytes from offset 0:
+.PP
+.nf
+.RS
+car 0 512
+.RE
+.fi
+.PP
+Read 1KB from offset 1024 and save to file:
+.PP
+.nf
+.RS
+car -o output.bin 1024 1k
+.RE
+.fi
+.PP
+Read 1 sector from offset 0:
+.PP
+.nf
+.RS
+car 0 1s
+.RE
+.fi
+.SH NOTES
+The common area is typically used for storing device firmware, configuration data, or other low-level information. Reading from the common area requires appropriate permissions and may not be supported on all devices.
+.SH AUTHOR
+Written by Lenik <libsf@bodz.net>, 2025-2026, GPL.
+.SH SEE ALSO
+.BR caw (1),
+.BR hd (1)

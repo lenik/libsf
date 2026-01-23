@@ -128,6 +128,7 @@ cmd_sources = files(
   'src/cmd/cmd_pwd.c',
   'src/cmd/cmd_format.c',
   'src/cmd/cmd_help.c',
+  'src/cmd/cmd_label.c',
   'src/cmd/cmd_df.c',
   'src/cmd/cmd_tree.c',
   'src/cmd/cmd_du.c',

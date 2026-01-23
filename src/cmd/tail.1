@@ -1,0 +1,60 @@
+.TH TAIL 1 "December 2025" "SF-CMD 1.0.0" "SF-CMD Commands"
+.SH NAME
+tail \- output the last part of files
+.SH SYNOPSIS
+.B tail
+[\fIOPTION\fR]... [\fIFILE\fR]...
+.SH DESCRIPTION
+Print the last 10 lines of each FILE to standard output. With more than one FILE, precede each with a header giving the file name.
+.SH OPTIONS
+.TP
+.B \-n\fR, \fB\-\-lines\fR=\fINUM
+Output the last NUM lines, instead of the last 10.
+.TP
+.B \-c\fR, \fB\-\-bytes\fR=\fINUM
+Output the last NUM bytes of each file.
+.TP
+.B \-f\fR, \fB\-\-follow
+Keep reading file as it grows (not implemented in this version).
+.TP
+.B \-h\fR, \fB\-\-help
+Display help message and exit.
+.SH EXAMPLES
+Display last 10 lines:
+.PP
+.nf
+.RS
+tail file.txt
+.RE
+.fi
+.PP
+Display last 5 lines:
+.PP
+.nf
+.RS
+tail -n 5 file.txt
+.RE
+.fi
+.PP
+Display last 50 bytes:
+.PP
+.nf
+.RS
+tail -c 50 file.txt
+.RE
+.fi
+.PP
+Display last 20 lines of multiple files:
+.PP
+.nf
+.RS
+tail -n 20 file1.txt file2.txt
+.RE
+.fi
+.SH NOTES
+If the first character of NUM is a '+', print beginning with line NUM. For --lines and --bytes, a leading '+' causes it to print beginning with the NUMth item from the start of each file, not from the end.
+.SH AUTHOR
+Written by Lenik <libsf@bodz.net>, 2025-2026, GPL.
+.SH SEE ALSO
+.BR head (1),
+.BR cat (1)
