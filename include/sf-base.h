@@ -70,13 +70,13 @@ void drive_config_init_separators(drive_config *config, const char *dirHead, con
 void drive_config_init(drive_config *config, const char *userName, const char *password, const char *drive, int partition);
 drive_config * drive_config_new(const char *userName, const char *password, const char *drive, int partition);
 void drive_config_destroy(drive_config *config);
-drive_config *drive_config_dup(drive_config *template, const char *drive, int partition);
+drive_config *drive_config_dup(const drive_config *src, const char *drive, int partition);
 
-const char* drive_config_get_drive(drive_config *config);
-int drive_config_get_partition(drive_config *config);
-const char* drive_config_get_user_name(drive_config *config);
-const char* drive_config_get_password(drive_config *config);
-const char* drive_config_get_workdir(drive_config *config);
+const char* drive_config_get_drive(const drive_config *config);
+int drive_config_get_partition(const drive_config *config);
+const char* drive_config_get_user_name(const drive_config *config);
+const char* drive_config_get_password(const drive_config *config);
+const char* drive_config_get_workdir(const drive_config *config);
 
 void drive_config_drive(drive_config *config, const char* drive);
 void drive_config_partition(drive_config *config, int partition);
@@ -84,12 +84,12 @@ void drive_config_user_name(drive_config *config, const char* user_name);
 void drive_config_password(drive_config *config, const char* pwd);
 void drive_config_workdir(drive_config *config, const char* workdir);
 
-bool drive_config_is_active(drive_config *config);
-bool drive_config_is_user_name_specified(drive_config *config);
-bool drive_config_is_password_specified(drive_config *config);
-bool drive_config_is_workdir_specified(drive_config *config);
-bool drive_config_is_drive_specified(drive_config *config);
-bool drive_config_is_partition_specified(drive_config *config);
+bool drive_config_is_active(const drive_config *config);
+bool drive_config_is_user_name_specified(const drive_config *config);
+bool drive_config_is_password_specified(const drive_config *config);
+bool drive_config_is_workdir_specified(const drive_config *config);
+bool drive_config_is_drive_specified(const drive_config *config);
+bool drive_config_is_partition_specified(const drive_config *config);
 
 drive_config *sfx_get_config();
 bool sfx_use(drive_config *config);
@@ -102,15 +102,15 @@ bool drive_config_loadDefaults(drive_config *config);
 
 // Connection management
 drive_config *sfx_init();
-bool sfx_start(drive_config *config);
-bool sfx_stop(drive_config *config);
+bool sfx_start(const drive_config *config);
+bool sfx_stop(const drive_config *config);
 void sfx_setFileListSeparators(drive_config *config, const char *szDirHead, const char *szFileHead, const char *szHeadNameSeparator, const char *szItemSeparator);
 
 // Path manipulation functions
-char* sfx_toRealPath(drive_config *config, char *buf, int buf_size, const char* path);
+char* sfx_toRealPath(const drive_config *config, char *buf, int buf_size, const char* path);
 char* toQPath(char *buf, int buf_size, const char* drive, int partition, const char* path);
 
-uint16_t* sfx_toRealPathW(drive_config *config, uint16_t *buf, int buf_len, const uint16_t* path);
+uint16_t* sfx_toRealPathW(const drive_config *config, uint16_t *buf, int buf_len, const uint16_t* path);
 // uint16_t* toQPathW(uint16_t *buf, int buf_len, const char* drive, const char* path);
 
 // Drive and partition management
@@ -120,58 +120,58 @@ uint64_t sfx_getPartitionSize(const char* drive, int type, int partition);
 int sfx_getPartitionCount(const char* drive);
 
 // File operations with partition prefix
-fileent_list *sfx_readDir(drive_config *config, const char* path, int *errorCode);
-wfileent_list *sfx_readDirW(drive_config *config, const uint16_t* path, int *errorCode);
+fileent_list *sfx_readDir(const drive_config *config, const char* path, int *errorCode);
+wfileent_list *sfx_readDirW(const drive_config *config, const uint16_t* path, int *errorCode);
 // Legacy wrapper for Vala compatibility (returns old "::" separated format)
-char* sfx_readDir_legacy(drive_config *config, const char* path, int *count, int *errorCode);
-uint16_t* sfx_readDirW_legacy(drive_config *config, const uint16_t* path, int *count, int *errorCode);
-int32_t sfx_getFileList(drive_config *config, const char *path, char *szFileList, uint32_t i_len);
-int sfx_delete(drive_config *config, const char* localPath);
-int sfx_rename(drive_config *config, const char* szOldName, const char* szNewName);
-uint32_t sfx_getAttrEx(drive_config *config, const char* localPath);
-int64_t sfx_getSize(drive_config *config, const char* localPath);
+char* sfx_readDir_legacy(const drive_config *config, const char* path, int *count, int *errorCode);
+uint16_t* sfx_readDirW_legacy(const drive_config *config, const uint16_t* path, int *count, int *errorCode);
+int32_t sfx_getFileList(const drive_config *config, const char *path, char *szFileList, uint32_t i_len);
+int sfx_delete(const drive_config *config, const char* localPath);
+int sfx_rename(const drive_config *config, const char* szOldName, const char* szNewName);
+uint32_t sfx_getAttrEx(const drive_config *config, const char* localPath);
+int64_t sfx_getSize(const drive_config *config, const char* localPath);
 
 // create/open functions return fd, need to be closed by sfx_close.
-int sfx_create(drive_config *config, const char* filename);
-int sfx_open(drive_config *config, const char* filename);
-int sfx_openReadOnly(drive_config *config, const char* filename);
-int sfx_openW(drive_config *config, const uint16_t* localPath);
-int sfx_close(drive_config *config, int fd);
+int sfx_create(const drive_config *config, const char* filename);
+int sfx_open(const drive_config *config, const char* filename);
+int sfx_openReadOnly(const drive_config *config, const char* filename);
+int sfx_openW(const drive_config *config, const uint16_t* localPath);
+int sfx_close(const drive_config *config, int fd);
 
-int sfx_newDir(drive_config *config, const char* localPath);
-int sfx_removeDir(drive_config *config, const char* localPath);
-int sfx_format(drive_config *config, const char* rootDir);
+int sfx_newDir(const drive_config *config, const char* localPath);
+int sfx_removeDir(const drive_config *config, const char* localPath);
+int sfx_format(const drive_config *config, const char* rootDir);
 
 // Temporary file/directory management
-char* sfx_createTempFile(drive_config *config, const char* prefix, const char* suffix);
-char* sfx_createTempDir(drive_config *config, const char* prefix, const char* suffix);
+char* sfx_createTempFile(const drive_config *config, const char* prefix, const char* suffix);
+char* sfx_createTempDir(const drive_config *config, const char* prefix, const char* suffix);
 void sfx_cleanupTempFiles(void);
 
 // I/O wrapper functions with slowdown support
 int sfx_get_io_slowdown(void);
 void sfx_set_io_slowdown(int ms);
-uint32_t sfx_read(drive_config *config, int fd, uint8_t *buffer, uint32_t length);
-uint32_t sfx_write(drive_config *config, int fd, uint8_t *buffer, uint32_t length);
-size_t sfx_seek(drive_config *config, int fd, ssize_t offset, int whence);
-uint32_t sfx_seek32(drive_config *config, int fd, int32_t offset, int whence);
-int64_t sfx_seek64(drive_config *config, int fd, int64_t offset, int whence);
-uint32_t sfx_getAttr(drive_config *config, int fd);
+uint32_t sfx_read(const drive_config *config, int fd, uint8_t *buffer, uint32_t length);
+uint32_t sfx_write(const drive_config *config, int fd, uint8_t *buffer, uint32_t length);
+size_t sfx_seek(const drive_config *config, int fd, ssize_t offset, int whence);
+uint32_t sfx_seek32(const drive_config *config, int fd, int32_t offset, int whence);
+int64_t sfx_seek64(const drive_config *config, int fd, int64_t offset, int whence);
+uint32_t sfx_getAttr(const drive_config *config, int fd);
 // Note: sfx_readv not available - SFReadv not implemented in library
 // int sfx_readv(int fd, const struct iovec *iov, int iovcnt);
-int sfx_setSize(drive_config *config, int fd, int64_t size);
-int sfx_getTime(drive_config *config, int fd, int64_t *create_time, int64_t *modify_time, int64_t *access_time);
-int sfx_setTime(drive_config *config, int fd, int64_t *create_time, int64_t *modify_time, int64_t *access_time);
-char *sfx_readHeader(drive_config *config, const char* localPath, int bytes);
+int sfx_setSize(const drive_config *config, int fd, int64_t size);
+int sfx_getTime(const drive_config *config, int fd, int64_t *create_time, int64_t *modify_time, int64_t *access_time);
+int sfx_setTime(const drive_config *config, int fd, int64_t *create_time, int64_t *modify_time, int64_t *access_time);
+char *sfx_readHeader(const drive_config *config, const char* localPath, int bytes);
 
 // Additional file operations
-int sfx_findDirFile(drive_config *config, const char* path, const char* file, char* filename);
-int32_t sfx_getFileListW(drive_config *config, const uint16_t* path, uint16_t* szFileList, uint32_t i_len);
-int sfx_openAsDir(drive_config *config, const char* localPath);
-int sfx_getCapacity(drive_config *config, const char* localPath, int64_t* total_size, int64_t* free_size);
+int sfx_findDirFile(const drive_config *config, const char* path, const char* file, char* filename);
+int32_t sfx_getFileListW(const drive_config *config, const uint16_t* path, uint16_t* szFileList, uint32_t i_len);
+int sfx_openAsDir(const drive_config *config, const char* localPath);
+int sfx_getCapacity(const drive_config *config, const char* localPath, int64_t* total_size, int64_t* free_size);
 
 // Label operations
-char* sfx_get_label(drive_config *config);
-int sfx_set_label(drive_config *config, const char* label);
+char* sfx_get_label(const drive_config *config);
+int sfx_set_label(const drive_config *config, const char* label);
 
 // Helper function to check if file descriptor is valid
 // Return value: < -1000 or positive means success, 0 or -1 means failure

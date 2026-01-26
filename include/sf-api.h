@@ -120,6 +120,12 @@
 #define FILE_ATTR_INVALID ((uint32_t)-1)
 #define FILE_ATTR_DIR	0x00000010
 
+#define PARTITION_TYPE_INVALID  0
+#define PARTITION_TYPE_CDROM    1
+#define PARTITION_TYPE_PUBLIC   2
+#define PARTITION_TYPE_SECURE   3
+#define PARTITION_TYPE_HIDDEN   4
+
     struct TFSLUNInfo {
         uint32_t m_DevLUN;
         uint32_t m_SysLUN;
