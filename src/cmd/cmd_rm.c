@@ -100,7 +100,7 @@ static int delete_recursive(const char* path, int force, int interactive, int ve
         loglog_fmt("Removing directory: %s", path);
     }
     
-    int result = sfx_delete(config, path);
+    int result = sfx_removeDir(config, path);
     if (result != 0) {
         if (!force) {
             logerror_fmt("Failed to remove directory: %s (error code: %d, %s)", 
