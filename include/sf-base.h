@@ -19,8 +19,6 @@
 #define MAX_PATH            512
 
 typedef struct __drive_config {
-    bool active;
-
     char dir_head[DIR_HEAD_MAX + 1];
     char file_head[FILE_HEAD_MAX + 1];
     char head_separator[HEAD_SEPARATOR_MAX + 1];
@@ -91,8 +89,8 @@ bool drive_config_is_workdir_specified(const drive_config *config);
 bool drive_config_is_drive_specified(const drive_config *config);
 bool drive_config_is_partition_specified(const drive_config *config);
 
-drive_config *sfx_get_config();
-bool sfx_use(drive_config *config);
+const drive_config *sfx_get_config();
+bool sfx_use(const drive_config *config);
 
 // Default loading functions
 bool drive_config_loadDefaultPassword(drive_config *config);

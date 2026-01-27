@@ -327,27 +327,27 @@ bool drive_config_loadDefaults(drive_config *config) {
     return true;
 }
 
-drive_config *sfx_get_config() {
+const drive_config *sfx_get_config() {
     return config_in_use;
 }
 
-bool sfx_use(drive_config *config) {
+bool sfx_use(const drive_config *config) {
+    if (config == config_in_use) {
+        return true;
+    }
     if (config_in_use) {
         // stop the previous config
         sfx_stop(config_in_use);
-        config_in_use->active = false;
     }
     if (config) {
-        if (sfx_start(config)) {
-            config_in_use = config;
-            config->active = true;
-            return true;
+        if (!sfx_start(config)) {
+            logwarn("Failed to start new config, using previous config");
+            sfx_start(config_in_use);
+            return false;
         }
-        return false;
-    } else {
-        config_in_use = NULL;
-        return true;
     }
+    config_in_use = config;
+    return true;
 }
 
 drive_config *sfx_init() {

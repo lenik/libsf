@@ -105,7 +105,7 @@ bool remove_drive(const char* drive) {
 drive_config* find_active(void) {
     for (GList *item = config_list; item != NULL; item = item->next) {
         drive_config *config = (drive_config *)item->data;
-        if (config->active) {
+        if (drive_config_is_active(config)) {
             return config;
         }
     }
@@ -122,32 +122,19 @@ drive_config* require_config(void) {
     return config;
 }
 
-bool set_active(drive_config *config) {
-    for (GList *item = config_list; item != NULL; item = item->next) {
-        drive_config *config = (drive_config *)item->data;
-        config->active = false;
-    }
-    config->active = true;
-    return true;
-}
-
 // Set active drive config by drive name
-drive_config* set_active_drive(const char* drive) {
-    // Set all configs to inactive
-    for (GList *item = config_list; item != NULL; item = item->next) {
-        drive_config *config = (drive_config *)item->data;
-        config->active = false;
+drive_config* use_drive(const char* drive) {
+    if (drive == NULL || strlen(drive) == 0) {
+        logerror("set_active_drive: drive is NULL or empty");
+        return NULL;
     }
-    
-    // Find and activate matching config
-    if (drive && strlen(drive) > 0) {
-        for (GList *item = config_list; item != NULL; item = item->next) {
-            drive_config *config = (drive_config *)item->data;
-            config->active = true;
-            return config;
-        }
+    drive_config *config = find_config(drive);
+    if (!config) {
+        logerror_fmt("set_active_drive: drive %s not found", drive);
+        return NULL;
     }
-    return NULL;
+    sfx_use(config);
+    return config;
 }
 
 const char *get_workdir() {
@@ -891,11 +878,10 @@ int main(int argc, char *argv[]) {
     drive_config *default_config = drive_config_dup(config_template, NULL, -1);
     config_list = g_list_append(config_list, default_config);
 
-    if (!sfx_start(default_config)) {
-        fprintf(stderr, "Failed to start default drive connection\n");
+    if (!sfx_use(default_config)) {
+        fprintf(stderr, "Failed to use the default drive\n");
         return 1;
     }
-    set_active(default_config);
 
     // Initialize sf-cmd
     initialize_sf_cmd();
@@ -1037,34 +1023,20 @@ static int drive_change_handler_handle(cli_handler_t* handler, const char* cmd_n
     bool dst_new = false;
     if (!dst_config) {
         dst_config = add_config(drive_switch);
+        if (dst_config == NULL) {
+            logerror_fmt("Invalid drive: %s", drive_switch);
+            return -1;
+        }
         dst_new = true;
     }
 
-    if (dst_config) {
-        if (sf_diskOpen(drive_switch, dst_config->password) != 0) {
-            fprintf(stderr, "Bad drive: %s\n", drive_switch);
-            if (dst_new) {
-                remove_config(dst_config);
-            }
-            return -1;
-        }
-    }
-
-    if (dst_config) {
-        set_active(dst_config);
-    } else {
-        fprintf(stderr, "Failed to create configuration for drive: %s\n", drive_switch);
-        // Try to restore old drive
-        if (old_drive && strlen(old_drive) > 0) {
-            if (sf_diskOpen(old_drive, old_config->password) == 0) {
-                set_active(old_config);
-            } else {
-                logerror_fmt("Failed to reopen old drive: %s", old_drive);
-            }
+    if (! sfx_use(dst_config)) {
+        logerror_fmt("Failed to use the drive: %s", drive_switch);
+        if (dst_new) {
+            remove_config(dst_config);
         }
         return -1;
     }
-    
     return 0;
 }
 
