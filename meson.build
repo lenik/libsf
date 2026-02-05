@@ -254,7 +254,7 @@ install_headers(
   'include/sf-cmd.h',
   'include/fsshellc_lib.h',
   'include/logger.h',
-  'include/logging.h',
+  'include/logging-sf.h',
   'include/prefix_map.h',
   'include/args.h',
   'include/opt_parser.h',

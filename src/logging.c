@@ -1,6 +1,5 @@
-#include "logging.h"
+#include "logging-sf.h"
 #include "logger.h"
-#include <stdio.h>
 #include <stdarg.h>
 
 // ANSI color codes

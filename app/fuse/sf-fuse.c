@@ -9,7 +9,7 @@
 
 #include <fuse.h>
 
-#include "logging.h"
+#include "logging-sf.h"
 #include "sf-fuse.h"
 
 // External state from sf-fuse-impl.c

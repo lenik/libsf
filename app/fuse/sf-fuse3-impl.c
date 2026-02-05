@@ -12,7 +12,7 @@
 #include <sys/time.h>
 #include <sys/statvfs.h>
 
-#include "logging.h"
+#include "logging-sf.h"
 #include "sf-base.h"
 #include "sf-fuse3.h"
 #include "string_list.h"

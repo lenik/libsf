@@ -2,7 +2,7 @@
 #include "fsshellx.h"
 #include "sf-api.h"
 #include "sf-base.h"
-#include "logging.h"
+#include "logging-sf.h"
 #include "opt_parser.h"
 #include <stdio.h>
 #include <string.h>

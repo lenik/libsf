@@ -86,7 +86,7 @@ static void print_tree_recursive(const char* path, const char* prefix, int is_la
         printf("%s", (i == entry_count - 1) ? "└── " : "├── ");
         
         if (is_dir) {
-            printf("%s%s%s\n", COLOR_DIR, name, COLOR_RESET);
+            printf("%s%s/%s\n", COLOR_DIR, name, COLOR_RESET);
         } else {
             printf("%s%s%s\n", COLOR_FILE, name, COLOR_RESET);
         }

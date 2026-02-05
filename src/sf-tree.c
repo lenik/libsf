@@ -7,9 +7,11 @@
 
 #include "sf-base.h"
 #include "sf-api.h"
-#include "logging.h"
+#include "logging-sf.h"
 
 #define BUFFER_SIZE 4096
+#define COLOR_DIR   "\033[1;34m"
+#define COLOR_RESET "\033[0m"
 #define MAX_DEPTH 100
 
 // Global variables for options (keeping only the ones specific to this tool)
@@ -176,11 +178,17 @@ static int tree_directory(const char* path, const char* prefix, int depth, int i
         // Print prefix
         printf("%s", prefix);
         
-        // Print branch characters
+        // Print branch characters, highlight dirs with ANSI, append '/' to dirs
         if (i == entry_count - 1) {
-            printf("└── %s\n", entries[i]);
+            if (is_dir[i])
+                printf("└── %s%s/%s\n", COLOR_DIR, entries[i], COLOR_RESET);
+            else
+                printf("└── %s\n", entries[i]);
         } else {
-            printf("├── %s\n", entries[i]);
+            if (is_dir[i])
+                printf("├── %s%s/%s\n", COLOR_DIR, entries[i], COLOR_RESET);
+            else
+                printf("├── %s\n", entries[i]);
         }
         
         // Recursively print subdirectories

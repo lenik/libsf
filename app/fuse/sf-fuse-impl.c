@@ -13,7 +13,7 @@
 #include <sys/statvfs.h>
 #include <sys/vfs.h>
 
-#include "logging.h"
+#include "logging-sf.h"
 #include "sf-base.h"
 #include "sf-fuse.h"
 #include "string_list.h"

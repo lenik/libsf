@@ -4,7 +4,7 @@
 #include <stdbool.h>
 #include "sf-base.h"
 #include "sf-api.h"
-#include "logging.h"
+#include "logging-sf.h"
 #include "string_list.h"
 
 // Test statistics

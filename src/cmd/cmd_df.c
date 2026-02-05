@@ -3,7 +3,7 @@
 #include <string.h>
 #include "sf-api.h"
 #include "cdrom.h"
-#include "logging.h"
+#include "logging-sf.h"
 #ifdef __linux__
 #include <sys/stat.h>
 #include <unistd.h>

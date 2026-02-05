@@ -9,7 +9,7 @@
 
 #include "sf-base.h"
 #include "sf-api.h"
-#include "logging.h"
+#include "logging-sf.h"
 
 #define BUFFER_SIZE 4096
 

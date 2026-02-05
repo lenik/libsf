@@ -4,7 +4,7 @@
 #include <stdio.h>
 #include <stdbool.h>
 #include "fsshellc_lib.h"
-#include "logging.h"
+#include "logging-sf.h"
 #include "sf-api.h"
 
 #define LOG_BEGIN(fmt, ...) loglog_fmt("Invoke %s(" fmt ")", __func__, ##__VA_ARGS__)
@@ -515,7 +515,7 @@ uint32_t sf_read(int fd, uint8_t *p_buffer, uint32_t i_len) {
 //     return ret;
 // }
 
-uint32_t sf_write(int fd, uint8_t *p_buffer, uint32_t i_len) {
+uint32_t sf_write(int fd, const uint8_t *p_buffer, uint32_t i_len) {
     // Check if this is a consecutive call (same fd, regardless of buffer pointer)
     bool is_consecutive = (write_stats.fd == fd);
 

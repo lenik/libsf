@@ -5,7 +5,7 @@
 
 #include "sf-base.h"
 #include "sf-api.h"
-#include "logging.h"
+#include "logging-sf.h"
 
 #define MAX_DRIVES 32
 

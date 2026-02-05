@@ -6,7 +6,7 @@
 #include <string.h>
 #include "sf-base.h"
 #include "sf-api.h"
-#include "logging.h"
+#include "logging-sf.h"
 #include "prefix_map.h"
 #include "args.h"
 

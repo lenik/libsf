@@ -19,6 +19,7 @@ typedef struct {
     const char* color_info;
     const char* color_log;
     const char* color_debug;
+    const char* color_trace;
     const char* color_reset;
 } logger_t;
 
@@ -36,6 +37,7 @@ void logger_mesg(const logger_t* logger, const char* message);
 void logger_info(const logger_t* logger, const char* message);
 void logger_log(const logger_t* logger, const char* message);
 void logger_debug(const logger_t* logger, const char* message);
+void logger_trace(const logger_t* logger, const char* message);
 
 // Format versions (with format specifiers)
 void logger_error_fmt(const logger_t* logger, const char* format, ...);
@@ -44,6 +46,7 @@ void logger_mesg_fmt(const logger_t* logger, const char* format, ...);
 void logger_info_fmt(const logger_t* logger, const char* format, ...);
 void logger_log_fmt(const logger_t* logger, const char* format, ...);
 void logger_debug_fmt(const logger_t* logger, const char* format, ...);
+void logger_trace_fmt(const logger_t* logger, const char* format, ...);
 
 #ifdef __cplusplus
 }

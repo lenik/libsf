@@ -1,6 +1,6 @@
 #include "sf-base.h"
 #include "sf-api.h"
-#include "logging.h"
+#include "logging-sf.h"
 #include "fileent_list.h"
 #include "wfileent_list.h"
 #include "wstring.h"
@@ -1410,7 +1410,7 @@ char* sfx_createTempDir(const drive_config *config, const char* prefix, const ch
 
 // Label operations
 char* sfx_get_label(const drive_config *config) {
-    const char* label_path = "/.rc/label.txt";
+    const char* label_path = "/.rc/LABEL";
 
     uint32_t attr = sfx_getAttrEx(config, label_path);
     if (attr == FILE_ATTR_DIR) {
@@ -1451,7 +1451,7 @@ int sfx_set_label(const drive_config *config, const char* label) {
         }
     }
 
-    const char* label_path = "/.rc/label.txt";
+    const char* label_path = "/.rc/LABEL";
 
     // Create or overwrite the label file
     int fd = sfx_create(config, label_path);

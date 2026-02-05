@@ -8,7 +8,7 @@
 #define FUSE_USE_VERSION 30
 #include <fuse3/fuse.h>
 
-#include "logging.h"
+#include "logging-sf.h"
 #include "sf-fuse3.h"
 
 // External state from sf-fuse3-impl.c

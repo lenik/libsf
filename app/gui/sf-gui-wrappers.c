@@ -1,7 +1,7 @@
 // Wrapper functions for Vala bindings (since macros can't be bound directly)
 // This file is only compiled for the GUI application
 
-#include "logging.h"
+#include "logging-sf.h"
 #include "logger.h"
 #include <stdio.h>
 #include <stdarg.h>

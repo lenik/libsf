@@ -1,6 +1,6 @@
 #include "sf-api.h"
 #include "sf-base.h"
-#include "logging.h"
+#include "logging-sf.h"
 
 #include <stdio.h>
 #include <stdlib.h>

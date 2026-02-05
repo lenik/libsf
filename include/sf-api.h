@@ -199,7 +199,7 @@ uint32_t sf_seek32(int fd, int32_t i_pos, int nMode);
 int64_t sf_seek64(int fd, int64_t i_pos, int nMode);
 uint32_t sf_read(int fd, uint8_t *p_buffer, uint32_t i_len);
 int sf_readv(int fd, const struct iovec *p_iovec, int i_blocks);
-uint32_t sf_write(int fd, uint8_t *p_buffer, uint32_t i_len);
+uint32_t sf_write(int fd, const uint8_t *p_buffer, uint32_t i_len);
 int64_t sf_getSize(int fd);
 int sf_setSize(int fd, int64_t nSize);
 int sf_getTime(int fd, int64_t *nCreateTime, int64_t *nModifyTime, int64_t *nAccessTime);

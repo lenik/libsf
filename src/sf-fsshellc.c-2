@@ -1,7 +1,7 @@
 #define SF_NO_WRAP 1
 
 #include "fsshellc_lib.h"
-#include "logging.h"
+#include "logging-sf.h"
 #include "sf-api.h"
 
 int sf_diskSetDriverMode(int nDriverMode) {

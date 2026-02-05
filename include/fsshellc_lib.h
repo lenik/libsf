@@ -654,7 +654,7 @@ extern uint32_t SFSeek32(int fd, int32_t i_pos, int nMode);
 extern int64_t SFSeek64(int fd, int64_t i_pos, int nMode);
 extern uint32_t SFRead(int fd, uint8_t *p_buffer, uint32_t i_len);
 extern int SFReadv ( int fd, const struct iovec *p_iovec, int i_blocks );
-extern uint32_t SFWrite(int fd, uint8_t *p_buffer, uint32_t i_len);
+extern uint32_t SFWrite(int fd, const uint8_t *p_buffer, uint32_t i_len);
 extern int64_t SFGetSize(int fd);
 extern int SFSetSize(int fd, int64_t nSize);
 extern int SFGetTime(int fd, int64_t * nCreateTime, int64_t * nModifyTime, int64_t * nAccessTime);

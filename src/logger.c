@@ -10,6 +10,7 @@
 #define COLOR_INFO    "\033[1;32m"  // Bright green
 #define COLOR_LOG     "\033[1;37m"  // Gray
 #define COLOR_DEBUG   "\033[1;90m"  // Light gray
+#define COLOR_TRACE   "\033[1;90m"  // Light gray
 
 void logger_set_level(logger_t* logger, int value) {
     if (logger) {
@@ -157,3 +158,14 @@ void logger_debug_fmt(const logger_t* logger, const char* format, ...) {
     }
 }
 
+void logger_trace_fmt(const logger_t* logger, const char* format, ...) {
+    if (!logger) return;
+    if (logger->level >= 5) {
+        va_list args;
+        va_start(args, format);
+        printf("%s%s TRACE: ", logger->color_trace, logger->header);
+        vprintf(format, args);
+        printf("%s\n", logger->color_reset);
+        va_end(args);
+    }
+}

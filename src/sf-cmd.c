@@ -3,7 +3,7 @@
 #include "sf-api.h"
 #include "args.h"
 #include "cli_parser.h"
-#include "logging.h"
+#include "logging-sf.h"
 #include "prefix_map.h"
 
 #include <glib.h>
