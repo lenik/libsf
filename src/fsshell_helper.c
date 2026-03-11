@@ -1,7 +1,7 @@
 ﻿
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <errno.h>
 #include <string.h>
 
 #if defined (__ANDROID__) || defined( __linux )

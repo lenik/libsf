@@ -6,12 +6,13 @@
 #pragma warning(once:4996)
 #endif
 
+#include <sys/stat.h>
+
+#include <errno.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <string.h>
-#include <errno.h>
 #include <time.h>
-#include <fcntl.h>
-#include <sys/stat.h>
 
 #ifdef _MSC_VER
 #ifdef _WIN32

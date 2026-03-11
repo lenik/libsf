@@ -1,5 +1,0 @@
-#!/bin/bash
-bindir=$(readlink -f "${0%/*}")
-projectdir=$(readlink -f "${bindir%/*}")
-LD_LIBRARY_PATH=${LD_LIBRARY_PATH}:"$projectdir/lib/linux/x86_64"
-exec "$projectdir/build/app/burner/sf-burner" "$@"

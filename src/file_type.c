@@ -1,8 +1,9 @@
+#include "file_type.h"
+
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <stdint.h>
-#include "file_type.h"
 
 // Detect file type from header bytes and filename
 // Returns a newly allocated string describing the file type

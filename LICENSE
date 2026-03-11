@@ -1,7 +1,7 @@
 GNU GENERAL PUBLIC LICENSE
 Version 3, 29 June 2007
 
-Copyright (C) 2025-2026 Lenik <libsf@bodz.net>
+Copyright (C) 2025-2026 Lenik <sfsdk@bodz.net>
 
 This program is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
@@ -21,6 +21,6 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 SF-SDK - Secure File System SDK
 Command line tools and libraries for secure file system operations
 
-Author: Lenik <libsf@bodz.net>
+Author: Lenik <sfsdk@bodz.net>
 Copyright: 2025-2026
 License: GPL-3.0-or-later

@@ -1,0 +1,50 @@
+.TH SYSVAR 1 "December 2025" "SF-CMD 1.0.0" "SF-CMD Commands"
+.SH NAME
+sysvar \- display system variables
+.SH SYNOPSIS
+.B sysvar
+[\fIVARIABLE\fR]
+.SH DESCRIPTION
+Gets or sets system variables. Without arguments, displays all available system variables. With a variable name, displays the value of that specific variable.
+.SH VARIABLES
+The following system variables can be managed:
+.RS
+.TP
+io_slowdown
+I/O slowdown delay in milliseconds
+.TP
+loglevel
+Logging verbosity level (0-5)
+.TP
+drive
+Current drive letter (A, B, etc.)
+.TP
+partition
+Current partition number
+.TP
+password
+Device access password
+.RE
+.SH EXAMPLES
+Display all system variables:
+.PP
+.nf
+.RS
+sysvar
+.RE
+.fi
+.PP
+Display specific variable:
+.PP
+.nf
+.RS
+sysvar io_slowdown
+.RE
+.fi
+.SH NOTES
+System variables control various aspects of the SF shell behavior and device interaction. Changes to some variables may require restarting operations or reconnecting to devices.
+.SH AUTHOR
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+.SH SEE ALSO
+.BR status (1),
+.BR set (1)

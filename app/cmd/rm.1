@@ -1,0 +1,42 @@
+.TH RM 1 "December 2025" "SF-CMD 1.0.0" "SF-CMD Commands"
+.SH NAME
+rm \- remove files and directories
+.SH SYNOPSIS
+.B rm
+[\fIOPTION\fR]... \fIFILE\fR...
+.SH DESCRIPTION
+Remove (unlink) the FILE(s).
+.SH OPTIONS
+.TP
+.B \-r, \-R
+Remove directories and their contents recursively.
+.TP
+.B \-f
+Force removal, ignore nonexistent files.
+.TP
+.B \-i
+Prompt before every removal.
+.TP
+.B \-h
+Display help message and exit.
+.SH EXAMPLES
+Remove a file:
+.PP
+.nf
+.RS
+rm file.txt
+.RE
+.fi
+.PP
+Remove a directory recursively:
+.PP
+.nf
+.RS
+rm -r directory
+.RE
+.fi
+.SH AUTHOR
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+.SH SEE ALSO
+.BR rmdir (1),
+.BR mkdir (1)

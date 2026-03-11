@@ -1,0 +1,47 @@
+.TH FORMAT 1 "December 2025" "SF-CMD 1.0.0" "SF-CMD Commands"
+.SH NAME
+format \- format filesystem
+.SH SYNOPSIS
+.B format
+[\fIOPTION\fR]
+.SH DESCRIPTION
+Format the current drive partition. This will erase all data on the partition and create a new filesystem.
+.SH WARNING
+.TP
+.B DANGER: This operation will permanently erase all data on the partition!
+.br
+Make sure to backup any important data before formatting.
+.br
+By default, the current drive label will be displayed and you will be asked to re-type it for confirmation.
+.SH OPTIONS
+.TP
+.B \-y\fR, \fB\-\-yes
+Skip the confirmation prompt and proceed directly with formatting.
+.TP
+.B \-h\fR, \fB\-\-help
+Display help message and exit.
+.SH EXAMPLES
+Format the current drive with confirmation:
+.PP
+.nf
+.RS
+format
+.RE
+.fi
+.PP
+Format the current drive without confirmation:
+.PP
+.nf
+.RS
+format -y
+.RE
+.fi
+.SH NOTES
+Formatting creates a new filesystem on the partition. After formatting, the partition will be empty and ready for use. This operation cannot be undone.
+.PP
+If a drive label is set, you must re-type it exactly to confirm. If no label is set, you must type 'CONFIRM' to proceed.
+.SH AUTHOR
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+.SH SEE ALSO
+.BR fix (1),
+.BR label (1)

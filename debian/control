@@ -1,28 +1,41 @@
-Source: libsf
-Section: utils
+Source: sfsdk
+Section: libs
 Priority: optional
-Maintainer: Lenik <libsf@bodz.net>
-Build-Depends: debhelper (>= 13), gcc, make, valac, libgtk-3-dev, libfuse3-dev, libmagic-dev
+Maintainer: Lenik <sfsdk@bodz.net>
+Build-Depends:
+ debhelper-compat (= 13),
+ gcc,
+ meson,
+ ninja-build,
+ pkg-config,
+ valac,
+ libbas-c-dev,
+ libglib2.0-dev,
+ libgtk-3-dev,
+ libfuse3-dev,
+ libmagic-dev
 Standards-Version: 4.6.0
-Homepage: https://github.com/yourusername/libsf
+Homepage: https://github.com/lenik/libsf
 
-Package: libsf
+Package: libsf1
 Architecture: any
-Depends: ${shlibs:Depends}, ${misc:Depends}, libfuse3-3, libmagic1
-Description: SF Storage Device SDK
- A comprehensive SDK for interacting with SF (seczure) storage devices.
- Provides command-line tools, GUI applications, and a FUSE filesystem driver.
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Description: SF Storage Device runtime library
+ Shared library for interacting with SF (seczure) storage devices.
  .
- Features:
-  - Interactive command shell (sf-cmd) with 30+ built-in commands
-  - GTK3 file manager (sf-gui)
-  - ISO creation and burning utility (sf-burner)
-  - FUSE filesystem driver for mounting devices
-  - Various command-line utilities (ls, tree, du, push, pull, etc.)
 
 Package: libsf-dev
 Architecture: any
-Depends: libsf (= ${binary:Version}), ${misc:Depends}
-Description: Development files for SF Storage Device SDK
- Headers and libraries for developing applications using the SF SDK.
+Depends: libsf1 (= ${binary:Version}), ${misc:Depends}
+Section: libdevel
+Description: Development files for the SF Storage Device library
+ Headers and pkg-config file for developing applications using libsf.
+
+Package: sf-utils
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Section: utils
+Description: SF Storage Device command-line tools and applications
+ Command-line utilities and applications (including GUI tools) for managing SF
+ (seczure) storage devices.
 

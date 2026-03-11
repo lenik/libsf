@@ -1,0 +1,31 @@
+.TH PRINTF 1 "December 2025" "SF-CMD 1.0.0" "SF-CMD Commands"
+.SH NAME
+printf \- print formatted text
+.SH SYNOPSIS
+.B printf
+[\fITEXT\fR]...
+.SH DESCRIPTION
+Prints the specified text to stdout without a trailing newline. Unlike echo, printf does not automatically append a newline character.
+.SH EXAMPLES
+Print text without newline:
+.PP
+.nf
+.RS
+printf "Hello World"
+.RE
+.fi
+.PP
+Print multiple arguments without spaces or newlines:
+.PP
+.nf
+.RS
+printf "Hello" " " "World"
+.RE
+.fi
+.SH NOTES
+This is a simplified version of printf that only outputs the provided text without formatting capabilities. Use echo for more typical output needs.
+.SH AUTHOR
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+.SH SEE ALSO
+.BR echo (1),
+.BR println (1)

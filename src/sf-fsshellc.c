@@ -1,11 +1,13 @@
 #define SF_NO_WRAP 1
 
-#include <string.h>
-#include <stdio.h>
-#include <stdbool.h>
 #include "fsshellc_lib.h"
-#include "logging-sf.h"
 #include "sf-api.h"
+
+#include <bas/log/uselog.h>
+
+#include <stdbool.h>
+#include <stdio.h>
+#include <string.h>
 
 #define LOG_BEGIN(fmt, ...) loglog_fmt("Invoke %s(" fmt ")", __func__, ##__VA_ARGS__)
 #define LOG_BEGIN2(fmt, ...) logdebug_fmt("Invoke %s(" fmt ")", __func__, ##__VA_ARGS__)

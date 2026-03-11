@@ -79,7 +79,11 @@ sudo cp bin/* /usr/local/bin/
 
 ### Debian Package
 
-See `debian/` directory for Debian packaging files.
+The Debian packaging builds three binary packages:
+
+- **`libsf1`**: runtime shared library
+- **`libsf-dev`**: headers + `pkg-config` metadata for development
+- **`sf-utils`**: command-line tools and applications (including GUI/FUSE helpers, if built)
 
 ```bash
 dpkg-buildpackage -b
@@ -209,7 +213,7 @@ make -C test test_args
 
 ## License
 
-Copyright (C) 2025 Lenik <libsf@bodz.net>
+Copyright (C) 2025 Lenik <sfsdk@bodz.net>
 
 This program is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
@@ -226,7 +230,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 ## Author
 
-Lenik <libsf@bodz.net> - 2025
+Lenik <sfsdk@bodz.net> - 2025
 
 ## Contributing
 
@@ -235,5 +239,5 @@ style and includes appropriate documentation.
 
 ## Support
 
-For issues and questions, please contact: libsf@bodz.net
+For issues and questions, please contact: sfsdk@bodz.net
 

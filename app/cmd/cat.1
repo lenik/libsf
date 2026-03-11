@@ -1,0 +1,36 @@
+.TH CAT 1 "December 2025" "SF-CMD 1.0.0" "SF-CMD Commands"
+.SH NAME
+cat \- concatenate files and print on the standard output
+.SH SYNOPSIS
+.B cat
+[\fIOPTION\fR]... [\fIFILE\fR]...
+.SH DESCRIPTION
+Concatenate FILE(s) to standard output.
+.SH OPTIONS
+.TP
+.B \-n
+Number all output lines.
+.TP
+.B \-h
+Display help message and exit.
+.SH EXAMPLES
+Display file contents:
+.PP
+.nf
+.RS
+cat file.txt
+.RE
+.fi
+.PP
+Display multiple files:
+.PP
+.nf
+.RS
+cat file1.txt file2.txt
+.RE
+.fi
+.SH AUTHOR
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+.SH SEE ALSO
+.BR head (1),
+.BR tail (1)

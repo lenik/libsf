@@ -1,8 +1,10 @@
 // Wrapper functions for Vala bindings (since macros can't be bound directly)
 // This file is only compiled for the GUI application
 
-#include "logging-sf.h"
-#include "logger.h"
+// #undef LOGGER_NAME
+// #define LOGGER_NAME "sf"
+#include <bas/log/uselog.h>
+
 #include <stdio.h>
 #include <stdarg.h>
 
@@ -20,61 +22,61 @@
 
 // Wrapper functions for Vala bindings
 void log_more(void) {
-    logger_more(&sf_logger);
+    logger_more(&LOGGER);
 }
 
 void log_less(void) {
-    logger_less(&sf_logger);
+    logger_less(&LOGGER);
 }
 
 void loginfo(const char* message) {
-    logger_info(&sf_logger, message);
+    logger_info(&LOGGER, message);
 }
 
 void loginfo_fmt(const char* format, ...) {
     va_list args;
     va_start(args, format);
-    if (sf_logger.level >= 2) {
-        printf("%s%s INFO: ", sf_logger.color_info, sf_logger.header);
+    if (LOGGER.level >= 2) {
+        printf("%s%s INFO: ", LOGGER.color_info, LOGGER.header);
         vprintf(format, args);
-        printf("%s\n", sf_logger.color_reset);
+        printf("%s\n", LOGGER.color_reset);
     }
     va_end(args);
 }
 
 void logwarn(const char* message) {
-    logger_warn(&sf_logger, message);
+    logger_warn(&LOGGER, message);
 }
 
 void logwarn_fmt(const char* format, ...) {
     va_list args;
     va_start(args, format);
-    if (sf_logger.level >= 0) {
-        fprintf(stderr, "%s%s WARN: ", sf_logger.color_warn, sf_logger.header);
+    if (LOGGER.level >= 0) {
+        fprintf(stderr, "%s%s WARN: ", LOGGER.color_warn, LOGGER.header);
         vfprintf(stderr, format, args);
-        fprintf(stderr, "%s\n", sf_logger.color_reset);
+        fprintf(stderr, "%s\n", LOGGER.color_reset);
     }
     va_end(args);
 }
 
 void logerror(const char* message) {
-    logger_error(&sf_logger, message);
+    logger_error(&LOGGER, message);
 }
 
 void logerror_fmt(const char* format, ...) {
     va_list args;
     va_start(args, format);
-    fprintf(stderr, "%s%s ERROR: ", sf_logger.color_error, sf_logger.header);
+    fprintf(stderr, "%s%s ERROR: ", LOGGER.color_error, LOGGER.header);
     vfprintf(stderr, format, args);
-    fprintf(stderr, "%s\n", sf_logger.color_reset);
+    fprintf(stderr, "%s\n", LOGGER.color_reset);
     va_end(args);
 }
 
 int get_loglevel(void) {
-    return logger_get_level(&sf_logger);
+    return logger_get_level(&LOGGER);
 }
 
 void set_loglevel(int value) {
-    logger_set_level(&sf_logger, value);
+    logger_set_level(&LOGGER, value);
 }
 

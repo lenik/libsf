@@ -1,10 +1,12 @@
-project('libsf', ['c', 'vala'],
-  version : '1.0.0',
-  license : 'GPL-3.0-or-later',
-  default_options : [
-    'warning_level=1',
-    'c_std=c99',
-  ]
+project(
+    'sf',
+    ['c', 'vala'],
+    version: '1.0.0',
+    license: 'GPL-3.0-or-later',
+    default_options: [
+        'warning_level=1',
+        'c_std=c99',
+    ],
 )
 
 # Configuration
@@ -18,6 +20,7 @@ bindir = get_option('bindir')
 libdir = get_option('libdir')
 includedir = get_option('includedir')
 mandir = get_option('mandir')
+pkgdatadir = get_option('datadir') / meson.project_name()
 
 conf_data.set_quoted('PREFIX', prefix)
 conf_data.set_quoted('BINDIR', prefix / bindir)
@@ -27,254 +30,272 @@ conf_data.set_quoted('MANDIR', prefix / mandir)
 conf_data.set_quoted('SF_MANDIR', prefix / mandir / 'sf-cmd')
 
 # Generate config.h
-configure_file(
-  output : 'config.h',
-  configuration : conf_data
-)
+configure_file(output: 'config.h', configuration: conf_data)
 
-# Add config directory to include path
-config_inc = include_directories('.')
-
-# Dependencies
+fs = import('fs')
 cc = meson.get_compiler('c')
-dl_dep = cc.find_library('dl')
-pthread_dep = dependency('threads')
-magic_dep = cc.find_library('magic')
-glib_dep = dependency('glib-2.0')
 
-# Check for architecture-specific library directory
-arch = host_machine.cpu_family()
-if arch == 'x86_64'
-  lib_arch_dir = 'lib/linux/x86_64'
-elif arch == 'aarch64'
-  lib_arch_dir = 'lib/linux/aarch64'
-elif arch == 'loongarch64'
-  lib_arch_dir = 'lib/linux/loongarch64'
+bas_dep = cc.find_library('bas-c')
+dl_dep = cc.find_library('dl')
+glib_dep = dependency('glib-2.0')
+magic_dep = cc.find_library('magic')
+
+pthread_dep = dependency('threads')
+
+# SDK libraries - detect architecture and use appropriate library directory
+target_cpu = build_machine.cpu_family()
+
+# Map Meson CPU family to SDK directory names
+arch_map = {
+    'x86': 'x86',
+    'x86_64': 'x86_64',
+    'arm': 'arm/arm-linux-gnueabihf',
+    'aarch64': 'arm64/aarch64-linux',
+    'loongarch64': 'loongarch64',
+    'mips64': 'mips64el',
+    'mips': 'mipsel',
+}
+
+# Get architecture-specific SDK library directory
+if arch_map.has_key(target_cpu)
+    arch_dirname = arch_map[target_cpu]
 else
-  lib_arch_dir = 'lib/linux/' + arch
+    # Fallback: try to use target_cpu directly
+    arch_dirname = target_cpu
 endif
 
+sdklibdir = meson.project_source_root() / 'lib' / 'linux' / arch_dirname
+
+# install sdklibdir/* to libdir
+install_subdir(
+    sdklibdir,
+    install_dir: libdir,
+    strip_directory: true,
+)
+
 # Find fsshellc library
-fsshellc_lib_path = meson.current_source_dir() / lib_arch_dir
-fsshellc_dep = cc.find_library('fsshellc', dirs : fsshellc_lib_path)
+fsshellc_dep = cc.find_library('fsshellc', dirs: sdklibdir)
 
 # Find fsshell library (provides SH functions like SHInit, SHGetDriveList, etc.)
-fsshell_dep = cc.find_library('fsshell', dirs : fsshellc_lib_path)
+fsshell_dep = cc.find_library('fsshell', dirs: sdklibdir)
 
 # Common dependencies for executables that use fsshelllib.c
-common_exec_deps = [fsshellc_dep, dl_dep, pthread_dep]
+exe_deps = [fsshellc_dep, dl_dep, pthread_dep, bas_dep]
 if fsshell_dep.found()
-  common_exec_deps += [fsshell_dep]
+    exe_deps += [fsshell_dep]
 endif
 
 # Include directories
-inc_dirs = include_directories('include')
+exe_inc = include_directories(
+    'src',
+    '.',
+)
 
 # Common compile arguments
-common_cargs = [
-  '-D_FILE_OFFSET_BITS=64',
-  '-D_GNU_SOURCE',
-  '-Wno-format-truncation',
-  '-Wa,--noexecstack'
+cflags = [
+    '-D_FILE_OFFSET_BITS=64',
+    '-D_GNU_SOURCE',
+    '-Wno-format-truncation',
+    '-Wa,--noexecstack',
 ]
 
 # Common link arguments
-common_link_args = [
-  '-Wl,-z,noexecstack'
-]
+ldflags = ['-Wl,-z,noexecstack']
 
 # Common source files
-common_sources = files(
-  'src/logger.c',
-  'src/logging.c',
-  'src/sf-api.c',
-  'src/sf-base.c',
-  'src/sf-fsshellc.c',
-  'src/fsshell.c',
-  'src/fsshellx.c',
-  'src/file_type.c',
-  'src/util/wstring_list.c',
-  'src/util/wstring.c',
-  'src/util/string_list.c',
-  'src/util/fileent_list.c',
-  'src/util/wfileent_list.c'
+c_sources = files(
+    'src/file_type.c',
+    'src/fsshell.c',
+    'src/fsshellx.c',
+    'src/sf-api.c',
+    'src/sf-base.c',
+    'src/sf-fsshellc.c',
 )
 
-# Utility sources
-util_sources = files(
-  'src/util/prefix_map.c',
-  'src/util/args.c',
-  'src/util/opt_parser.c',
-  'src/cli_parser.c'
+libsf = library(
+    'sf',
+    c_sources,
+    'src/module.c',
+    dependencies: exe_deps,
+    include_directories: exe_inc,
+    c_args: cflags + ['-DLOGGER_NAME=sf'],
+    version: meson.project_version(),
+    soversion: '1',
+    install: true,
+    install_rpath: libdir,
+    build_rpath: sdklibdir,
 )
 
-# Command sources
-cmd_sources = files(
-  'src/cmd/cmd_ls.c',
-  'src/cmd/cmd_cd.c',
-  'src/cmd/cmd_mkdir.c',
-  'src/cmd/cmd_rm.c',
-  'src/cmd/cmd_rmdir.c',
-  'src/cmd/cmd_mv.c',
-  'src/cmd/cmd_cp.c',
-  'src/cmd/cmd_cat.c',
-  'src/cmd/cmd_echo.c',
-  'src/cmd/cmd_printf.c',
-  'src/cmd/cmd_println.c',
-  'src/cmd/cmd_echoli.c',
-  'src/cmd/cmd_echoln.c',
-  'src/cmd/cmd_sort.c',
-  'src/cmd/cmd_mktemp.c',
-  'src/cmd/cmd_pwd.c',
-  'src/cmd/cmd_format.c',
-  'src/cmd/cmd_help.c',
-  'src/cmd/cmd_label.c',
-  'src/cmd/cmd_df.c',
-  'src/cmd/cmd_tree.c',
-  'src/cmd/cmd_du.c',
-  'src/cmd/cmd_find.c',
-  'src/cmd/cmd_alias.c',
-  'src/cmd/cmd_touch.c',
-  'src/cmd/cmd_status.c',
-  'src/cmd/cmd_hd.c',
-  'src/cmd/cmd_strings.c',
-  'src/cmd/cmd_head.c',
-  'src/cmd/cmd_tail.c',
-  'src/cmd/completion.c',
-  'src/cmd/cmd_sysvar.c',
-  'src/cmd/cmd_file.c',
-  'src/cmd/cmd_wc.c',
-  'src/cmd/cmd_perf.c',
-  'src/cmd/cmd_stat.c',
-  'src/cmd/cmd_man.c',
-  'src/cmd/cmd_sn.c',
-  'src/cmd/cmd_cdinfo.c',
-  'src/cmd/cmd_probe.c',
-  'src/cmd/cmd_fix.c',
-  'src/cmd/cmd_car.c',
-  'src/cmd/cmd_caw.c',
-  'src/cdrom.c'
+sf_dep = declare_dependency(link_with: libsf, include_directories: exe_inc)
+
+# ---- pkg-config ----
+pkgconfig = import('pkgconfig')
+pkgconfig.generate(
+    libsf,
+    name: 'sf',
+    description: 'libsf',
+    version: meson.project_version(),
+    subdirs: 'sf',
+    requires: ['glib-2.0'],
 )
 
-# Build sf-cmd (main interactive command)
-# sf-cmd needs libfsshell for SH functions (SHInit, SHGetDriveList, etc.)
-sf_cmd_deps = common_exec_deps + [magic_dep, glib_dep]
-sf_cmd = executable('sf-cmd',
-  ['src/sf-cmd.c'] + util_sources + cmd_sources + common_sources,
-  include_directories : [inc_dirs, config_inc],
-  c_args : common_cargs,
-  link_args : common_link_args,
-  dependencies : sf_cmd_deps,
-  install : true
+# ---- Applications (install to bindir) ----
+# Auto-discover all app/*.c files and build each as a standalone program.
+# Each app links with libbas-c and defines LOGGER_NAME to the program name.
+app_find = run_command(
+    'find',
+    'app',
+    '-maxdepth', '1',
+    '-type', 'f',
+    '-name', '*.c',
+    check: false,
 )
-
-# Common dependencies for executables that use fsshelllib.c
-common_exec_deps = [fsshellc_dep, dl_dep, pthread_dep]
-if fsshell_dep.found()
-  common_exec_deps += [fsshell_dep]
+app_sources = []
+if app_find.returncode() == 0 and app_find.stdout().strip() != ''
+    app_sources = app_find.stdout().strip().split('\n')
 endif
 
-# Build other command line tools
-sf_ls = executable('sf-ls',
-  ['src/sf-ls.c'] + common_sources + util_sources,
-  include_directories : [inc_dirs, config_inc],
-  c_args : common_cargs,
-  link_args : common_link_args,
-  dependencies : common_exec_deps,
-  install : true
+foreach app_src : app_sources
+    app_name = fs.replace_suffix(app_src.split('/')[-1], '')
+
+    app_sources = [app_src]
+    app_deps = exe_deps + [sf_dep]
+
+    if app_name == 'sf-cmd'
+        app_sources += files('src/cdrom.c')
+        # app_sources += files('app/cmd/*.c')
+        find_cmd = run_command('find', 'app/cmd', '-name', '*.c', check: false)
+        if find_cmd.returncode() == 0
+            app_sources += find_cmd.stdout().strip().split('\n')
+        endif
+        app_deps += [magic_dep, glib_dep, fsshell_dep]
+    endif
+
+    stem=app_name.startswith('sf-') ? app_name.substring(3) : app_name
+    executable(
+        app_name,
+        app_sources,
+        'src/module.c',
+        dependencies: app_deps,
+        c_args: cflags + ['-DLOGGER_NAME=' + stem],
+        install: true,
+    )
+endforeach
+
+# Manpages: app/*.1 -> install to mandir
+find_man = run_command('find', 'app', '-maxdepth', '1', '-name', '*.1', check: false)
+if find_man.returncode() == 0
+    foreach line : find_man.stdout().strip().split('\n')
+        if line == ''
+            continue
+        endif
+        install_man(line)
+    endforeach
+endif
+
+# ---- Bash completion (install to datadir/bash-completion/completions) ----
+find_bash = run_command('find', 'app', '-maxdepth', '1', '-name', '*.bash', check: false)
+app_bash_list = []
+if find_bash.returncode() == 0
+    foreach line : find_bash.stdout().strip().split('\n')
+        if line == ''
+            continue
+        endif
+        completion_name = fs.replace_suffix(line.split('/')[-1], '')
+        install_data(
+            line,
+            rename: completion_name,
+            install_dir: get_option('datadir') / 'bash-completion' / 'completions',
+            install_mode: 'rw-r--r--',
+        )
+    endforeach
+endif
+
+# ---- Headers for libbas-c package (includedir/bas-c) ----
+find_other_cmd = run_command(
+    'find',
+    'src',
+    '-name', '*.h',
+    '-o',
+    '-name', '*.hpp',
+    '-o',
+    '-type', 'd',
+    '-o',
+    '-print',
+    check: true,
+)
+other_files = find_other_cmd.stdout().strip().split('\n')
+
+other_list = []
+foreach f : other_files
+    other_list += f.substring(4)
+endforeach
+
+install_subdir(
+    'src',
+    install_dir: get_option('includedir') / 'sf',
+    exclude_files: other_list,
+    strip_directory: true,
 )
 
-sf_tree = executable('sf-tree',
-  ['src/sf-tree.c'] + common_sources + util_sources,
-  include_directories : [inc_dirs, config_inc],
-  c_args : common_cargs,
-  link_args : common_link_args,
-  dependencies : common_exec_deps,
-  install : true
-)
-
-sf_push = executable('sf-push',
-  ['src/sf-push.c'] + common_sources + util_sources,
-  include_directories : [inc_dirs, config_inc],
-  c_args : common_cargs,
-  link_args : common_link_args,
-  dependencies : common_exec_deps,
-  install : true
-)
-
-sf_pull = executable('sf-pull',
-  ['src/sf-pull.c'] + common_sources + util_sources,
-  include_directories : [inc_dirs, config_inc],
-  c_args : common_cargs,
-  link_args : common_link_args,
-  dependencies : common_exec_deps,
-  install : true
-)
-
-sf_format = executable('sf-format',
-  ['src/sf-format.c'] + common_sources + util_sources,
-  include_directories : [inc_dirs, config_inc],
-  c_args : common_cargs,
-  link_args : common_link_args,
-  dependencies : common_exec_deps,
-  install : true
-)
-
-sf_burn = executable('sf-burn',
-  ['src/sf-burn.c'] + common_sources + util_sources,
-  include_directories : [inc_dirs, config_inc],
-  c_args : common_cargs,
-  link_args : common_link_args,
-  dependencies : common_exec_deps,
-  install : true
-)
-
-sf_rsync = executable('sf-rsync',
-  ['src/sf-rsync.c'] + common_sources + util_sources,
-  include_directories : [inc_dirs, config_inc],
-  c_args : common_cargs,
-  link_args : common_link_args,
-  dependencies : common_exec_deps,
-  install : true
-)
-
-sf_du = executable('sf-du',
-  ['src/sf-du.c'] + common_sources + util_sources,
-  include_directories : [inc_dirs, config_inc],
-  c_args : common_cargs,
-  link_args : common_link_args,
-  dependencies : common_exec_deps,
-  install : true
-)
-
-# Install headers
-install_headers(
-  'include/sf-api.h',
-  'include/sf-base.h',
-  'include/sf-cmd.h',
-  'include/fsshellc_lib.h',
-  'include/logger.h',
-  'include/logging-sf.h',
-  'include/prefix_map.h',
-  'include/args.h',
-  'include/opt_parser.h',
-  'include/cli_parser.h',
-  'include/string_list.h',
-  'include/wstring_list.h',
-  'include/fileent_list.h',
-  'include/wfileent_list.h',
-  subdir : 'libsf'
-)
-
-# Install man pages - cmd-specific man pages are now in src/cmd/ directly
-sf_cmd_mandir = mandir / 'sf-cmd'
-
-# Install any .1 files from src/cmd/ as man pages
+# ---- Docs for libbas-c ----
 install_data(
-  sources : [],  # Will be populated by glob if needed
-  install_dir : sf_cmd_mandir
+    'README.md',
+    install_dir: get_option('datadir') / 'doc' / 'libbas-c',
+    install_mode: 'rw-r--r--',
 )
 
-# Subdirectories
-subdir('app')
-subdir('test')
+# Unit tests generator
+# Find all *_test.c files and build them automatically using the 'includes' utility
+# Similar to Makefile pattern rule: %_test: %_test.c
+#   sources: %_test.c $(includes -e -c %_test.c)
+#   cmdline: $(CC) $(CFLAGS) -o $@ $*_test.c `includes -c $*_test.c` -licuuc -licui18n
+
+# List of all test source files (manually enumerated since Meson lacks fs module)
+# This list is automatically generated from: find src -name '*_test.c' | sort
+all_test_files = []
+
+# Build each test using the 'includes' utility to get source dependencies
+foreach test_rel_path : all_test_files
+    test_c = 'src/' + test_rel_path
+
+    # Extract test name (e.g., ByteBuffer_test from src/io/ByteBuffer_test.c)
+    path_parts = test_rel_path.split('/')
+    test_file = path_parts[path_parts.length() - 1]
+    test_name = fs.replace_suffix(test_file, '')
+
+    # Use 'includes' utility to get implementation dependencies
+    # 'includes -e -c test.c' returns source files, one per line (not -I include paths)
+    includes_result = run_command('includes', '-e', '-c', test_c, check: false)
+
+    impl_deps = []
+    if includes_result.returncode() == 0
+        # Parse the output: each line is a .c/.c file path
+        output = includes_result.stdout()
+        lines = output.split('\n')
+        foreach line : lines
+            line = line.strip()
+            # Keep non-empty lines that are .c/.c files
+            if line.endswith('.c') or line.endswith('.c')
+                impl_deps += line
+            endif
+        endforeach
+    endif
+
+    # Combine test file with implementation dependencies from 'includes'
+    all_sources = [test_c] + impl_deps
+
+    # Create the executable (LOGGER_NAME so program.h and logger.c work in tests)
+    test_exe = executable(
+        test_name,
+        all_sources,
+        'src/module.c',
+        dependencies: exe_deps + [sf_dep],
+        c_args: cflags + ['-DLOGGER_NAME=test'],
+    )
+
+    # Register the test with meson
+    test(test_name, test_exe)
+endforeach
+
+# subdir('app')

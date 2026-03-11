@@ -1,0 +1,74 @@
+.TH WC 1 "December 2025" "SF-CMD 1.0.0" "SF-CMD Commands"
+.SH NAME
+wc \- print newline, word, and byte counts
+.SH SYNOPSIS
+.B wc
+[\fIOPTION\fR]... [\fIFILE\fR]...
+.SH DESCRIPTION
+Print newline, word, and byte counts for each FILE, and a total line if more than one FILE is specified. With no FILE, or when FILE is -, read standard input.
+.SH OPTIONS
+.TP
+.B \-c\fR, \fB\-\-bytes
+Print only the byte counts.
+.TP
+.B \-l\fR, \fB\-\-lines
+Print only the newline counts.
+.TP
+.B \-m\fR, \fB\-\-chars
+Print only the character counts.
+.TP
+.B \-w\fR, \fB\-\-words
+Print only the word counts.
+.TP
+.B \-h\fR, \fB\-\-help
+Display help message and exit.
+.SH EXAMPLES
+Count lines, words, and bytes in a file:
+.PP
+.nf
+.RS
+wc file.txt
+.RE
+.fi
+.PP
+Count only lines:
+.PP
+.nf
+.RS
+wc -l file.txt
+.RE
+.fi
+.PP
+Count multiple files with total:
+.PP
+.nf
+.RS
+wc file1.txt file2.txt
+.RE
+.fi
+.PP
+Count words only:
+.PP
+.nf
+.RS
+wc -w document.txt
+.RE
+.fi
+.PP
+Count from standard input:
+.PP
+.nf
+.RS
+echo "hello world" | wc
+.RE
+.fi
+.SH OUTPUT FORMAT
+The output format is: lines words bytes filename
+.PP
+When multiple files are specified, a total line is also printed.
+.SH NOTES
+A word is a non-zero-length sequence of characters delimited by white space.
+.SH AUTHOR
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+.SH SEE ALSO
+.BR cat (1)

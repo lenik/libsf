@@ -1,0 +1,47 @@
+.TH PROBE 1 "December 2025" "SF-CMD 1.0.0" "SF-CMD Commands"
+.SH NAME
+probe \- probe device information
+.SH SYNOPSIS
+.B probe
+[\fIOPTION\fR]...
+.SH DESCRIPTION
+Display FSShell (SH) information including drive connections, device capabilities, and system status. This command provides detailed diagnostic information about the storage subsystem.
+.SH OPTIONS
+.TP
+.B \-v\fR, \fB\-\-verbose
+Display detailed information.
+.TP
+.B \-h\fR, \fB\-\-help
+Display help message and exit.
+.SH EXAMPLES
+Probe devices:
+.PP
+.nf
+.RS
+probe
+.RE
+.fi
+.PP
+Verbose probe information:
+.PP
+.nf
+.RS
+probe -v
+.RE
+.fi
+.SH OUTPUT
+Displays various system information including:
+.RS
+- Connected drive information
+- Device capabilities and features
+- System status and configuration
+- FSShell subsystem details
+- Connection and communication status
+.RE
+.SH NOTES
+This command is primarily used for diagnostics and troubleshooting. The verbose option provides additional technical details that may be useful for support purposes.
+.SH AUTHOR
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+.SH SEE ALSO
+.BR df (1),
+.BR sn (1)

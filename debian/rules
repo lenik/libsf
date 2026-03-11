@@ -1,36 +1,5 @@
 #!/usr/bin/make -f
 
 %:
-	dh $@
-
-override_dh_auto_build:
-	$(MAKE) -C src
-	$(MAKE) -C app/gui
-	$(MAKE) -C app/burner
-	$(MAKE) -C app/fuse
-
-override_dh_auto_install:
-	# Install binaries
-	mkdir -p debian/libsf/usr/bin
-	cp bin/sf-* debian/libsf/usr/bin/
-	cp app/gui/sf-gui debian/libsf/usr/bin/
-	cp app/burner/sf-burner debian/libsf/usr/bin/
-	cp app/fuse/sf-fuse debian/libsf/usr/bin/ 2>/dev/null || true
-	cp app/fuse/sf-fuse3 debian/libsf/usr/bin/ 2>/dev/null || true
-	
-	# Install headers
-	mkdir -p debian/libsf-dev/usr/include/sf
-	cp include/*.h debian/libsf-dev/usr/include/sf/
-	
-	# Install documentation
-	mkdir -p debian/libsf/usr/share/doc/libsf
-	cp README.md debian/libsf/usr/share/doc/libsf/
-	cp sfx-status.md debian/libsf/usr/share/doc/libsf/
-	cp src/*.md debian/libsf/usr/share/doc/libsf/ 2>/dev/null || true
-
-override_dh_auto_clean:
-	$(MAKE) -C src clean
-	$(MAKE) -C app/gui clean
-	$(MAKE) -C app/burner clean
-	$(MAKE) -C app/fuse clean
+	dh $@ --buildsystem=meson
 

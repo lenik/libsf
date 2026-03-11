@@ -1,0 +1,65 @@
+.TH DU 1 "December 2025" "SF-CMD 1.0.0" "SF-CMD Commands"
+.SH NAME
+du \- estimate file space usage
+.SH SYNOPSIS
+.B du
+[\fIOPTION\fR]... [\fIFILE\fR]...
+.SH DESCRIPTION
+Summarize disk usage of each FILE, recursively for directories. For each directory argument, du produces an estimate of the space used by that directory and each of its subdirectories.
+.SH OPTIONS
+.TP
+.B \-h\fR, \fB\-\-human\-readable
+Print sizes in human readable format (e.g., 1K, 234M, 2G).
+.TP
+.B \-s\fR, \fB\-\-summarize
+Display only a total for each argument.
+.TP
+.B \-\-max\-depth=\fIN\fR
+Limit the depth of directory traversal to N levels. --max-depth=0 is equivalent to --summarize.
+.SH EXAMPLES
+Show disk usage of current directory:
+.PP
+.nf
+.RS
+du
+.RE
+.fi
+.PP
+Show human readable sizes:
+.PP
+.nf
+.RS
+du -h
+.RE
+.fi
+.PP
+Show only total for each directory:
+.PP
+.nf
+.RS
+du -s *
+.RE
+.fi
+.PP
+Limit depth to 2 levels:
+.PP
+.nf
+.RS
+du --max-depth=2 /home
+.RE
+.fi
+.PP
+Get human readable summary of specific directory:
+.PP
+.nf
+.RS
+du -hs /documents
+.RE
+.fi
+.SH EXIT STATUS
+Returns 0 on success, non-zero on error.
+.SH AUTHOR
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+.SH SEE ALSO
+.BR ls (1),
+.BR df (1)

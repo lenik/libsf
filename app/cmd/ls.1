@@ -1,0 +1,62 @@
+.TH LS 1 "December 2025" "SF-CMD 1.0.0" "SF-CMD Commands"
+.SH NAME
+ls \- list directory contents
+.SH SYNOPSIS
+.B ls
+[\fIOPTION\fR]... [\fIPATH\fR]...
+.SH DESCRIPTION
+List information about files and directories in the current SF storage device directory.
+.PP
+By default, lists the contents of the current directory. If PATH is specified, lists the contents of that directory.
+.SH OPTIONS
+.TP
+.B \-a
+Show all files, including hidden files (those starting with a dot).
+.TP
+.B \-l
+Use long format, displaying detailed file information.
+.TP
+.B \-r
+Reverse the order of the sort.
+.TP
+.B \-t
+Sort by modification time, newest first.
+.TP
+.B \-1
+List one file per line.
+.TP
+.B \-R
+List subdirectories recursively.
+.TP
+.B \-h
+Display help message and exit.
+.SH EXAMPLES
+List files in current directory:
+.PP
+.nf
+.RS
+ls
+.RE
+.fi
+.PP
+List all files in long format:
+.PP
+.nf
+.RS
+ls -al
+.RE
+.fi
+.PP
+List files in a specific directory:
+.PP
+.nf
+.RS
+ls /documents
+.RE
+.fi
+.SH AUTHOR
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+.SH SEE ALSO
+.BR cd (1),
+.BR tree (1),
+.BR stat (1)

@@ -1,0 +1,36 @@
+.TH MKDIR 1 "December 2025" "SF-CMD 1.0.0" "SF-CMD Commands"
+.SH NAME
+mkdir \- make directories
+.SH SYNOPSIS
+.B mkdir
+[\fIOPTION\fR]... \fIDIRECTORY\fR...
+.SH DESCRIPTION
+Create the DIRECTORY(ies), if they do not already exist.
+.SH OPTIONS
+.TP
+.B \-p
+Create parent directories as needed.
+.TP
+.B \-h
+Display help message and exit.
+.SH EXAMPLES
+Create a directory:
+.PP
+.nf
+.RS
+mkdir newdir
+.RE
+.fi
+.PP
+Create nested directories:
+.PP
+.nf
+.RS
+mkdir -p path/to/newdir
+.RE
+.fi
+.SH AUTHOR
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+.SH SEE ALSO
+.BR rmdir (1),
+.BR ls (1)

@@ -2,34 +2,34 @@ using GLib;
 using Gtk;
 
 // External C function declarations from logging-sf.h
-[CCode (cname = "log_more", cheader_filename = "logging-sf.h")]
+[CCode (cname = "log_more", cheader_filename = "bas/log/uselog.h")]
 extern static void log_more();
 
-[CCode (cname = "log_less", cheader_filename = "logging-sf.h")]
+[CCode (cname = "log_less", cheader_filename = "bas/log/uselog.h")]
 extern static void log_less();
 
-[CCode (cname = "loginfo", cheader_filename = "logging-sf.h")]
+[CCode (cname = "loginfo", cheader_filename = "bas/log/uselog.h")]
 extern static void loginfo(string message);
 
-[CCode (cname = "loginfo_fmt", cheader_filename = "logging-sf.h")]
+[CCode (cname = "loginfo_fmt", cheader_filename = "bas/log/uselog.h")]
 extern static void loginfo_fmt(string format, ...);
 
-[CCode (cname = "logwarn", cheader_filename = "logging-sf.h")]
+[CCode (cname = "logwarn", cheader_filename = "bas/log/uselog.h")]
 extern static void logwarn(string message);
 
-[CCode (cname = "logerror", cheader_filename = "logging-sf.h")]
+[CCode (cname = "logerror", cheader_filename = "bas/log/uselog.h")]
 extern static void logerror(string message);
 
-[CCode (cname = "logerror_fmt", cheader_filename = "logging-sf.h")]
+[CCode (cname = "logerror_fmt", cheader_filename = "bas/log/uselog.h")]
 extern static void logerror_fmt(string format, ...);
 
-[CCode (cname = "logwarn_fmt", cheader_filename = "logging-sf.h")]
+[CCode (cname = "logwarn_fmt", cheader_filename = "bas/log/uselog.h")]
 extern static void logwarn_fmt(string format, ...);
 
-[CCode (cname = "set_loglevel", cheader_filename = "logging-sf.h")]
+[CCode (cname = "set_loglevel", cheader_filename = "bas/log/uselog.h")]
 extern static void set_loglevel(int value);
 
-[CCode (cname = "get_loglevel", cheader_filename = "logging-sf.h")]
+[CCode (cname = "get_loglevel", cheader_filename = "bas/log/uselog.h")]
 extern static int get_loglevel();
 
 // External C function declarations from sf-base.h

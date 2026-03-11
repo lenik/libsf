@@ -1,9 +1,9 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: libsf
-Source: https://github.com/yourusername/libsf
+Source: https://github.com/lenik/libsf
 
 Files: *
-Copyright: 2025 Lenik <libsf@bodz.net>
+Copyright: 2025 Lenik <sfsdk@bodz.net>
 License: GPL-3+
 
 License: GPL-3+

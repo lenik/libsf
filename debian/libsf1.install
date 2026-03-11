@@ -1,0 +1,6 @@
+usr/lib/*/libsf.so.*
+usr/lib/*/libfskernel.so*
+usr/lib/*/libfsshellc.so*
+usr/lib/*/libfsshell.so*
+usr/lib/*/libscsiusb.so*
+usr/lib/*/libusb1.0.so*

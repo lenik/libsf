@@ -1,0 +1,39 @@
+.TH TREE 1 "December 2025" "SF-CMD 1.0.0" "SF-CMD Commands"
+.SH NAME
+tree \- display directory tree structure
+.SH SYNOPSIS
+.B tree
+[\fIOPTION\fR]... [\fIPATH\fR]
+.SH DESCRIPTION
+Display the directory structure in a tree format, showing the hierarchical relationship between directories and files.
+.SH OPTIONS
+.TP
+.B \-a
+Show all files, including hidden files.
+.TP
+.B \-d
+Show directories only.
+.TP
+.B \-h
+Display help message and exit.
+.SH EXAMPLES
+Display tree of current directory:
+.PP
+.nf
+.RS
+tree
+.RE
+.fi
+.PP
+Display tree of specific directory:
+.PP
+.nf
+.RS
+tree /documents
+.RE
+.fi
+.SH AUTHOR
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+.SH SEE ALSO
+.BR ls (1),
+.BR find (1)

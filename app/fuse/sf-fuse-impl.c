@@ -13,10 +13,10 @@
 #include <sys/statvfs.h>
 #include <sys/vfs.h>
 
-#include "logging-sf.h"
+#include <bas/log/uselog.h>
 #include "sf-base.h"
 #include "sf-fuse.h"
-#include "string_list.h"
+#include <bas/base/string_list.h>
 
 #define BUFFER_SIZE 4096
 

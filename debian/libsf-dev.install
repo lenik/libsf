@@ -1,0 +1,3 @@
+usr/include/sf/*
+usr/lib/*/libsf.so
+usr/lib/*/pkgconfig/sf.pc

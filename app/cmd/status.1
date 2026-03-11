@@ -1,0 +1,31 @@
+.TH STATUS 1 "December 2025" "SF-CMD 1.0.0" "SF-CMD Commands"
+.SH NAME
+status \- display system status
+.SH SYNOPSIS
+.B status
+.SH DESCRIPTION
+Displays internal status variables including completion settings, separators, current path, and logging level. This command shows the current state of various SF shell configuration parameters.
+.SH EXAMPLES
+Display system status:
+.PP
+.nf
+.RS
+status
+.RE
+.fi
+.SH OUTPUT
+Shows various status information including:
+.RS
+- Completion settings and configuration
+- File and directory separators
+- Current working directory and drive
+- Logging level and debug settings
+- System variables and their current values
+.RE
+.SH NOTES
+This command is useful for troubleshooting and understanding the current state of the SF shell environment. The displayed information can help diagnose configuration issues and verify system settings.
+.SH AUTHOR
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+.SH SEE ALSO
+.BR probe (1),
+.BR sysvar (1)

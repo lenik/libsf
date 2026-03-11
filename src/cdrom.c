@@ -1,16 +1,19 @@
 #include "cdrom.h"
-#include "logging-sf.h"
-#include <stdio.h>
-#include <string.h>
-#include <stdlib.h>
-#include <unistd.h>
-#include <dirent.h>
-#include <fcntl.h>
+
+#include <bas/log/uselog.h>
+
 #include <sys/stat.h>
-#include <errno.h>
-#include <strings.h>  // for strcasecmp
-#include <stdint.h>   // for int64_t, uint64_t, uint8_t
 #include <sys/types.h> // for off_t, ssize_t
+
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <stdint.h>   // for int64_t, uint64_t, uint8_t
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>  // for strcasecmp
+#include <unistd.h>
 
 #ifdef __linux__
 

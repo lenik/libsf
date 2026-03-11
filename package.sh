@@ -7,7 +7,7 @@ set -e
 PACKAGE_NAME="libsf"
 VERSION="1.0.0"
 ARCH="amd64"
-MAINTAINER="Lenik <libsf@bodz.net>"
+MAINTAINER="Lenik <sfsdk@bodz.net>"
 DESCRIPTION="Secure File System SDK - Command line tools and libraries for secure file system operations"
 
 # Directories
@@ -76,7 +76,7 @@ libsf (${VERSION}) unstable; urgency=low
   * FUSE filesystem support
   * GUI and burner applications
 
- -- Lenik <libsf@bodz.net>  $(date -R)
+ -- Lenik <sfsdk@bodz.net>  $(date -R)
 EOF
 
 # Create control file

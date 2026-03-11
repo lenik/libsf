@@ -4,13 +4,15 @@
  *****************************************************************************/
 
 #include "fsshellx.h"
-#include "wstring.h"
-#include <string.h>
-#include <stdlib.h>
-#include <stdio.h>
-#include <wchar.h>
-#include <locale.h>
+
+#include <bas/base/wstring.h>
+
 #include <limits.h>
+#include <locale.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <wchar.h>
 
 #ifdef _WIN32
 #include <windows.h>

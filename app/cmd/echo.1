@@ -1,0 +1,35 @@
+.TH ECHO 1 "December 2025" "SF-CMD 1.0.0" "SF-CMD Commands"
+.SH NAME
+echo \- display a line of text
+.SH SYNOPSIS
+.B echo
+[\fIOPTION\fR]... [\fISTRING\fR]...
+.SH DESCRIPTION
+Echo the STRINGs to standard output.
+.SH OPTIONS
+.TP
+.B \-n
+Do not output the trailing newline.
+.TP
+.B \-h
+Display help message and exit.
+.SH EXAMPLES
+Display text:
+.PP
+.nf
+.RS
+echo "Hello World"
+.RE
+.fi
+.PP
+Display without newline:
+.PP
+.nf
+.RS
+echo -n "No newline"
+.RE
+.fi
+.SH AUTHOR
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+.SH SEE ALSO
+.BR cat (1)
