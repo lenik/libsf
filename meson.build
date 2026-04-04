@@ -35,12 +35,25 @@ configure_file(output: 'config.h', configuration: conf_data)
 fs = import('fs')
 cc = meson.get_compiler('c')
 
-bas_dep = cc.find_library('bas-c')
-dl_dep = cc.find_library('dl')
-glib_dep = dependency('glib-2.0')
-magic_dep = cc.find_library('magic')
+subproject('bas-c')
+bas_c_dep = dependency('bas-c', required : true)
+bas_c_static_dep = dependency('bas-c-static', required : true)
 
-pthread_dep = dependency('threads')
+dl_dep = dependency('dl', required : true)
+glib_dep = dependency('glib-2.0', required : true)
+
+magic_lib = cc.find_library('magic', required : true)
+magic_static_lib = cc.find_library('magic', required : true, static : true)
+magic_dep = declare_dependency(
+    include_directories: [],
+    dependencies: [magic_lib]
+)
+magic_static_dep = declare_dependency(
+    include_directories: [],
+    dependencies: [magic_static_lib]
+)
+
+pthread_dep = dependency('threads', required : true)
 
 # SDK libraries - detect architecture and use appropriate library directory
 target_cpu = build_machine.cpu_family()
@@ -80,7 +93,22 @@ fsshellc_dep = cc.find_library('fsshellc', dirs: sdklibdir)
 fsshell_dep = cc.find_library('fsshell', dirs: sdklibdir)
 
 # Common dependencies for executables that use fsshelllib.c
-exe_deps = [fsshellc_dep, dl_dep, pthread_dep, bas_dep]
+exe_deps = [
+    bas_c_dep, 
+    dl_dep, 
+    fsshellc_dep, 
+    magic_dep,
+    pthread_dep, 
+    ]
+    
+exe_static_deps = [
+    bas_c_static_dep, 
+    dl_dep, 
+    fsshellc_dep, 
+    magic_static_dep,
+    pthread_dep, 
+    ]
+
 if fsshell_dep.found()
     exe_deps += [fsshell_dep]
 endif
@@ -102,7 +130,7 @@ cflags = [
 # Common link arguments
 ldflags = ['-Wl,-z,noexecstack']
 
-# Common source files
+c_args = cflags + ['-DLOGGER_NAME=sf']
 c_sources = files(
     'src/file_type.c',
     'src/fsshell.c',
@@ -118,21 +146,54 @@ libsf = library(
     'src/module.c',
     dependencies: exe_deps,
     include_directories: exe_inc,
-    c_args: cflags + ['-DLOGGER_NAME=sf'],
+    c_args: c_args,
     version: meson.project_version(),
-    soversion: '1',
+    soversion: meson.project_version().split('.')[0],
     install: true,
     install_rpath: libdir,
     build_rpath: sdklibdir,
 )
 
-sf_dep = declare_dependency(link_with: libsf, include_directories: exe_inc)
+libsf_static = static_library(
+    'sf',
+    c_sources,
+    'src/module.c',
+    dependencies: exe_static_deps,
+    include_directories: exe_inc,
+    c_args: c_args,
+    install: true,
+    install_rpath: libdir,
+    build_rpath: sdklibdir,
+)
+
+sf_dep = declare_dependency(
+    link_with: libsf, 
+    include_directories: exe_inc,
+    dependencies: exe_deps,
+)
+sf_static_dep = declare_dependency(
+    link_with: libsf_static, 
+    include_directories: exe_inc,
+    dependencies: exe_static_deps,
+)
+
+meson.override_dependency('sf', sf_dep)
+meson.override_dependency('sf-static', sf_static_dep)
 
 # ---- pkg-config ----
 pkgconfig = import('pkgconfig')
 pkgconfig.generate(
     libsf,
     name: 'sf',
+    description: 'libsf',
+    version: meson.project_version(),
+    subdirs: 'sf',
+    requires: ['glib-2.0'],
+)
+
+pkgconfig.generate(
+    libsf_static,
+    name: 'sf-static',
     description: 'libsf',
     version: meson.project_version(),
     subdirs: 'sf',

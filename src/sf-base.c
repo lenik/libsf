@@ -22,10 +22,60 @@
 
 #define N_ATTEMPTS 10
 
+// `strlcpy`/`strlcat` are BSD extensions and may not exist on all target systems.
+// Provide local, portable equivalents to keep the SDK linkable on uos1.
+static size_t my_strnlen(const char *s, size_t maxlen) {
+    size_t i;
+    for (i = 0; i < maxlen; i++) {
+        if (s[i] == '\0') {
+            return i;
+        }
+    }
+    return i;  // not found within maxlen
+}
+
+static size_t my_strlcpy(char *dst, const char *src, size_t dstsize) {
+    size_t srclen = strlen(src);
+    if (dstsize == 0) {
+        return srclen;
+    }
+
+    size_t copylen = (srclen >= dstsize) ? (dstsize - 1) : srclen;
+    if (copylen > 0) {
+        memcpy(dst, src, copylen);
+    }
+    dst[copylen] = '\0';
+    return srclen;
+}
+
+static size_t my_strlcat(char *dst, const char *src, size_t dstsize) {
+    size_t srclen = strlen(src);
+    if (dstsize == 0) {
+        return srclen;
+    }
+
+    size_t dstlen = my_strnlen(dst, dstsize);
+    if (dstlen == dstsize) {
+        // Destination was not null-terminated within dstsize.
+        return dstsize + srclen;
+    }
+
+    size_t copylen = dstsize - dstlen - 1;
+    if (copylen > srclen) {
+        copylen = srclen;
+    }
+
+    if (copylen > 0) {
+        memcpy(dst + dstlen, src, copylen);
+    }
+    dst[dstlen + copylen] = '\0';
+    return dstlen + srclen;
+}
+
 // System variables
 int io_slowdown = 0;  // Milliseconds to sleep between each block read/write
 
-static drive_config *config_in_use = NULL;
+static const drive_config *config_in_use = NULL;
 
 // Error handling
 void printError(const char* operation, int error_code) {
@@ -49,18 +99,18 @@ void drive_config_init_separators(drive_config *config,
                                   const char *fileHead, 
                                   const char *headSeparator, 
                                   const char *itemSeparator) {
-    strlcpy(config->dir_head, dirHead, sizeof(config->dir_head));
-    strlcpy(config->file_head, fileHead, sizeof(config->file_head));
-    strlcpy(config->head_separator, headSeparator, sizeof(config->head_separator));
-    strlcpy(config->item_separator, itemSeparator, sizeof(config->item_separator));
+    my_strlcpy(config->dir_head, dirHead, sizeof(config->dir_head));
+    my_strlcpy(config->file_head, fileHead, sizeof(config->file_head));
+    my_strlcpy(config->head_separator, headSeparator, sizeof(config->head_separator));
+    my_strlcpy(config->item_separator, itemSeparator, sizeof(config->item_separator));
     config->dir_head_len = strlen(config->dir_head);
     config->file_head_len = strlen(config->file_head);
     config->head_separator_len = strlen(config->head_separator);
     config->item_separator_len = strlen(config->item_separator);
-    strlcpy(config->dir_prefix, dirHead, sizeof(config->dir_prefix));
-    strlcat(config->dir_prefix, headSeparator, sizeof(config->dir_prefix));
-    strlcpy(config->file_prefix, fileHead, sizeof(config->file_prefix));
-    strlcat(config->file_prefix, headSeparator, sizeof(config->file_prefix));
+    my_strlcpy(config->dir_prefix, dirHead, sizeof(config->dir_prefix));
+    my_strlcat(config->dir_prefix, headSeparator, sizeof(config->dir_prefix));
+    my_strlcpy(config->file_prefix, fileHead, sizeof(config->file_prefix));
+    my_strlcat(config->file_prefix, headSeparator, sizeof(config->file_prefix));
     config->dir_prefix_len = strlen(config->dir_prefix);
     config->file_prefix_len = strlen(config->file_prefix);
 
@@ -87,15 +137,15 @@ void drive_config_init(drive_config *config,
     config->drive_specified = false;
     config->partition_specified = false;
     if (userName) {
-        strlcpy(config->user_name, userName, sizeof(config->user_name));
+        my_strlcpy(config->user_name, userName, sizeof(config->user_name));
         config->user_name_specified = true;
     }
     if (password) {
-        strlcpy(config->password, password, sizeof(config->password));
+        my_strlcpy(config->password, password, sizeof(config->password));
         config->password_specified = true;
     }
     if (drive) {
-        strlcpy(config->drive, drive, sizeof(config->drive));
+        my_strlcpy(config->drive, drive, sizeof(config->drive));
         config->drive_specified = true;
     }
     if (partition != -1) {
@@ -158,7 +208,7 @@ void drive_config_drive(drive_config *config, const char* drive) {
         return;
     }
     if (drive) {
-        strlcpy(config->drive, drive, sizeof(config->drive));
+        my_strlcpy(config->drive, drive, sizeof(config->drive));
         config->drive_specified = 1;
     } else {
         config->drive[0] = '\0';
@@ -179,7 +229,7 @@ void drive_config_user_name(drive_config *config, const char* user_name) {
         return;
     }
     if (user_name) {
-        strlcpy(config->user_name, user_name, sizeof(config->user_name));
+        my_strlcpy(config->user_name, user_name, sizeof(config->user_name));
         config->user_name_specified = true;
     } else {
         config->user_name[0] = '\0';
@@ -192,7 +242,7 @@ void drive_config_password(drive_config *config, const char* pwd) {
         return;
     }
     if (pwd) {
-        strlcpy(config->password, pwd, sizeof(config->password));
+        my_strlcpy(config->password, pwd, sizeof(config->password));
         config->password_specified = true;
     } else {
         config->password[0] = '\0';
@@ -205,7 +255,7 @@ void drive_config_workdir(drive_config *config, const char* workdir) {
         return;
     }
     if (workdir) {
-        strlcpy(config->workdir, workdir, sizeof(config->workdir));
+        my_strlcpy(config->workdir, workdir, sizeof(config->workdir));
         config->workdir_specified = true;
     } else {
         config->workdir[0] = '\0';
@@ -346,8 +396,12 @@ bool sfx_use(const drive_config *config) {
     }
     if (config) {
         if (!sfx_start(config)) {
-            logwarn("Failed to start new config, using previous config");
-            sfx_start(config_in_use);
+            if (config_in_use) {
+                logwarn("Failed to start new config, using previous config");
+                sfx_start(config_in_use);
+            } else {
+                logerror("Failed to start new config, no previous config");
+            }
             return false;
         }
     }
@@ -997,7 +1051,7 @@ int sfx_rename(const drive_config *config, const char* szOldName, const char* sz
     return SFRename(old_path, new_path);
 }
 
-uint32_t sfx_getAttrEx(const const drive_config *config, const char* localPath) {
+uint32_t sfx_getAttrEx(const drive_config *config, const char* localPath) {
     char buf[MAX_PATH];
     char* full_path = sfx_toRealPath(config, buf, sizeof(buf), localPath);
     return SFGetAttrEx(full_path);
@@ -1183,7 +1237,7 @@ int sfx_format(const drive_config *config, const char* localPath) {
 typedef struct TempItem {
     char* path;
     int is_dir;  // 1 for directory, 0 for file
-    drive_config *config;  // Store config for cleanup
+    const drive_config *config;  // Store config for cleanup
     struct TempItem* next;
 } TempItem;
 
