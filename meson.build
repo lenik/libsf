@@ -35,7 +35,10 @@ configure_file(output: 'config.h', configuration: conf_data)
 fs = import('fs')
 cc = meson.get_compiler('c')
 
-subproject('bas-c')
+if fs.is_dir('subprojects/bas-c')
+    subproject('bas-c')
+endif
+
 bas_c_dep = dependency('bas-c', required : true)
 bas_c_static_dep = dependency('bas-c-static', required : true)
 
