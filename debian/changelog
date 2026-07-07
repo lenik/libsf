@@ -1,3 +1,12 @@
+sfsdk (1.0.1) unstable; urgency=medium
+
+  * sf-static.pc: link libsf.a by path; chain bas-c-static in Requires.
+  * sf.pc: add bas-c to Requires.
+  * Debian libsf-dev: ship libsf.a and sf-static.pc.
+  * icu-config: default icu_major to auto via bas-c subproject.
+
+ -- Lenik (谢继雷) <lenik@bodz.net>  Tue, 07 Jul 2026 23:15:00 +0800
+
 sfsdk (1.0.0) unstable; urgency=medium
 
   * Initial release

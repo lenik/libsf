@@ -1,3 +1,5 @@
 usr/include/sf/*
 usr/lib/*/libsf.so
+usr/lib/*/libsf.a
 usr/lib/*/pkgconfig/sf.pc
+usr/lib/*/pkgconfig/sf-static.pc

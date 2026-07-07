@@ -1,7 +1,7 @@
 project(
     'sf',
     ['c', 'vala'],
-    version: '1.0.0',
+    version: '1.0.1',
     license: 'GPL-3.0-or-later',
     default_options: [
         'warning_level=1',
@@ -36,7 +36,7 @@ fs = import('fs')
 cc = meson.get_compiler('c')
 
 if fs.is_dir('subprojects/bas-c')
-    subproject('bas-c')
+    subproject('bas-c', default_options: ['icu-config:icu_major=auto'])
 endif
 
 bas_c_dep = dependency('bas-c', required : true)
@@ -191,21 +191,26 @@ pkgconfig.generate(
     description: 'libsf',
     version: meson.project_version(),
     subdirs: 'sf',
-    requires: ['glib-2.0'],
+    requires: ['bas-c', 'glib-2.0'],
 )
 
+# Static .pc: explicit .a path; chain bas-c-static.
 pkgconfig.generate(
-    libsf_static,
     name: 'sf-static',
+    filebase: 'sf-static',
     description: 'libsf',
     version: meson.project_version(),
     subdirs: 'sf',
-    requires: ['glib-2.0'],
+    install_dir: get_option('libdir') / 'pkgconfig',
+    requires: ['bas-c-static', 'glib-2.0'],
+    libraries: ['${sf_static_lib}'],
+    variables: ['sf_static_lib=${libdir}/libsf.a'],
+    uninstalled_variables: ['sf_static_lib=${prefix}/libsf.a'],
 )
 
 # ---- Applications (install to bindir) ----
 # Auto-discover all app/*.c files and build each as a standalone program.
-# Each app links with libbas-c and defines LOGGER_NAME to the program name.
+# Each app links with libsf and defines LOGGER_NAME to the program name.
 app_find = run_command(
     'find',
     'app',
@@ -275,7 +280,7 @@ if find_bash.returncode() == 0
     endforeach
 endif
 
-# ---- Headers for libbas-c package (includedir/bas-c) ----
+# ---- Headers for libsf package (includedir/sf) ----
 find_other_cmd = run_command(
     'find',
     'src',
@@ -302,10 +307,10 @@ install_subdir(
     strip_directory: true,
 )
 
-# ---- Docs for libbas-c ----
+# ---- Docs for libsf ----
 install_data(
     'README.md',
-    install_dir: get_option('datadir') / 'doc' / 'libbas-c',
+    install_dir: get_option('datadir') / 'doc' / meson.project_name(),
     install_mode: 'rw-r--r--',
 )
 
