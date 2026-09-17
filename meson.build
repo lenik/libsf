@@ -283,9 +283,10 @@ foreach app_src : app_sources
 endforeach
 
 # ---- Bash completion (install to datadir/bash-completion/completions) ----
+# Only ship completions for installed sf-* binaries (not sf-cmd builtins).
 bash_completions_dir = get_option('datadir') / 'bash-completion' / 'completions'
 find_bash = run_command(
-    'find', 'app', 'completions', '-maxdepth', '1', '-name', '*.bash',
+    'find', 'app', 'completions', '-maxdepth', '1', '-name', 'sf-*.bash',
     check: false,
 )
 if find_bash.returncode() == 0
@@ -328,13 +329,6 @@ install_subdir(
     install_dir: get_option('includedir') / 'sf',
     exclude_files: other_list,
     strip_directory: true,
-)
-
-# ---- Docs for libsf ----
-install_data(
-    'README.md',
-    install_dir: get_option('datadir') / 'doc' / meson.project_name(),
-    install_mode: 'rw-r--r--',
 )
 
 # Unit tests generator
@@ -468,6 +462,9 @@ puffs = [
     'wc',
 ]
 foreach puff : puffs
+  # sf-* tools install to the system man1 section; sf-cmd builtins go under
+  # share/man/sf-cmd (see SF_MANDIR / app/cmd/cmd_man.c).
+  man_install_dir = puff.startswith('sf-') ? (mandir / 'man1') : (mandir / 'sf-cmd')
   custom_target(
     puff + '-man',
     input: 'man' / (puff + '.adoc'),
@@ -484,6 +481,6 @@ foreach puff : puffs
     ],
     build_by_default: true,
     install: true,
-    install_dir: mandir / 'man1',
+    install_dir: man_install_dir,
   )
 endforeach

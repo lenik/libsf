@@ -1,6 +1,9 @@
 sfsdk (1.0.2) unstable; urgency=medium
 
   * Align packaging and build with zephyr style so `zfr lint` passes.
+  * Fix Debian install paths after Meson project rename (doc/sfsdk);
+    install sf-cmd builtin man pages under share/man/sf-cmd and only ship
+    sf-* bash completions.
   * Convert groff man pages to man/*.adoc and build them with asciidoctor.
   * Add bash-completion stubs under completions/, VERSION snapshot, and
     debian/source/format (3.0 native).
