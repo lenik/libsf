@@ -1,0 +1,63 @@
+= sysvar(1)
+{project-author} <{project-email}>
+v{project-version}, {project-year}
+:doctype: manpage
+:manmanual: User Commands
+:mansource: sysvar
+:man-linkstyle: blue R <>
+:nofooter:
+
+== NAME
+
+sysvar - display system variables
+
+== SYNOPSIS
+
+*sysvar* [_VARIABLE_]
+
+== DESCRIPTION
+
+Gets or sets system variables. Without arguments, displays all available system variables. With a variable name, displays the value of that specific variable.
+
+== VARIABLES
+
+The following system variables can be managed:
+
+____
+io_slowdown::
+  I/O slowdown delay in milliseconds
+loglevel::
+  Logging verbosity level (0-5)
+drive::
+  Current drive letter (A, B, etc.)
+partition::
+  Current partition number
+password::
+  Device access password
+____
+
+== EXAMPLES
+
+Display all system variables:
+
+....
+sysvar
+....
+
+Display specific variable:
+
+....
+sysvar io_slowdown
+....
+
+== NOTES
+
+System variables control various aspects of the SF shell behavior and device interaction. Changes to some variables may require restarting operations or reconnecting to devices.
+
+== AUTHOR
+
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+
+== SEE ALSO
+
+*status*(1), *set*(1)

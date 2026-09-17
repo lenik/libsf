@@ -30,6 +30,9 @@
 #include "fsshell_helper.h"
 #endif
 #include "fsshell_c.h"
+#include "config.h"
+#include <bas/locale/i18n.h>
+#include <bas/proc/env.h>
 
 #if defined( __ANDROID__ )
 #include <android/log.h>
@@ -1814,6 +1817,8 @@ end_proc:
 #if defined( __linux ) 
 int main(void)
 {
+    const char *exe = self_exe();
+    init_i18n(LOCALEDIR);
   fsshell_demo();
   return 1;
 }

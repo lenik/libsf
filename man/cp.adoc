@@ -1,0 +1,56 @@
+= cp(1)
+{project-author} <{project-email}>
+v{project-version}, {project-year}
+:doctype: manpage
+:manmanual: User Commands
+:mansource: cp
+:man-linkstyle: blue R <>
+:nofooter:
+
+== NAME
+
+cp - copy files or directories
+
+== SYNOPSIS
+
+*cp* [_OPTION_]... _SOURCE_ _DEST_ +
+*cp* [_OPTION_]... _SOURCE_... _DIRECTORY_
+
+== DESCRIPTION
+
+Copy SOURCE to DEST, or multiple SOURCE(s) to DIRECTORY.
+
+== OPTIONS
+
+*-r, -R*::
+  Copy directories recursively.
+*-f*::
+  Force copy, overwrite destination files.
+*-i*::
+  Prompt before overwrite.
+*-v*::
+  Verbose mode, explain what is being done.
+*-h*::
+  Display help message and exit.
+
+== EXAMPLES
+
+Copy a file:
+
+....
+cp source.txt dest.txt
+....
+
+Copy a directory recursively:
+
+....
+cp -r sourcedir destdir
+....
+
+== AUTHOR
+
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+
+== SEE ALSO
+
+*mv*(1), *rm*(1)

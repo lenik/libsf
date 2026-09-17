@@ -1,0 +1,83 @@
+= wc(1)
+{project-author} <{project-email}>
+v{project-version}, {project-year}
+:doctype: manpage
+:manmanual: User Commands
+:mansource: wc
+:man-linkstyle: blue R <>
+:nofooter:
+
+== NAME
+
+wc - print newline, word, and byte counts
+
+== SYNOPSIS
+
+*wc* [_OPTION_]... [_FILE_]...
+
+== DESCRIPTION
+
+Print newline, word, and byte counts for each FILE, and a total line if more than one FILE is specified. With no FILE, or when FILE is -, read standard input.
+
+== OPTIONS
+
+*-c, *--bytes**::
+  Print only the byte counts.
+*-l, *--lines**::
+  Print only the newline counts.
+*-m, *--chars**::
+  Print only the character counts.
+*-w, *--words**::
+  Print only the word counts.
+*-h, *--help**::
+  Display help message and exit.
+
+== EXAMPLES
+
+Count lines, words, and bytes in a file:
+
+....
+wc file.txt
+....
+
+Count only lines:
+
+....
+wc -l file.txt
+....
+
+Count multiple files with total:
+
+....
+wc file1.txt file2.txt
+....
+
+Count words only:
+
+....
+wc -w document.txt
+....
+
+Count from standard input:
+
+....
+echo "hello world" | wc
+....
+
+== OUTPUT FORMAT
+
+The output format is: lines words bytes filename
+
+When multiple files are specified, a total line is also printed.
+
+== NOTES
+
+A word is a non-zero-length sequence of characters delimited by white space.
+
+== AUTHOR
+
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+
+== SEE ALSO
+
+*cat*(1)

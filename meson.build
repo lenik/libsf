@@ -1,13 +1,34 @@
 project(
-    'sf',
+    'sfsdk',
     ['c', 'vala'],
-    version: '1.0.1',
-    license: 'GPL-3.0-or-later',
+    version: run_command(
+        'sh',
+        '-c', '''
+        v=$(
+            command -v zfr >/dev/null 2>&1 && zfr version 2>/dev/null || true
+        )
+        if [ -z "$v" ] && [ -f VERSION ]; then
+            v=$(head -n1 VERSION | tr -d '\r')
+            v=${v#v}
+        fi
+        if [ -z "$v" ]; then
+            v="0.0.0" # FIXED TO 0.0.0, DO NOT MODIFY
+        fi
+        printf '%s' "$v"
+        ''',
+        check: false,
+    ).stdout().strip(),
+    license: 'AGPL-3.0-or-later',
     default_options: [
         'warning_level=1',
         'c_std=c99',
     ],
 )
+project_author = 'Lenik'
+project_email = 'sfsdk@bodz.net'
+project_year = 2026
+
+asciidoctor = find_program('asciidoctor', required: true)
 
 # Configuration
 conf_data = configuration_data()
@@ -19,8 +40,11 @@ prefix = get_option('prefix')
 bindir = get_option('bindir')
 libdir = get_option('libdir')
 includedir = get_option('includedir')
+datadir = prefix / get_option('datadir')
 mandir = get_option('mandir')
+localedir = prefix / get_option('localedir')
 pkgdatadir = get_option('datadir') / meson.project_name()
+pkgdocdir = datadir / 'doc' / meson.project_name()
 
 conf_data.set_quoted('PREFIX', prefix)
 conf_data.set_quoted('BINDIR', prefix / bindir)
@@ -28,6 +52,7 @@ conf_data.set_quoted('LIBDIR', prefix / libdir)
 conf_data.set_quoted('INCLUDEDIR', prefix / includedir)
 conf_data.set_quoted('MANDIR', prefix / mandir)
 conf_data.set_quoted('SF_MANDIR', prefix / mandir / 'sf-cmd')
+conf_data.set_quoted('LOCALEDIR', localedir)
 
 # Generate config.h
 configure_file(output: 'config.h', configuration: conf_data)
@@ -36,10 +61,13 @@ fs = import('fs')
 cc = meson.get_compiler('c')
 
 if fs.is_dir('subprojects/bas-c')
-    subproject('bas-c', default_options: ['icu-config:icu_major=auto'])
+    subproject('bas-c') #, default_options: ['icu-config:icu_major=auto'])
 endif
 
 bas_c_dep = dependency('bas-c', required : true)
+bas_args = ['-DLOGGER_NAME=' + meson.project_name(), '-DTEXT_DOMAIN=' + meson.project_name()]
+c_args_bas = bas_args
+
 bas_c_static_dep = dependency('bas-c-static', required : true)
 
 dl_dep = dependency('dl', required : true)
@@ -133,6 +161,9 @@ cflags = [
 # Common link arguments
 ldflags = ['-Wl,-z,noexecstack']
 
+# Meson library() rejects git describe suffixes like -dirty.
+lib_version = meson.project_version().split('-')[0]
+
 c_args = cflags + ['-DLOGGER_NAME=sf']
 c_sources = files(
     'src/file_type.c',
@@ -150,8 +181,8 @@ libsf = library(
     dependencies: exe_deps,
     include_directories: exe_inc,
     c_args: c_args,
-    version: meson.project_version(),
-    soversion: meson.project_version().split('.')[0],
+    version: lib_version,
+    soversion: lib_version.split('.')[0],
     install: true,
     install_rpath: libdir,
     build_rpath: sdklibdir,
@@ -251,20 +282,12 @@ foreach app_src : app_sources
     )
 endforeach
 
-# Manpages: app/*.1 -> install to mandir
-find_man = run_command('find', 'app', '-maxdepth', '1', '-name', '*.1', check: false)
-if find_man.returncode() == 0
-    foreach line : find_man.stdout().strip().split('\n')
-        if line == ''
-            continue
-        endif
-        install_man(line)
-    endforeach
-endif
-
 # ---- Bash completion (install to datadir/bash-completion/completions) ----
-find_bash = run_command('find', 'app', '-maxdepth', '1', '-name', '*.bash', check: false)
-app_bash_list = []
+bash_completions_dir = get_option('datadir') / 'bash-completion' / 'completions'
+find_bash = run_command(
+    'find', 'app', 'completions', '-maxdepth', '1', '-name', '*.bash',
+    check: false,
+)
 if find_bash.returncode() == 0
     foreach line : find_bash.stdout().strip().split('\n')
         if line == ''
@@ -274,7 +297,7 @@ if find_bash.returncode() == 0
         install_data(
             line,
             rename: completion_name,
-            install_dir: get_option('datadir') / 'bash-completion' / 'completions',
+            install_dir: bash_completions_dir,
             install_mode: 'rw-r--r--',
         )
     endforeach
@@ -368,3 +391,99 @@ foreach test_rel_path : all_test_files
 endforeach
 
 # subdir('app')
+
+run_target(
+    'look',
+    command: [
+        'bash',
+        '-euc', '''
+            tmpdir=$(mktemp -d)
+            DESTDIR=$tmpdir meson install -C "@BUILD_ROOT@"
+            tree "$tmpdir"
+            rm -fr "$tmpdir"
+        ''',
+    ],
+)
+
+install_data(
+    [
+        'LICENSE',
+        'README.md',
+        'README-zh_CN.md',
+    ],
+    install_dir: pkgdocdir,
+)
+
+puffs = [
+    'alias',
+    'car',
+    'cat',
+    'caw',
+    'cd',
+    'cdinfo',
+    'cp',
+    'df',
+    'du',
+    'echo',
+    'echoli',
+    'echoln',
+    'file',
+    'find',
+    'fix',
+    'format',
+    'hd',
+    'head',
+    'help',
+    'label',
+    'ls',
+    'man',
+    'mkdir',
+    'mktemp',
+    'mv',
+    'perf',
+    'printf',
+    'println',
+    'probe',
+    'pwd',
+    'rm',
+    'rmdir',
+    'sf-burn',
+    'sf-cmd',
+    'sf-du',
+    'sf-format',
+    'sf-ls',
+    'sf-pull',
+    'sf-push',
+    'sf-rsync',
+    'sf-tree',
+    'sn',
+    'sort',
+    'stat',
+    'status',
+    'strings',
+    'sysvar',
+    'tail',
+    'touch',
+    'tree',
+    'wc',
+]
+foreach puff : puffs
+  custom_target(
+    puff + '-man',
+    input: 'man' / (puff + '.adoc'),
+    output: puff + '.1',
+    command: [
+      asciidoctor,
+      '-b', 'manpage',
+      '-a', 'project-version=' + meson.project_version(),
+      '-a', 'project-year=@0@'.format(project_year),
+      '-a', 'project-author=' + project_author,
+      '-a', 'project-email=' + project_email,
+      '-o', '@OUTPUT@',
+      '@INPUT@',
+    ],
+    build_by_default: true,
+    install: true,
+    install_dir: mandir / 'man1',
+  )
+endforeach

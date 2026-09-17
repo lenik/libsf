@@ -1,0 +1,51 @@
+= sort(1)
+{project-author} <{project-email}>
+v{project-version}, {project-year}
+:doctype: manpage
+:manmanual: User Commands
+:mansource: sort
+:man-linkstyle: blue R <>
+:nofooter:
+
+== NAME
+
+sort - sort lines of text files
+
+== SYNOPSIS
+
+*sort* [_OPTION_]... [_FILE_]...
+
+== DESCRIPTION
+
+Write sorted concatenation of all FILE(s) to standard output.
+
+== OPTIONS
+
+*-r, *--reverse**::
+  Reverse the result of comparisons.
+*-n, *--numeric-sort**::
+  Compare according to string numerical value.
+*-u, *--unique**::
+  Output only the first of an equal run.
+
+== EXAMPLES
+
+Sort a file:
+
+....
+sort file.txt
+....
+
+Sort numerically and reverse:
+
+....
+sort -n -r numbers.txt
+....
+
+== AUTHOR
+
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+
+== SEE ALSO
+
+*cat*(1)

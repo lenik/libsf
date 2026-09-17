@@ -1,0 +1,44 @@
+= echoln(1)
+{project-author} <{project-email}>
+v{project-version}, {project-year}
+:doctype: manpage
+:manmanual: User Commands
+:mansource: echoln
+:man-linkstyle: blue R <>
+:nofooter:
+
+== NAME
+
+echoln - echo with each word on a new line
+
+== SYNOPSIS
+
+*echoln* [_TEXT_]...
+
+== DESCRIPTION
+
+Prints text with a prefix and then each word on a separate line. Similar to echoli but without numbering.
+
+== EXAMPLES
+
+Print each word on a new line:
+
+....
+echoln apple banana cherry
+....
+
+Output:
+
+____
+apple +
+banana +
+cherry
+____
+
+== AUTHOR
+
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+
+== SEE ALSO
+
+*echo*(1), *echoli*(1), *println*(1)

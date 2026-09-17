@@ -1,0 +1,48 @@
+= status(1)
+{project-author} <{project-email}>
+v{project-version}, {project-year}
+:doctype: manpage
+:manmanual: User Commands
+:mansource: status
+:man-linkstyle: blue R <>
+:nofooter:
+
+== NAME
+
+status - display system status
+
+== SYNOPSIS
+
+*status*
+
+== DESCRIPTION
+
+Displays internal status variables including completion settings, separators, current path, and logging level. This command shows the current state of various SF shell configuration parameters.
+
+== EXAMPLES
+
+Display system status:
+
+....
+status
+....
+
+== OUTPUT
+
+Shows various status information including:
+
+____
+- Completion settings and configuration - File and directory separators - Current working directory and drive - Logging level and debug settings - System variables and their current values
+____
+
+== NOTES
+
+This command is useful for troubleshooting and understanding the current state of the SF shell environment. The displayed information can help diagnose configuration issues and verify system settings.
+
+== AUTHOR
+
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+
+== SEE ALSO
+
+*probe*(1), *sysvar*(1)

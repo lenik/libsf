@@ -1,0 +1,65 @@
+= hd(1)
+{project-author} <{project-email}>
+v{project-version}, {project-year}
+:doctype: manpage
+:manmanual: User Commands
+:mansource: hd
+:man-linkstyle: blue R <>
+:nofooter:
+
+== NAME
+
+hd - hex dump
+
+== SYNOPSIS
+
+*hd* [_OPTION_]... [_FILE_]...
+
+== DESCRIPTION
+
+Display file contents in hexadecimal format. Shows both hexadecimal representation and printable ASCII characters.
+
+== OPTIONS
+
+*-n _NUM_, **--length**=__NUM__*::
+  Interpret only NUM bytes of input.
+*-h, *--help**::
+  Display help message and exit.
+
+== EXAMPLES
+
+Display hex dump of a file:
+
+....
+hd file.bin
+....
+
+Display first 64 bytes only:
+
+....
+hd -n 64 file.bin
+....
+
+Display multiple files:
+
+....
+hd file1.bin file2.bin
+....
+
+== OUTPUT FORMAT
+
+The output shows 16 bytes per line in the format:
+
+____
+offset: xx xx xx xx xx xx xx xx xx xx xx xx xx xx xx xx |ASCII representation|
+____
+
+Non-printable characters are shown as dots (.) in the ASCII section.
+
+== AUTHOR
+
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+
+== SEE ALSO
+
+*strings*(1), *cat*(1)

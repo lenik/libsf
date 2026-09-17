@@ -1,0 +1,46 @@
+= printf(1)
+{project-author} <{project-email}>
+v{project-version}, {project-year}
+:doctype: manpage
+:manmanual: User Commands
+:mansource: printf
+:man-linkstyle: blue R <>
+:nofooter:
+
+== NAME
+
+printf - print formatted text
+
+== SYNOPSIS
+
+*printf* [_TEXT_]...
+
+== DESCRIPTION
+
+Prints the specified text to stdout without a trailing newline. Unlike echo, printf does not automatically append a newline character.
+
+== EXAMPLES
+
+Print text without newline:
+
+....
+printf "Hello World"
+....
+
+Print multiple arguments without spaces or newlines:
+
+....
+printf "Hello" " " "World"
+....
+
+== NOTES
+
+This is a simplified version of printf that only outputs the provided text without formatting capabilities. Use echo for more typical output needs.
+
+== AUTHOR
+
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+
+== SEE ALSO
+
+*echo*(1), *println*(1)

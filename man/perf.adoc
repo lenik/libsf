@@ -1,0 +1,61 @@
+= perf(1)
+{project-author} <{project-email}>
+v{project-version}, {project-year}
+:doctype: manpage
+:manmanual: User Commands
+:mansource: perf
+:man-linkstyle: blue R <>
+:nofooter:
+
+== NAME
+
+perf - performance measurement
+
+== SYNOPSIS
+
+*perf* [_OPTION_]... _COMMAND_
+
+== DESCRIPTION
+
+Performs I/O performance testing including sequential/random read/write with various block sizes and integrity checks. This command is used to benchmark and test the performance characteristics of storage devices.
+
+== OPTIONS
+
+*-t _SECONDS_, **--time**=__SECONDS__*::
+  Run performance tests for specified number of seconds.
+*-h, *--help**::
+  Display help message and exit.
+
+== EXAMPLES
+
+Run performance tests:
+
+....
+perf
+....
+
+Run tests for 30 seconds:
+
+....
+perf -t 30
+....
+
+== TEST TYPES
+
+The command performs various performance tests including:
+
+____
+- Sequential read/write operations - Random access patterns - Different block sizes (512B, 1K, 4K, etc.) - Data integrity verification - I/O throughput measurements
+____
+
+== NOTES
+
+Performance testing can take significant time and may temporarily impact system performance. Results are displayed in various formats showing throughput, IOPS, and latency metrics.
+
+== AUTHOR
+
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+
+== SEE ALSO
+
+*df*(1), *status*(1)

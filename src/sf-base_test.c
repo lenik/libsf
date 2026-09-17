@@ -4,8 +4,12 @@
 #include <stdbool.h>
 #include "sf-base.h"
 #include "sf-api.h"
+#include "config.h"
 #include <bas/log/uselog.h>
 #include <bas/base/string_list.h>
+#include <bas/locale/i18n.h>
+#include <bas/proc/env.h>
+
 
 // Test statistics
 static int tests_passed = 0;
@@ -273,6 +277,8 @@ static void print_summary(void) {
 }
 
 int main() {
+    const char *exe = self_exe();
+    init_i18n(LOCALEDIR);
     set_loglevel(3);
 
     printf("========================================\n");

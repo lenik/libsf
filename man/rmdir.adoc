@@ -1,0 +1,61 @@
+= rmdir(1)
+{project-author} <{project-email}>
+v{project-version}, {project-year}
+:doctype: manpage
+:manmanual: User Commands
+:mansource: rmdir
+:man-linkstyle: blue R <>
+:nofooter:
+
+== NAME
+
+rmdir - remove empty directories
+
+== SYNOPSIS
+
+*rmdir* [_OPTION_]... _DIRECTORY_...
+
+== DESCRIPTION
+
+Remove the DIRECTORY(ies), if they are empty. Directories must contain no files or subdirectories to be removed.
+
+== OPTIONS
+
+*-p, *--parents**::
+  Remove DIRECTORY and its ancestors. For example, 'rmdir -p a/b/c' is similar to 'rmdir a/b/c; rmdir a/b; rmdir a'.
+*-v, *--verbose**::
+  Output a diagnostic for every directory processed.
+*-h, *--help**::
+  Display help message and exit.
+
+== EXAMPLES
+
+Remove an empty directory:
+
+....
+rmdir emptydir
+....
+
+Remove directory with verbose output:
+
+....
+rmdir -v olddir
+....
+
+Remove nested empty directories:
+
+....
+rmdir -p a/b/c
+....
+
+== EXIT STATUS
+
+Returns 0 on success, non-zero on error (e.g., directory not empty, permission denied).
+
+== AUTHOR
+
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+
+== SEE ALSO
+
+*mkdir*(1), *rm*(1)

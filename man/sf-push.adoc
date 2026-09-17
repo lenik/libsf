@@ -1,0 +1,86 @@
+= sf-push(1)
+{project-author} <{project-email}>
+v{project-version}, {project-year}
+:doctype: manpage
+:manmanual: User Commands
+:mansource: sf-push
+:man-linkstyle: blue R <>
+:nofooter:
+
+== NAME
+
+sf-push - Upload files to SF storage device
+
+== SYNOPSIS
+
+*sf-push* [_OPTION_]... _SOURCE_ [_DESTINATION_]
+
+== DESCRIPTION
+
+The *sf-push* command uploads files and directories from the local filesystem to an SF storage device. It provides functionality similar to *scp*(1) or *rsync*(1) but operates with SF storage devices.
+
+The command can upload individual files or entire directory trees, preserving the directory structure on the target device.
+
+== OPTIONS
+
+*-P* *_password_*::
+  Specify the password to access the device. If not provided, the command will attempt to read the password from _$HOME/.sfpass_.
+*-p* *_partition_*::
+  Specify the partition number to access. Default is 0.
+*-b* *_drive_*::
+  Specify the drive to use. By default, the first available drive is used.
+*-r*::
+  Recursively upload directories and their contents.
+*-v*::
+  Enable verbose output for debugging purposes.
+*-q*::
+  Enable quiet output, reducing the amount of information displayed.
+*-h*::
+  Display help message and exit.
+
+== EXAMPLES
+
+Upload a single file to the root directory:
+
+....
+sf-push document.txt
+....
+
+Upload a file to a specific directory:
+
+....
+sf-push document.txt /documents/
+....
+
+Upload a directory recursively:
+
+....
+sf-push -r /local/folder /remote/folder
+....
+
+Upload with specific drive and password:
+
+....
+sf-push -b /dev/sdb1 -P mypassword file.txt
+....
+
+== ENVIRONMENT
+
+_$HOME/.sfpass_::
+  If this file exists and no password is specified with the -P option, the command will attempt to read the password from the first line of this file.
+
+== NOTES
+
+The command requires an SF storage device to be connected to the system.
+
+Large files may take considerable time to upload depending on the device speed.
+
+The command will create necessary directories on the target device if they don't exist.
+
+== AUTHOR
+
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+
+== SEE ALSO
+
+*sf-cmd*(1), *sf-pull*(1), *sf-ls*(1), *rsync*(1)

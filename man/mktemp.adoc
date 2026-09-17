@@ -1,0 +1,49 @@
+= mktemp(1)
+{project-author} <{project-email}>
+v{project-version}, {project-year}
+:doctype: manpage
+:manmanual: User Commands
+:mansource: mktemp
+:man-linkstyle: blue R <>
+:nofooter:
+
+== NAME
+
+mktemp - create a temporary file or directory
+
+== SYNOPSIS
+
+*mktemp* [_OPTION_]... [_TEMPLATE_]
+
+== DESCRIPTION
+
+Create a temporary file or directory, safely.
+
+== OPTIONS
+
+*-d, *--directory**::
+  Create a directory, not a file.
+*-u, *--dry-run**::
+  Do not create anything, just print a name.
+
+== EXAMPLES
+
+Create a temporary file:
+
+....
+mktemp
+....
+
+Create a temporary directory:
+
+....
+mktemp -d
+....
+
+== AUTHOR
+
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+
+== SEE ALSO
+
+*touch*(1)

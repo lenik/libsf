@@ -1,0 +1,48 @@
+= cd(1)
+{project-author} <{project-email}>
+v{project-version}, {project-year}
+:doctype: manpage
+:manmanual: User Commands
+:mansource: cd
+:man-linkstyle: blue R <>
+:nofooter:
+
+== NAME
+
+cd - change directory
+
+== SYNOPSIS
+
+*cd* [_DIRECTORY_]
+
+== DESCRIPTION
+
+Change the current working directory to DIRECTORY. If no directory is specified, change to the root directory.
+
+== EXAMPLES
+
+Change to root directory:
+
+....
+cd
+....
+
+Change to a specific directory:
+
+....
+cd /documents
+....
+
+Change to parent directory:
+
+....
+cd ..
+....
+
+== AUTHOR
+
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+
+== SEE ALSO
+
+*ls*(1), *pwd*(1)

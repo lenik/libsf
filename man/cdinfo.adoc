@@ -1,0 +1,48 @@
+= cdinfo(1)
+{project-author} <{project-email}>
+v{project-version}, {project-year}
+:doctype: manpage
+:manmanual: User Commands
+:mansource: cdinfo
+:man-linkstyle: blue R <>
+:nofooter:
+
+== NAME
+
+cdinfo - display CD-ROM information
+
+== SYNOPSIS
+
+*cdinfo*
+
+== DESCRIPTION
+
+Display system device information for the CDROM partition. Shows details about the CD-ROM drive, media status, and partition information.
+
+== EXAMPLES
+
+Display CD-ROM information:
+
+....
+cdinfo
+....
+
+== OUTPUT
+
+Displays various information including:
+
+____
+- Device status and configuration - Media insertion status - Partition details - System information related to CD-ROM functionality
+____
+
+== NOTES
+
+This command provides diagnostic information about the CD-ROM subsystem and is primarily used for troubleshooting and system information purposes.
+
+== AUTHOR
+
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+
+== SEE ALSO
+
+*df*(1), *probe*(1)

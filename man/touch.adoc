@@ -1,0 +1,81 @@
+= touch(1)
+{project-author} <{project-email}>
+v{project-version}, {project-year}
+:doctype: manpage
+:manmanual: User Commands
+:mansource: touch
+:man-linkstyle: blue R <>
+:nofooter:
+
+== NAME
+
+touch - change file timestamps
+
+== SYNOPSIS
+
+*touch* [_OPTION_]... _FILE_...
+
+== DESCRIPTION
+
+Update the access and modification times of each FILE to the current time. If a file does not exist, it is created empty.
+
+== OPTIONS
+
+*-c, *--no-create**::
+  Do not create any files. Only update timestamps of existing files.
+*-r, **--reference**=__FILE__*::
+  Use this file's times instead of current time.
+*-t _TIME_*::
+  Use specified time instead of current time (format: [[CC]YY]MMDDhhmm[.ss]).
+*-v, *--verbose**::
+  Print a message for each file processed.
+*-h, *--help**::
+  Display help message and exit.
+
+== EXAMPLES
+
+Create an empty file or update timestamp:
+
+....
+touch file.txt
+....
+
+Update timestamp without creating file:
+
+....
+touch -c existing.txt
+....
+
+Use another file's timestamp:
+
+....
+touch -r reference.txt target.txt
+....
+
+Verbose output:
+
+....
+touch -v file1.txt file2.txt
+....
+
+== NOTES
+
+The time format for -t option is [[CC]YY]MMDDhhmm[.ss] where:
+
+____
+CC = first two digits of year (optional) +
+YY = last two digits of year +
+MM = month (01-12) +
+DD = day (01-31) +
+hh = hour (00-23) +
+mm = minute (00-59) +
+ss = second (00-59, optional)
+____
+
+== AUTHOR
+
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+
+== SEE ALSO
+
+*ls*(1)

@@ -1,0 +1,62 @@
+= format(1)
+{project-author} <{project-email}>
+v{project-version}, {project-year}
+:doctype: manpage
+:manmanual: User Commands
+:mansource: format
+:man-linkstyle: blue R <>
+:nofooter:
+
+== NAME
+
+format - format filesystem
+
+== SYNOPSIS
+
+*format* [_OPTION_]
+
+== DESCRIPTION
+
+Format the current drive partition. This will erase all data on the partition and create a new filesystem.
+
+== WARNING
+
+*DANGER: This operation will permanently erase all data on the partition!*::
+   +
+  Make sure to backup any important data before formatting. +
+  By default, the current drive label will be displayed and you will be asked to re-type it for confirmation.
+
+== OPTIONS
+
+*-y, *--yes**::
+  Skip the confirmation prompt and proceed directly with formatting.
+*-h, *--help**::
+  Display help message and exit.
+
+== EXAMPLES
+
+Format the current drive with confirmation:
+
+....
+format
+....
+
+Format the current drive without confirmation:
+
+....
+format -y
+....
+
+== NOTES
+
+Formatting creates a new filesystem on the partition. After formatting, the partition will be empty and ready for use. This operation cannot be undone.
+
+If a drive label is set, you must re-type it exactly to confirm. If no label is set, you must type 'CONFIRM' to proceed.
+
+== AUTHOR
+
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+
+== SEE ALSO
+
+*fix*(1), *label*(1)

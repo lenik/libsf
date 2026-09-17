@@ -1,0 +1,61 @@
+= probe(1)
+{project-author} <{project-email}>
+v{project-version}, {project-year}
+:doctype: manpage
+:manmanual: User Commands
+:mansource: probe
+:man-linkstyle: blue R <>
+:nofooter:
+
+== NAME
+
+probe - probe device information
+
+== SYNOPSIS
+
+*probe* [_OPTION_]...
+
+== DESCRIPTION
+
+Display FSShell (SH) information including drive connections, device capabilities, and system status. This command provides detailed diagnostic information about the storage subsystem.
+
+== OPTIONS
+
+*-v, *--verbose**::
+  Display detailed information.
+*-h, *--help**::
+  Display help message and exit.
+
+== EXAMPLES
+
+Probe devices:
+
+....
+probe
+....
+
+Verbose probe information:
+
+....
+probe -v
+....
+
+== OUTPUT
+
+Displays various system information including:
+
+____
+- Connected drive information - Device capabilities and features - System status and configuration - FSShell subsystem details - Connection and communication status
+____
+
+== NOTES
+
+This command is primarily used for diagnostics and troubleshooting. The verbose option provides additional technical details that may be useful for support purposes.
+
+== AUTHOR
+
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+
+== SEE ALSO
+
+*df*(1), *sn*(1)

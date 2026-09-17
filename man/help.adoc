@@ -1,0 +1,42 @@
+= help(1)
+{project-author} <{project-email}>
+v{project-version}, {project-year}
+:doctype: manpage
+:manmanual: User Commands
+:mansource: help
+:man-linkstyle: blue R <>
+:nofooter:
+
+== NAME
+
+help - display help information for commands
+
+== SYNOPSIS
+
+*help* [_COMMAND_]
+
+== DESCRIPTION
+
+Display help information for SF-CMD commands. If no command is specified, shows general help and lists all available commands.
+
+== EXAMPLES
+
+Show general help:
+
+....
+help
+....
+
+Show help for specific command:
+
+....
+help ls
+....
+
+== AUTHOR
+
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+
+== SEE ALSO
+
+*man*(1)

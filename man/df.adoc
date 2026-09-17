@@ -1,0 +1,49 @@
+= df(1)
+{project-author} <{project-email}>
+v{project-version}, {project-year}
+:doctype: manpage
+:manmanual: User Commands
+:mansource: df
+:man-linkstyle: blue R <>
+:nofooter:
+
+== NAME
+
+df - display filesystem disk space usage
+
+== SYNOPSIS
+
+*df* [_OPTION_]...
+
+== DESCRIPTION
+
+Display information about the file system on which each FILE resides, or all file systems by default. Shows drive and partition information with total, used, and free space.
+
+== OPTIONS
+
+*-h*::
+  Display sizes in human readable format (e.g., 1K, 234M, 2G).
+*--help*::
+  Display help message and exit.
+
+== EXAMPLES
+
+Display filesystem usage:
+
+....
+df
+....
+
+Display in human readable format:
+
+....
+df -h
+....
+
+== AUTHOR
+
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+
+== SEE ALSO
+
+*du*(1), *stat*(1)

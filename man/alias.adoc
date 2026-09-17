@@ -1,0 +1,66 @@
+= alias(1)
+{project-author} <{project-email}>
+v{project-version}, {project-year}
+:doctype: manpage
+:manmanual: User Commands
+:mansource: alias
+:man-linkstyle: blue R <>
+:nofooter:
+
+== NAME
+
+alias - define or display aliases
+
+== SYNOPSIS
+
+*alias* [__NAME__=__VALUE__]
+
+== DESCRIPTION
+
+Define an alias or list all defined aliases. Aliases allow you to create shortcuts for frequently used commands.
+
+== OPTIONS
+
+Without arguments, lists all currently defined aliases.
+
+With NAME=value, defines a new alias where NAME is the alias name and VALUE is the command or commands to execute.
+
+== EXAMPLES
+
+List all aliases:
+
+....
+alias
+....
+
+Define a simple alias:
+
+....
+alias ll='ls -l'
+....
+
+Define an alias with multiple commands:
+
+....
+alias backup='cp important.txt backup.txt; echo "Backup complete"'
+....
+
+Remove an alias by setting it to empty:
+
+....
+alias ll=
+....
+
+== NOTES
+
+Aliases are persistent across sessions and are stored in the SF shell configuration.
+
+Use the unalias command to remove aliases.
+
+== AUTHOR
+
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+
+== SEE ALSO
+
+*unalias*(1)

@@ -1,0 +1,83 @@
+= find(1)
+{project-author} <{project-email}>
+v{project-version}, {project-year}
+:doctype: manpage
+:manmanual: User Commands
+:mansource: find
+:man-linkstyle: blue R <>
+:nofooter:
+
+== NAME
+
+find - search for files in a directory hierarchy
+
+== SYNOPSIS
+
+*find* [_OPTION_]... [_PATH_]... [_EXPRESSION_]
+
+== DESCRIPTION
+
+Search for files and directories in a directory hierarchy. The search is performed by evaluating the given EXPRESSION from left to right.
+
+== OPTIONS
+
+*-name _PATTERN_*::
+  Base of file name (the path with the leading directories removed) matches shell pattern PATTERN. The metacharacters (`*', `?', and `[]') match a `.' at the start of the base name.
+*-type _TYPE_*::
+  File is of type TYPE:
+  +
+  f;;
+    regular file
+  d;;
+    directory
+*-h, *--help**::
+  Display help message and exit.
+
+== EXPRESSIONS
+
+The expression is made up of options and tests. An expression can consist of:
+
+____
+Tests::
+  -name, -type (see above)
+Operators::
+  None in this simplified version
+____
+
+== EXAMPLES
+
+Find all .txt files:
+
+....
+find -name "*.txt"
+....
+
+Find all directories:
+
+....
+find -type d
+....
+
+Find files in specific directory:
+
+....
+find /documents -name "*.pdf"
+....
+
+Find files of specific type in current directory:
+
+....
+find . -type f -name "test*"
+....
+
+== NOTES
+
+This is a simplified version of find that supports only basic name and type matching.
+
+== AUTHOR
+
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+
+== SEE ALSO
+
+*ls*(1)

@@ -1,0 +1,76 @@
+= caw(1)
+{project-author} <{project-email}>
+v{project-version}, {project-year}
+:doctype: manpage
+:manmanual: User Commands
+:mansource: caw
+:man-linkstyle: blue R <>
+:nofooter:
+
+== NAME
+
+caw - common area write
+
+== SYNOPSIS
+
+*caw* [_OPTION_]... _OFFSET_ _FILE_
+
+== DESCRIPTION
+
+Write data from FILE to the common area of the storage device at OFFSET. The common area is a special region used for device-specific data and configuration.
+
+== OPTIONS
+
+*-i _FILE_, **--input**=__FILE__*::
+  Read input from FILE (same as specifying FILE as the last argument).
+*-h, *--help**::
+  Display help message and exit.
+
+== ARGUMENTS
+
+_OFFSET_::
+  The offset in bytes from the start of the common area to begin writing.
+_FILE_::
+  The file containing data to write to the common area.
+
+== EXAMPLES
+
+Write file to offset 0:
+
+....
+caw 0 data.bin
+....
+
+Write data to offset 512:
+
+....
+caw 512 firmware.bin
+....
+
+Write using -i option:
+
+....
+caw -i config.bin 1024
+....
+
+== WARNINGS
+
+Writing to the common area can be dangerous and may:
+
+____
+- Corrupt device firmware - Make the device inoperable - Require professional service to recover
+____
+
+Always backup important data before writing to the common area.
+
+== NOTES
+
+The common area is typically used for storing device firmware, configuration data, or other low-level information. Writing to the common area requires appropriate permissions and may not be supported on all devices.
+
+== AUTHOR
+
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+
+== SEE ALSO
+
+*car*(1)

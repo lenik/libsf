@@ -1,0 +1,82 @@
+= sf-rsync(1)
+{project-author} <{project-email}>
+v{project-version}, {project-year}
+:doctype: manpage
+:manmanual: User Commands
+:mansource: sf-rsync
+:man-linkstyle: blue R <>
+:nofooter:
+
+== NAME
+
+sf-rsync - Synchronize files between local filesystem and SF storage device
+
+== SYNOPSIS
+
+*sf-rsync* [_OPTION_]... _SOURCE_ _DESTINATION_
+
+== DESCRIPTION
+
+The *sf-rsync* command synchronizes files and directories between the local filesystem and an SF storage device. It provides functionality similar to *rsync*(1) but operates with SF storage devices, offering efficient file transfer with delta synchronization.
+
+The command can synchronize in both directions: from local to SF device or from SF device to local, and only transfers files that have changed.
+
+== OPTIONS
+
+*-P* *_password_*::
+  Specify the password to access the device. If not provided, the command will attempt to read the password from _$HOME/.sfpass_.
+*-p* *_partition_*::
+  Specify the partition number to access. Default is 0.
+*-b* *_drive_*::
+  Specify the drive to use. By default, the first available drive is used.
+*-r*::
+  Recursively synchronize directories and their contents.
+*--delete*::
+  Delete files in destination that don't exist in source.
+*-n, --dry-run*::
+  Show what would be transferred without actually doing it.
+*-v*::
+  Enable verbose output for debugging purposes.
+*-q*::
+  Enable quiet output, reducing the amount of information displayed.
+*-h*::
+  Display help message and exit.
+
+== EXAMPLES
+
+Synchronize local directory to SF device:
+
+....
+sf-rsync -r /local/folder/ /remote/folder/
+....
+
+Synchronize from SF device to local with deletion:
+
+....
+sf-rsync -r --delete /remote/folder/ /local/folder/
+....
+
+Dry run to see what would be synchronized:
+
+....
+sf-rsync -rn /local/folder/ /remote/folder/
+....
+
+== ENVIRONMENT
+
+_$HOME/.sfpass_::
+  If this file exists and no password is specified with the -P option, the command will attempt to read the password from the first line of this file.
+
+== NOTES
+
+The command requires an SF storage device to be connected to the system.
+
+Only files that have changed (different size or modification time) are transferred, making synchronization efficient.
+
+== AUTHOR
+
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+
+== SEE ALSO
+
+*sf-cmd*(1), *sf-push*(1), *sf-pull*(1), *rsync*(1)

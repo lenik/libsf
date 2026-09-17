@@ -1,0 +1,36 @@
+= pwd(1)
+{project-author} <{project-email}>
+v{project-version}, {project-year}
+:doctype: manpage
+:manmanual: User Commands
+:mansource: pwd
+:man-linkstyle: blue R <>
+:nofooter:
+
+== NAME
+
+pwd - print name of current/working directory
+
+== SYNOPSIS
+
+*pwd*
+
+== DESCRIPTION
+
+Print the full pathname of the current working directory.
+
+== EXAMPLES
+
+Display current directory:
+
+....
+pwd
+....
+
+== AUTHOR
+
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+
+== SEE ALSO
+
+*cd*(1), *ls*(1)

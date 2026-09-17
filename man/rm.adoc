@@ -1,0 +1,53 @@
+= rm(1)
+{project-author} <{project-email}>
+v{project-version}, {project-year}
+:doctype: manpage
+:manmanual: User Commands
+:mansource: rm
+:man-linkstyle: blue R <>
+:nofooter:
+
+== NAME
+
+rm - remove files and directories
+
+== SYNOPSIS
+
+*rm* [_OPTION_]... _FILE_...
+
+== DESCRIPTION
+
+Remove (unlink) the FILE(s).
+
+== OPTIONS
+
+*-r, -R*::
+  Remove directories and their contents recursively.
+*-f*::
+  Force removal, ignore nonexistent files.
+*-i*::
+  Prompt before every removal.
+*-h*::
+  Display help message and exit.
+
+== EXAMPLES
+
+Remove a file:
+
+....
+rm file.txt
+....
+
+Remove a directory recursively:
+
+....
+rm -r directory
+....
+
+== AUTHOR
+
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+
+== SEE ALSO
+
+*rmdir*(1), *mkdir*(1)

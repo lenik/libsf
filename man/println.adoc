@@ -1,0 +1,50 @@
+= println(1)
+{project-author} <{project-email}>
+v{project-version}, {project-year}
+:doctype: manpage
+:manmanual: User Commands
+:mansource: println
+:man-linkstyle: blue R <>
+:nofooter:
+
+== NAME
+
+println - print each word on a new line
+
+== SYNOPSIS
+
+*println* [_TEXT_]...
+
+== DESCRIPTION
+
+Prints each word on a separate line. Each argument is output followed by a newline character.
+
+== EXAMPLES
+
+Print each word on a new line:
+
+....
+println apple banana cherry
+....
+
+Output:
+
+____
+apple +
+banana +
+cherry
+____
+
+Print an empty line if no arguments:
+
+....
+println
+....
+
+== AUTHOR
+
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+
+== SEE ALSO
+
+*echo*(1), *printf*(1), *echoln*(1)

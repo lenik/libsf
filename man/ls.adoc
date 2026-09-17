@@ -1,0 +1,67 @@
+= ls(1)
+{project-author} <{project-email}>
+v{project-version}, {project-year}
+:doctype: manpage
+:manmanual: User Commands
+:mansource: ls
+:man-linkstyle: blue R <>
+:nofooter:
+
+== NAME
+
+ls - list directory contents
+
+== SYNOPSIS
+
+*ls* [_OPTION_]... [_PATH_]...
+
+== DESCRIPTION
+
+List information about files and directories in the current SF storage device directory.
+
+By default, lists the contents of the current directory. If PATH is specified, lists the contents of that directory.
+
+== OPTIONS
+
+*-a*::
+  Show all files, including hidden files (those starting with a dot).
+*-l*::
+  Use long format, displaying detailed file information.
+*-r*::
+  Reverse the order of the sort.
+*-t*::
+  Sort by modification time, newest first.
+*-1*::
+  List one file per line.
+*-R*::
+  List subdirectories recursively.
+*-h*::
+  Display help message and exit.
+
+== EXAMPLES
+
+List files in current directory:
+
+....
+ls
+....
+
+List all files in long format:
+
+....
+ls -al
+....
+
+List files in a specific directory:
+
+....
+ls /documents
+....
+
+== AUTHOR
+
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+
+== SEE ALSO
+
+*cd*(1), *tree*(1), *stat*(1)

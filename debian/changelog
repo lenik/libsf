@@ -1,3 +1,19 @@
+sfsdk (1.0.2) unstable; urgency=medium
+
+  * Align packaging and build with zephyr style so `zfr lint` passes.
+  * Convert groff man pages to man/*.adoc and build them with asciidoctor.
+  * Add bash-completion stubs under completions/, VERSION snapshot, and
+    debian/source/format (3.0 native).
+  * Add packaging/ (rpm/arch/macos/win32/freebsd) scaffolding and README-zh_CN.md.
+  * Relicense packaging metadata to AGPL-3.0-or-later (LICENSE, debian/copyright,
+    meson license); debian/rules uses meson with debian/build.
+  * meson.build: project name sfsdk, `zfr version` project version, LOCALEDIR in
+    config.h, run_target look, and install AsciiDoc man pages.
+  * Wire bas i18n init (self_exe + init_i18n) into demo/test mains.
+  * Install .githooks/pre-commit and Cursor version/translation/proxy rules.
+
+ -- Lenik (谢继雷) <lenik@bodz.net>  Thu, 17 Sep 2026 18:47:27 +0900
+
 sfsdk (1.0.1) unstable; urgency=medium
 
   * sf-static.pc: link libsf.a by path; chain bas-c-static in Requires.
@@ -17,4 +33,3 @@ sfsdk (1.0.0) unstable; urgency=medium
   * Utility modules (string_list, wstring_list, args)
 
  -- Lenik (谢继雷) <lenik@bodz.net>  Mon, 29 Dec 2025 21:30:00 +0800
-

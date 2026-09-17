@@ -1,0 +1,54 @@
+= mv(1)
+{project-author} <{project-email}>
+v{project-version}, {project-year}
+:doctype: manpage
+:manmanual: User Commands
+:mansource: mv
+:man-linkstyle: blue R <>
+:nofooter:
+
+== NAME
+
+mv - move (rename) files
+
+== SYNOPSIS
+
+*mv* [_OPTION_]... _SOURCE_ _DEST_ +
+*mv* [_OPTION_]... _SOURCE_... _DIRECTORY_
+
+== DESCRIPTION
+
+Rename SOURCE to DEST, or move SOURCE(s) to DIRECTORY.
+
+== OPTIONS
+
+*-f*::
+  Force move, overwrite destination files.
+*-i*::
+  Prompt before overwrite.
+*-v*::
+  Verbose mode, explain what is being done.
+*-h*::
+  Display help message and exit.
+
+== EXAMPLES
+
+Rename a file:
+
+....
+mv oldname.txt newname.txt
+....
+
+Move files to directory:
+
+....
+mv file1.txt file2.txt /documents/
+....
+
+== AUTHOR
+
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+
+== SEE ALSO
+
+*cp*(1), *rm*(1)

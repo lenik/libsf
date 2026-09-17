@@ -1,0 +1,65 @@
+= file(1)
+{project-author} <{project-email}>
+v{project-version}, {project-year}
+:doctype: manpage
+:manmanual: User Commands
+:mansource: file
+:man-linkstyle: blue R <>
+:nofooter:
+
+== NAME
+
+file - determine file type
+
+== SYNOPSIS
+
+*file* [_OPTION_]... _FILE_...
+
+== DESCRIPTION
+
+Determine the type of FILE(s). This command uses file content analysis to identify the type of data contained in each file.
+
+== OPTIONS
+
+*-b, *--brief**::
+  Do not prepend filenames to output lines.
+*-h, *--help**::
+  Display help message and exit.
+
+== EXAMPLES
+
+Determine file type:
+
+....
+file document.txt
+....
+
+Check multiple files:
+
+....
+file image.jpg script.sh data.bin
+....
+
+Brief output (no filenames):
+
+....
+file -b unknown_file
+....
+
+== OUTPUT FORMAT
+
+By default, output is in the format: "filename: file_type"
+
+With -b option, only the file type is displayed without the filename.
+
+== NOTES
+
+File type determination is based on content analysis using magic numbers, file signatures, and other characteristic patterns in the file data.
+
+== AUTHOR
+
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+
+== SEE ALSO
+
+*ls*(1), *stat*(1)

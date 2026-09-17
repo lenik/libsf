@@ -1,0 +1,117 @@
+= sf-cmd(1)
+{project-author} <{project-email}>
+v{project-version}, {project-year}
+:doctype: manpage
+:manmanual: User Commands
+:mansource: sf-cmd
+:man-linkstyle: blue R <>
+:nofooter:
+
+== NAME
+
+sf-cmd - Interactive command-line interface for SF storage device
+
+== SYNOPSIS
+
+*sf-cmd* [_OPTION_]...
+
+== DESCRIPTION
+
+The *sf-cmd* command provides an interactive command-line interface for managing SF storage devices. It offers a shell-like environment where users can execute various commands to interact with the device.
+
+The program starts an interactive session where users can type commands to list directory contents, delete files, rename files, format the drive, and perform other operations. The interface is text-based and provides immediate feedback for each command.
+
+== OPTIONS
+
+*-P* *_password_*::
+  Specify the password to access the device. If not provided, the command will attempt to read the password from _$HOME/.sfpass_.
+*-p* *_partition_*::
+  Specify the partition number to access. Default is 0.
+*-b* *_drive_*::
+  Specify the drive to use. By default, the first available drive is used.
+*-v*::
+  Enable verbose output for debugging purposes.
+*-q*::
+  Enable quiet output, reducing the amount of information displayed.
+*-h*, *--help*::
+  Display help message and exit.
+
+== INTERACTIVE COMMANDS
+
+*ls*::
+  List directory contents of the current path.
+*cd _directory_*::
+  Change to the specified directory.
+*stat _file_*::
+  Display file or directory statistics.
+*mkdir _directory_*::
+  Create a new directory.
+*rm _file_*::
+  Remove a file or directory.
+*cp _source_ _destination_*::
+  Copy files or directories.
+*mv _source_ _destination_*::
+  Move or rename files and directories.
+*cat _file_*::
+  Display file contents.
+*pwd*::
+  Print the current working directory.
+*format*::
+  Format the current drive.
+*df*::
+  Display drive and partition information.
+*tree*::
+  Display directory structure in tree format.
+*help*::
+  Show help message with available commands.
+*quit*::
+  Exit the program.
+
+== EXAMPLES
+
+Start interactive session with default settings:
+
+....
+sf-cmd
+....
+
+Start interactive session with a specific drive:
+
+....
+sf-cmd -b /dev/sdb1
+....
+
+Start interactive session with a password:
+
+....
+sf-cmd -P secret
+....
+
+Start interactive session with a specific partition:
+
+....
+sf-cmd -p 1
+....
+
+== ENVIRONMENT
+
+_$HOME/.sfpass_::
+  If this file exists and no password is specified with the -P option, the command will attempt to read the password from the first line of this file.
+
+== NOTES
+
+The command requires an SF storage device to be connected to the system.
+
+The interface is text-based and provides immediate feedback for each command.
+
+Commands are executed in the context of the current partition and path.
+
+The program starts in the root directory of the specified or default partition.
+
+== AUTHOR
+
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+
+== SEE ALSO
+
+*sf-ls*(1), *sf-tree*(1), *sf-push*(1), *sf-pull*(1), *sf-format*(1)

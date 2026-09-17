@@ -1,0 +1,53 @@
+= label(1)
+{project-author} <{project-email}>
+v{project-version}, {project-year}
+:doctype: manpage
+:manmanual: User Commands
+:mansource: label
+:man-linkstyle: blue R <>
+:nofooter:
+
+== NAME
+
+label - get or set drive label
+
+== SYNOPSIS
+
+*label* [_OPTION_]... [_DRIVE:_] [_TEXT_]
+
+== DESCRIPTION
+
+Get or set the drive label stored in /.rc/label.txt.
+
+== OPTIONS
+
+*-h, *--help**::
+  Display help message and exit.
+
+== EXAMPLES
+
+Display current label:
+
+....
+label
+....
+
+Set a new label:
+
+....
+label "My Drive"
+....
+
+Set label for specific drive:
+
+....
+label A: "Backup Drive"
+....
+
+== AUTHOR
+
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+
+== SEE ALSO
+
+*format*(1)

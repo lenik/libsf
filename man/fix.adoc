@@ -1,0 +1,59 @@
+= fix(1)
+{project-author} <{project-email}>
+v{project-version}, {project-year}
+:doctype: manpage
+:manmanual: User Commands
+:mansource: fix
+:man-linkstyle: blue R <>
+:nofooter:
+
+== NAME
+
+fix - fix filesystem issues
+
+== SYNOPSIS
+
+*fix* [_OPTION_]... [_FILESYSTEM_]
+
+== DESCRIPTION
+
+Fixes drives by testing and applying autofix if needed. This command performs diagnostic tests on the filesystem and attempts to repair any detected issues.
+
+== OPTIONS
+
+*-n, *--no-action**::
+  Do not write anything, just show what would be done (dry run mode).
+*-h, *--help**::
+  Display help message and exit.
+
+== EXAMPLES
+
+Check and fix filesystem:
+
+....
+fix
+....
+
+Check filesystem without making changes:
+
+....
+fix -n
+....
+
+== NOTES
+
+The fix command performs various diagnostic tests and repair operations including:
+
+____
+- Filesystem integrity checks - Bad sector detection and mapping - File allocation table repairs - Directory structure corrections
+____
+
+Use the -n option first to see what repairs would be performed without actually making changes.
+
+== AUTHOR
+
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+
+== SEE ALSO
+
+*format*(1)

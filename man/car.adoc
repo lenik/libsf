@@ -1,0 +1,66 @@
+= car(1)
+{project-author} <{project-email}>
+v{project-version}, {project-year}
+:doctype: manpage
+:manmanual: User Commands
+:mansource: car
+:man-linkstyle: blue R <>
+:nofooter:
+
+== NAME
+
+car - common area read
+
+== SYNOPSIS
+
+*car* [_OPTION_]... _OFFSET_ _LENGTH_
+
+== DESCRIPTION
+
+Read data from the common area of the storage device. The common area is a special region used for device-specific data and configuration.
+
+== OPTIONS
+
+*-o _FILE_, **--output**=__FILE__*::
+  Write output to FILE instead of stdout.
+*-h, *--help**::
+  Display help message and exit.
+
+== ARGUMENTS
+
+_OFFSET_::
+  The offset in bytes from the start of the common area to begin reading.
+_LENGTH_::
+  The number of bytes to read. Supports unit suffixes: b=512, k=1024, m=1048576, s=sector_size.
+
+== EXAMPLES
+
+Read 512 bytes from offset 0:
+
+....
+car 0 512
+....
+
+Read 1KB from offset 1024 and save to file:
+
+....
+car -o output.bin 1024 1k
+....
+
+Read 1 sector from offset 0:
+
+....
+car 0 1s
+....
+
+== NOTES
+
+The common area is typically used for storing device firmware, configuration data, or other low-level information. Reading from the common area requires appropriate permissions and may not be supported on all devices.
+
+== AUTHOR
+
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+
+== SEE ALSO
+
+*caw*(1), *hd*(1)

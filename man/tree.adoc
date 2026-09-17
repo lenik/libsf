@@ -1,0 +1,51 @@
+= tree(1)
+{project-author} <{project-email}>
+v{project-version}, {project-year}
+:doctype: manpage
+:manmanual: User Commands
+:mansource: tree
+:man-linkstyle: blue R <>
+:nofooter:
+
+== NAME
+
+tree - display directory tree structure
+
+== SYNOPSIS
+
+*tree* [_OPTION_]... [_PATH_]
+
+== DESCRIPTION
+
+Display the directory structure in a tree format, showing the hierarchical relationship between directories and files.
+
+== OPTIONS
+
+*-a*::
+  Show all files, including hidden files.
+*-d*::
+  Show directories only.
+*-h*::
+  Display help message and exit.
+
+== EXAMPLES
+
+Display tree of current directory:
+
+....
+tree
+....
+
+Display tree of specific directory:
+
+....
+tree /documents
+....
+
+== AUTHOR
+
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+
+== SEE ALSO
+
+*ls*(1), *find*(1)

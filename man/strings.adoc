@@ -1,0 +1,74 @@
+= strings(1)
+{project-author} <{project-email}>
+v{project-version}, {project-year}
+:doctype: manpage
+:manmanual: User Commands
+:mansource: strings
+:man-linkstyle: blue R <>
+:nofooter:
+
+== NAME
+
+strings - print the strings of printable characters in files
+
+== SYNOPSIS
+
+*strings* [_OPTION_]... [_FILE_]...
+
+== DESCRIPTION
+
+Display printable strings in FILE(s). A string is any sequence of 4 or more printable characters terminated by an unprintable character.
+
+== OPTIONS
+
+*-n _NUM_, **--bytes**=__NUM__*::
+  Locate and print any sequence of at least NUM printable characters (default 4).
+*-t _FORMAT_, **--radix**=__FORMAT__*::
+  Print the location of the string in base FORMAT. FORMAT can be:
+  +
+  d;;
+    decimal
+  o;;
+    octal
+  x;;
+    hexadecimal
+*-h, *--help**::
+  Display help message and exit.
+
+== EXAMPLES
+
+Print strings from a binary file:
+
+....
+strings binaryfile
+....
+
+Print strings of at least 8 characters:
+
+....
+strings -n 8 binaryfile
+....
+
+Print strings with hexadecimal offsets:
+
+....
+strings -t x binaryfile
+....
+
+Print strings from multiple files:
+
+....
+strings file1 file2
+....
+
+== NOTES
+
+Strings are sequences of printable characters (ASCII 32-126) terminated by null bytes or other unprintable characters. This is useful for finding human-readable text in binary files.
+
+== AUTHOR
+
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+
+== SEE ALSO
+
+*hd*(1)

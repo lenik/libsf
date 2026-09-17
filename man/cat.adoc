@@ -1,0 +1,49 @@
+= cat(1)
+{project-author} <{project-email}>
+v{project-version}, {project-year}
+:doctype: manpage
+:manmanual: User Commands
+:mansource: cat
+:man-linkstyle: blue R <>
+:nofooter:
+
+== NAME
+
+cat - concatenate files and print on the standard output
+
+== SYNOPSIS
+
+*cat* [_OPTION_]... [_FILE_]...
+
+== DESCRIPTION
+
+Concatenate FILE(s) to standard output.
+
+== OPTIONS
+
+*-n*::
+  Number all output lines.
+*-h*::
+  Display help message and exit.
+
+== EXAMPLES
+
+Display file contents:
+
+....
+cat file.txt
+....
+
+Display multiple files:
+
+....
+cat file1.txt file2.txt
+....
+
+== AUTHOR
+
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+
+== SEE ALSO
+
+*head*(1), *tail*(1)

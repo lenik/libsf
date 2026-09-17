@@ -1,0 +1,49 @@
+= mkdir(1)
+{project-author} <{project-email}>
+v{project-version}, {project-year}
+:doctype: manpage
+:manmanual: User Commands
+:mansource: mkdir
+:man-linkstyle: blue R <>
+:nofooter:
+
+== NAME
+
+mkdir - make directories
+
+== SYNOPSIS
+
+*mkdir* [_OPTION_]... _DIRECTORY_...
+
+== DESCRIPTION
+
+Create the DIRECTORY(ies), if they do not already exist.
+
+== OPTIONS
+
+*-p*::
+  Create parent directories as needed.
+*-h*::
+  Display help message and exit.
+
+== EXAMPLES
+
+Create a directory:
+
+....
+mkdir newdir
+....
+
+Create nested directories:
+
+....
+mkdir -p path/to/newdir
+....
+
+== AUTHOR
+
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+
+== SEE ALSO
+
+*rmdir*(1), *ls*(1)

@@ -1,0 +1,80 @@
+= sf-burn(1)
+{project-author} <{project-email}>
+v{project-version}, {project-year}
+:doctype: manpage
+:manmanual: User Commands
+:mansource: sf-burn
+:man-linkstyle: blue R <>
+:nofooter:
+
+== NAME
+
+sf-burn - Burn ISO images to SF storage device
+
+== SYNOPSIS
+
+*sf-burn* [_OPTION_]... _ISO_FILE_
+
+== DESCRIPTION
+
+The *sf-burn* command burns ISO image files to an SF storage device, creating bootable or data partitions. It provides functionality similar to traditional CD/DVD burning software but operates with SF storage devices.
+
+The command can write ISO images to specific partitions on the SF storage device, allowing for multiple bootable images or data archives on a single device.
+
+== OPTIONS
+
+*-P* *_password_*::
+  Specify the password to access the device. If not provided, the command will attempt to read the password from _$HOME/.sfpass_.
+*-p* *_partition_*::
+  Specify the partition number to burn to. Default is 0.
+*-b* *_drive_*::
+  Specify the drive to use. By default, the first available drive is used.
+*-f*::
+  Force burning without confirmation prompts.
+*-v*::
+  Enable verbose output for debugging purposes.
+*-q*::
+  Enable quiet output, reducing the amount of information displayed.
+*-h*::
+  Display help message and exit.
+
+== EXAMPLES
+
+Burn an ISO file to the default partition:
+
+....
+sf-burn ubuntu-20.04.iso
+....
+
+Force burn to a specific partition:
+
+....
+sf-burn -f -p 1 bootable.iso
+....
+
+Burn with specific drive and password:
+
+....
+sf-burn -b /dev/sdb1 -P mypassword image.iso
+....
+
+== ENVIRONMENT
+
+_$HOME/.sfpass_::
+  If this file exists and no password is specified with the -P option, the command will attempt to read the password from the first line of this file.
+
+== NOTES
+
+*WARNING:* This command will overwrite all data on the specified partition. Use with extreme caution.
+
+The command requires an SF storage device to be connected to the system.
+
+Burning large ISO files may take considerable time depending on the device speed and image size.
+
+== AUTHOR
+
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+
+== SEE ALSO
+
+*sf-cmd*(1), *sf-format*(1), *dd*(1)

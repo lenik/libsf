@@ -1,0 +1,49 @@
+= stat(1)
+{project-author} <{project-email}>
+v{project-version}, {project-year}
+:doctype: manpage
+:manmanual: User Commands
+:mansource: stat
+:man-linkstyle: blue R <>
+:nofooter:
+
+== NAME
+
+stat - display file or file system status
+
+== SYNOPSIS
+
+*stat* [_OPTION_]... _FILE_...
+
+== DESCRIPTION
+
+Display file or file system status information for each FILE.
+
+== OPTIONS
+
+*-t, --terse*::
+  Display info in terse form.
+*-h, --help*::
+  Display help message and exit.
+
+== EXAMPLES
+
+Display detailed file information:
+
+....
+stat file.txt
+....
+
+Display terse file information:
+
+....
+stat -t file.txt
+....
+
+== AUTHOR
+
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+
+== SEE ALSO
+
+*ls*(1), *file*(1)

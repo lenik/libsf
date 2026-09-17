@@ -1,0 +1,67 @@
+= head(1)
+{project-author} <{project-email}>
+v{project-version}, {project-year}
+:doctype: manpage
+:manmanual: User Commands
+:mansource: head
+:man-linkstyle: blue R <>
+:nofooter:
+
+== NAME
+
+head - output the first part of files
+
+== SYNOPSIS
+
+*head* [_OPTION_]... [_FILE_]...
+
+== DESCRIPTION
+
+Print the first 10 lines of each FILE to standard output. With more than one FILE, precede each with a header giving the file name.
+
+== OPTIONS
+
+*-n, **--lines**=__NUM__*::
+  Print the first NUM lines instead of the first 10.
+*-c, **--bytes**=__NUM__*::
+  Print the first NUM bytes of each file.
+*-h, *--help**::
+  Display help message and exit.
+
+== EXAMPLES
+
+Display first 10 lines:
+
+....
+head file.txt
+....
+
+Display first 5 lines:
+
+....
+head -n 5 file.txt
+....
+
+Display first 100 bytes:
+
+....
+head -c 100 file.txt
+....
+
+Display first 20 lines of multiple files:
+
+....
+head -n 20 file1.txt file2.txt
+....
+
+== NOTES
+
+If the first character of NUM is a '+', print beginning with line NUM. For --lines and --bytes, a leading '+' causes it to print beginning with the NUMth item from the start of each file.
+
+== AUTHOR
+
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+
+== SEE ALSO
+
+*tail*(1), *cat*(1)

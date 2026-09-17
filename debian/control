@@ -13,7 +13,8 @@ Build-Depends:
  libglib2.0-dev,
  libgtk-3-dev,
  libfuse3-dev,
- libmagic-dev
+ libmagic-dev,
+ asciidoctor
 Standards-Version: 4.6.0
 Homepage: https://github.com/lenik/libsf
 
@@ -38,4 +39,3 @@ Section: utils
 Description: SF Storage Device command-line tools and applications
  Command-line utilities and applications (including GUI tools) for managing SF
  (seczure) storage devices.
-

@@ -1,0 +1,70 @@
+= sn(1)
+{project-author} <{project-email}>
+v{project-version}, {project-year}
+:doctype: manpage
+:manmanual: User Commands
+:mansource: sn
+:man-linkstyle: blue R <>
+:nofooter:
+
+== NAME
+
+sn - serial number
+
+== SYNOPSIS
+
+*sn* [_DRIVE_]...
+
+== DESCRIPTION
+
+Show serial number(s) of drive(s). Displays the unique serial number(s) of connected storage device(s).
+
+== OPTIONS
+
+*-h, *--help**::
+  Display help message and exit.
+
+== ARGUMENTS
+
+_DRIVE_::
+  Optional drive specification (e.g., A, A:, B, B:). If no drives are specified, shows information for all connected drives.
+
+== EXAMPLES
+
+Display serial number for all drives:
+
+....
+sn
+....
+
+Display serial number for specific drive:
+
+....
+sn A
+....
+
+Display serial numbers for multiple drives:
+
+....
+sn A B
+....
+
+== OUTPUT
+
+Shows serial number information in the format:
+
+____
+Drive X: SERIAL_NUMBER
+____
+
+== NOTES
+
+Serial numbers are unique identifiers assigned to each storage device. They are useful for device identification, warranty claims, and support purposes.
+
+== AUTHOR
+
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+
+== SEE ALSO
+
+*probe*(1), *df*(1)

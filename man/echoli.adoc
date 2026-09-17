@@ -1,0 +1,44 @@
+= echoli(1)
+{project-author} <{project-email}>
+v{project-version}, {project-year}
+:doctype: manpage
+:manmanual: User Commands
+:mansource: echoli
+:man-linkstyle: blue R <>
+:nofooter:
+
+== NAME
+
+echoli - echo with numbered list items
+
+== SYNOPSIS
+
+*echoli* [_TEXT_]...
+
+== DESCRIPTION
+
+Prints text with a prefix and then a numbered list of each word. Each argument is displayed as a numbered item in the format "N) word." where N starts from 0.
+
+== EXAMPLES
+
+Create a numbered list:
+
+....
+echoli apple banana cherry
+....
+
+Output:
+
+____
+{empty}0) apple. +
+1) banana. +
+2) cherry.
+____
+
+== AUTHOR
+
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+
+== SEE ALSO
+
+*echo*(1), *echoln*(1), *println*(1)

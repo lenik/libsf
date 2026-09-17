@@ -1,0 +1,52 @@
+= man(1)
+{project-author} <{project-email}>
+v{project-version}, {project-year}
+:doctype: manpage
+:manmanual: User Commands
+:mansource: man
+:man-linkstyle: blue R <>
+:nofooter:
+
+== NAME
+
+man - display manual pages for commands
+
+== SYNOPSIS
+
+*man* [_OPTION_]... [_COMMAND_]
+
+== DESCRIPTION
+
+Display manual pages for SF-CMD commands. Searches for manual pages in the following order:
+
+{empty}1. src/cmd/man/<command>.[1-9] +
+2. <prefix>/share/man/sf-cmd/<command>.[1-9]
+
+== OPTIONS
+
+*-l, --list*::
+  List available man pages.
+*-h, --help*::
+  Display help message and exit.
+
+== EXAMPLES
+
+Display manual for ls command:
+
+....
+man ls
+....
+
+List all available man pages:
+
+....
+man -l
+....
+
+== AUTHOR
+
+Written by Lenik <sfsdk@bodz.net>, 2025-2026, GPL.
+
+== SEE ALSO
+
+*help*(1)
