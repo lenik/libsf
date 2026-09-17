@@ -1,3 +1,5 @@
 usr/bin/sf-*
-usr/share/man/man1/*
-usr/share/doc/sf/README.md
+usr/share/man/man1/sf-*.1
+usr/share/man/sf-cmd/*
+usr/share/doc/sfsdk/*
+usr/share/bash-completion/completions/sf-*
